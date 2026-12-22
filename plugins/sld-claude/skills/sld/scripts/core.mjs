@@ -6,9 +6,10 @@ import {fileURLToPath} from 'node:url'
 import {createHash, randomBytes, randomUUID} from 'node:crypto'
 import {resolveSource,describe,home,configure,plan,safePath,selectChapters} from './source.mjs'
 import {observed,record,sampleRuntime,reviewData,feedback} from './review.mjs'
-import {memory,configureMemory,material,github} from './memory.mjs'
-import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
+import {memory,configureMemory,material} from './memory.mjs'
+import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
 import {checkUpdate} from './update.mjs'
+import {commandHint,helpTopic} from './commands.mjs'
 import {reviewCard,reviewIndex} from './review-card.mjs'
 
 const hash = text => createHash('sha256').update(text).digest('hex')
@@ -341,7 +342,8 @@ function execute(args,env,cwd,resolve,sampled){
   }
   if(cmd==='feedback'){
     ensure(params.length===1,'feedback status|on|off')
-    return JSON.stringify(feedback(env,a,github))
+    const state=a==='submit'&&fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):undefined
+    return JSON.stringify(feedback(env,a,undefined,state))
   }
   if((!cmd||cmd==='help'))return 'SLD · review [编号] | review show|apply|receipt 原始SectionID 需求标识 [编号或 -] · feedback status|on|off · upd|update 只检查插件更新 · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · receive · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · scope · probe · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
   if(cmd==='sync'){
@@ -823,6 +825,11 @@ function promptGuard(e,env,explicit,latestPrompt){
 export function hook(e,env=process.env,options={}){
   const {hook_event_name:event,session_id:sid,cwd,turn_id:turn,tool_use_id:call}=e
   if(!sid||!cwd)return {}
+  // Explicit help is read-only. A synthetic skill-open event carries no user intent.
+  if(event==='UserPromptSubmit'&&!options.viaSkill){
+    const topic=helpTopic(invocationTail(e.prompt||''))
+    if(topic!==undefined)return context(event,commandHint(topic,options.runtime||e))
+  }
   // Keep network access out of host hooks.
   if(event==='UserPromptSubmit'&&pluginCheck(e.prompt||''))return context(event,hint({action:'check-update'}))
   if(event==='PreToolUse'||event==='PostToolUse'){

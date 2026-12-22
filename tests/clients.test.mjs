@@ -79,7 +79,7 @@ test('native installer is repeatable, refuses edited content and installs no kno
   for(const pkg of [path.join(project,'plugins/sld'),dir,separate.target]){
     assert.equal(fs.readFileSync(path.join(pkg,'LICENSE'),'utf8'),license)
   }
-  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['memory.mjs','review-card.mjs','review.mjs','router.mjs','sld.mjs','source.mjs','sync.mjs','ui-check.mjs','update.mjs','usage.mjs'])
+  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['commands.mjs','memory.mjs','review-card.mjs','review.mjs','router.mjs','sld.mjs','source.mjs','sync.mjs','ui-check.mjs','update.mjs','usage.mjs'])
   assert.throws(()=>install('agy',path.join(root,'skills')))
 })
 
@@ -324,4 +324,13 @@ test('DSH keeps a PRD prompt after loading the native skill',async t=>{
   const run=task(result.messages.at(-1).content[0].text)
   await post({isError:false},{name:'skill',arguments:{name:'sld'}})
   assert.match(run('route'),/source prd/)
+})
+
+test('Antigravity passes explicit command help and the UI locale through the existing adapter',t=>{
+  const {root,env}=workspace(t)
+  const result=antigravity({hookEventName:'PreInvocation',invocationNum:0,conversationId:'help',
+    cwd:root,lastUserInput:'@[plugin:sld] help prd upd',uiLocale:'zh-TW'},env)
+  const message=result.injectSteps[0].systemMessage.systemMessage
+  assert.match(message,/更新既有需求或原型/)
+  assert.doesNotMatch(message,/source prd|source design|@sld design/)
 })

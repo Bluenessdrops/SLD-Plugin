@@ -9,11 +9,17 @@ export function pluginCheck(prompt){
   return /^(?:use|请)?$/i.test(text.slice(0,match.index).trim())&&
     /^\s+upd(?:ate)?$/i.test(text.slice(match.index+match[0].length))
 }
-export function reviewCommand(prompt){
+// Accept only an explicit, leading SLD invocation. A normal request that
+// mentions help or an example should continue through regular routing.
+export function invocationTail(prompt){
   const text=prompt.trim().replace(/\r?\nActivate the sld skill and follow the selected workflow\.$/i,'')
   const match=command.exec(text)
-  if(!match||!/^(?:use|请)?$/i.test(text.slice(0,match.index).trim()))return
-  const tail=text.slice(match.index+match[0].length).trim().toLowerCase().replace(/\s+/g,' ')
+  if(!match||match[0].startsWith('<')||!/^(?:use|请)?$/i.test(text.slice(0,match.index).trim()))return
+  return text.slice(match.index+match[0].length).trim().toLowerCase().replace(/\s+/g,' ')
+}
+export function reviewCommand(prompt){
+  const tail=invocationTail(prompt)
+  if(!tail)return
   if(/^(?:review|feedback (?:status|on|off))$/.test(tail))return tail
   const number=/^review\s+#?(\d+)(?:\s*(?:怎么回事|怎么改的|还有点问题|还有问题))?[？?。!！]*$/.exec(tail)
   if(number)return 'review '+number[1]
@@ -148,7 +154,7 @@ export function followRoute(old,choice,active,fresh=false){
 }
 export function hint(route){
   if(/^review \d+$/.test(route?.action||''))return '运行 scripts/sld.mjs '+route.action+'，按问题编号只读核对原卡及历史。多张卡先确认需求。稿件号单独识别，询问和反馈不自动改稿或改状态。'
-  if(route?.action==='review')return '运行 scripts/sld.mjs review，按 memory.md 在同一需求的原卡增量复盘。保留历史、失效项与编号。只读请求不写入，不切换任务、不改设计或上传。'
+  if(route?.action==='review')return '运行 scripts/sld.mjs review，按 memory.md 在同一需求的原卡增量复盘。保留历史、失效项与编号。只读请求不写入，不切换任务、不改设计。只在明确授权的社区复盘中按 memory.md 运行 feedback submit，不上传原稿或私有记录。'
   if(route?.action?.startsWith('feedback '))return '运行 scripts/sld.mjs '+route.action+'，按 memory.md 处理本地偏好，不改稿或上传。'
   if(route?.action==='check-update')return '仅运行 SLD 的 scripts/sld.mjs upd 检查插件版本和主分支提交。不安装、不切换任务、不读知识库、不改稿。'
   if(!route||route.mode==='ask'){

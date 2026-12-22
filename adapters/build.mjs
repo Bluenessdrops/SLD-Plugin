@@ -63,6 +63,7 @@ export function filesFor(client,target){
   if(!gemini)add('LICENSE',read('LICENSE'))
   for(const doc of ['SKILL.md','prd.md','workflow.md','memory.md','runtime.md'])add(prefix+doc,read(base+doc))
   add(prefix+'scripts/sld.mjs',entry(client))
+  add(prefix+'scripts/commands.mjs',read(base+'scripts/commands.mjs'))
   if(!gemini){
     add(prefix+'scripts/core.mjs',read(base+'scripts/sld.mjs'))
     add(prefix+'scripts/source.mjs',read(base+'scripts/source.mjs'))

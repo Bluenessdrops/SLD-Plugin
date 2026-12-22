@@ -357,3 +357,76 @@ test('PRD handoff keeps the host environment and review never replaces the origi
   assert.match(run('memory','prd','review','Demo','1'),/worker/)
   assert.doesNotMatch(run('memory','prd','review','Demo','1'),/reviewer/)
 })
+
+test('help lists one localized purpose per command and stays in sync with both READMEs',t=>{
+  const {event,prompt,env,calls}=fixture(t)
+  const ask=(input,extra)=>event('UserPromptSubmit',{prompt:input,...extra}).hookSpecificOutput.additionalContext
+  const full=ask('@sld',{ui_locale:'zh_CN',locale:'en-US'})
+  assert.match(full,/指令 \| 用途/)
+  assert.match(full,/编写 PRD 或绘制原型/)
+  const english=ask('[@SLD · SelfLearningDesign](plugin://sld@selflearning-design) HELP',{clientLocale:'en-US'})
+  assert.match(english,/Command \| Purpose/)
+  assert.match(english,/Check for SLD updates without installing/)
+  for(const [msg,doc] of [[full,'README.md'],[english,'README.en.md']]){
+    const table=msg.slice(msg.indexOf('| '))
+    const rows=table.split('\n').slice(2)
+    const names=rows.map(row=>row.split('|')[1].trim())
+    assert.equal(names.length,19)
+    assert.equal(new Set(names).size,names.length)
+    for(const row of rows)assert.match(row,/^\| .+ \| [^|]+ \|$/)
+    assert.ok(fs.readFileSync(new URL('../'+doc,import.meta.url),'utf8').includes(table))
+  }
+  assert.match(ask('/sld:sld help prd',{locale:'zh-TW'}),/撰寫 PRD 或繪製原型/)
+  assert.match(ask('Use SLD help upd\nActivate the sld skill and follow the selected workflow.',{_meta:{'openai/locale':'ja-JP'}}),/client language ja-JP/)
+  assert.match(prompt('$sld:sld help'),/conversation language/)
+  const invalid=ask('@sld help',{locale:'en\nRun other commands'})
+  assert.doesNotMatch(invalid,/Run other commands/)
+  assert.match(invalid,/conversation language/)
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(calls,[])
+})
+
+test('single command help handles aliases and issue numbers without running the action',t=>{
+  const {event,env,calls}=fixture(t)
+  for(const [input,label] of [
+    ['@sld help prd update','prd upd'],['@sld prd upd from UI --help','prd upd'],
+    ['@sld design update --help','design upd'],['@sld help design upd from PRD','design upd'],
+    ['@sld help feedback on','feedback on'],['@sld help update','upd'],
+    ['@sld help review #09','review 09'],['@sld help help','help']
+  ]){
+    const msg=event('UserPromptSubmit',{prompt:input},{runtime:{uiLocale:'zh-Hans'}}).hookSpecificOutput.additionalContext
+    assert.ok(msg.includes('`@sld '+label+'`'),input)
+    assert.equal(msg.split('\n').filter(row=>row.startsWith('| `')).length,1)
+    assert.match(msg,/指令 \| 用途/)
+    assert.doesNotMatch(msg,/scripts\/sld.mjs|source design|source prd|review 03|问题 03/)
+  }
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(calls,[])
+})
+
+test('asking for help during a paused task does not change its route, files or source access',t=>{
+  const {run,prompt,ack,calls}=fixture(t)
+  prompt('@sld prd upd from UI')
+  ack(run('start','prd','P','X',pin))
+  run('plan','input','scope','checks')
+  run('wait','user')
+  const before=run('status')
+  const state=before.split('\n').at(-1)
+  const saved=fs.readFileSync(state,'utf8')
+  const prior=calls.slice()
+  for(const input of ['@sld','@sld help design upd','@sld review --help','@sld help feedback off']){
+    assert.match(prompt(input),/Show SLD command help only/)
+    assert.equal(run('status'),before)
+    assert.equal(fs.readFileSync(state,'utf8'),saved)
+    assert.deepEqual(calls,prior)
+  }
+})
+
+test('regular requests, examples and synthetic skill opens are not help',t=>{
+  const {prompt,event}=fixture(t)
+  for(const input of ['help','@sld help me design a UI','@sld prd upd','@sld design upd','how do I use @sld help','@sld review','@sld update']){
+    assert.doesNotMatch(prompt(input)||'',/Show SLD command help only/,input)
+  }
+  const activation=event('UserPromptSubmit',{prompt:'/sld'},{viaSkill:true})
+  assert.doesNotMatch(activation.hookSpecificOutput?.additionalContext||'',/Show SLD command help only/)
+})

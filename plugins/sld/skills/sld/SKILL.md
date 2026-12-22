@@ -1,11 +1,17 @@
 ---
 name: sld
-description: Use for creating, revising or reviewing product requirements, wireframes, prototypes and UI designs, even without a command. 自然语言整理产品需求、绘制原型、出设计稿、设计延展、素材和视觉评审。支持 SLD 复盘、交接、配置及单独的 upd 或 update 检查插件版本。跳过普通聊天、概念解释和纯代码实现。
+description: Use for creating, revising or reviewing product requirements, wireframes, prototypes and UI designs, even without a command. 自然语言整理产品需求、绘制原型、出设计稿、设计延展、素材和视觉评审。支持 SLD 指令帮助、复盘、交接、配置及单独的 upd 或 update 检查插件版本。跳过普通聊天、概念解释和纯代码实现。
 ---
 
 # SLD
 
 在任务原目录运行 `node "<本技能绝对路径>/scripts/sld.mjs" 命令`。每次附加钩子给出的完整 `--session`。没有钩子时手动核对步骤，说明没有自动拦截。配置和连接检查只操作指定来源，默认检查设计库。
+
+## 指令帮助
+
+单独收到 `@sld`、`@sld help` 或用户询问有哪些 SLD 指令时，展示「指令｜用途」表，每项一行。`@sld help prd upd` 或 `@sld prd upd --help` 只解释该项。仅查看帮助时，到此为止，不切换任务、访问资料库、检查更新、修改稿件或触发复盘。附带实际工作要求时按正文处理。
+
+优先采用本轮钩子给出的指令表。没有时运行 `node "<本技能绝对路径>/scripts/commands.mjs" zh-CN`，单查可在末尾加已知指令名，如 `prd upd`。没有 Node 时直接读 [指令表](scripts/commands.mjs)。语言参数按用户明确指定、客户端界面语言、当前对话语言的顺序选取。简体中文、繁體中文和英文有内置文案，其他语言按英文说明翻译表头和用途。指令与编号原样保留。
 
 ## 可选同步
 
@@ -29,7 +35,7 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 每次实际交付或调整 PRD、原型和设计时，按[单卡复盘](memory.md)续写当前需求。Figma 同一原始 Section 的同一需求只维护一张卡，原位增量修改，结项只更新卡内摘要。问题编号永久保留，过时和失效项标原因、降低视觉权重，不能删除、重排或重新编号。复发沿用原号。左侧问题号供追问，右侧稿号按主题逐个链接到当前文件中核实的交付画框，未核实标待定位。按编号追问先查原行和历史。只读核对、重试和复盘本身不另计交付。
 
-单独的 `@sld review` 先执行 `review`，按[记忆操作](memory.md)处理当前或刚结束的工作，不切换制作任务。复盘按客户端、模型和工作阶段分组。本人和社区用户都保留本机私有记录，主观评价只作线索。不要询问满意度或强制收集问题。社区偏好用 `@sld feedback status`、`@sld feedback on` 和 `@sld feedback off`。当前只做本机预览，不发布公开内容。
+单独的 `@sld review` 先执行 `review`，按[记忆操作](memory.md)处理当前或刚结束的工作，不切换制作任务。复盘按客户端、模型和工作阶段分组。本人和社区用户都保留本机私有记录，主观评价只作线索。不要询问满意度或强制收集问题。社区偏好用 `@sld feedback status`、`@sld feedback on` 和 `@sld feedback off`。社区投稿无需登录，默认关闭。仅在显式复盘并已明确同意时按 memory.md 使用免登录投稿入口。本人私有流程、普通交付、编号追问和只读请求不投稿。
 
 ## 主动交接与接棒
 

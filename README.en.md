@@ -6,7 +6,7 @@ Choose SLD once for requirements, prototypes or production UI in Codex, Antigrav
 
 ## Quick start
 
-[Install](#copy-this-into-your-client) · [Update](#update-an-existing-installation) · [Set up recovery](#recovery)
+[Install](#copy-this-into-your-client) · [Update](#update-an-existing-installation) · [Set up recovery](#recovery) · [Commands and purposes](#commands-and-purposes)
 
 Describe the result you want, such as “Update the prototype from the approved UI.” Commands are optional on clients with automatic routing. If the output is unclear, choose “1. Requirements and prototype” or “2. Production UI” by number or name. On clients without automatic invocation, open SLD first.
 
@@ -21,7 +21,9 @@ Describe the result you want, such as “Update the prototype from the approved 
 
 **Sync is optional.** The first production task offers detected iCloud Drive, OneDrive, Google Drive and Dropbox folders once. GitHub and custom paths are optional. Ignore or skip to stay local. Ask SLD to configure sync later. Folder detection does not verify account or upload status. Choose a path if multiple folders match.
 
-**v0.15.0 Natural language and review cards**  Describe your task or use `prd upd` and `design upd` to revise existing work. Use `@sld review 03` to look up an issue and click a screen number to locate the frame. Standalone `upd` only checks for updates. Community feedback stays local.
+**v0.16.0 Command help and optional sharing**  Send `@sld help` to see what each command does. Community sharing is off by default and needs no GitHub sign-in. Maintainer reviews stay private.
+
+**v0.15.0 Natural language and review cards**  Describe your task or use `prd upd` and `design upd` to revise existing work. Use `@sld review 03` to look up an issue and click a screen number to locate the frame. Standalone `upd` only checks for updates.
 
 **v0.14.0 write scope and verification**  Review-only requests pause production. Handoffs preserve pending approval. Recheck samples when the plan or a key decision changes. Start a new session after upgrading. Register and inspect existing Figma targets before editing. The [UI workflow](plugins/sld/skills/sld/workflow.md) now checks declared layout and icon properties alongside screenshot review. The [PRD workflow](plugins/sld/skills/sld/prd.md) uses its own drawing and review chapters. Hooks cannot infer every side effect of arbitrary scripts. Report missing evidence explicitly.
 
@@ -67,15 +69,37 @@ The router suggests a mode before connecting. Your AI checks it against the requ
 | Write a PRD from these mockups | `prd` uses the requirements library’s own guidelines |
 | Draft a prototype and then produce the UI | Finish `prd`, then start a separate `design` task |
 
-| Command | Result |
+### Commands and purposes
+
+Send `@sld` or `@sld help` on its own to see the full list. Use `@sld help prd upd` or `@sld prd upd --help` to look up a single command. Help leaves the active task untouched. Command names stay in English. Descriptions follow the client’s interface language when available, then the conversation language.
+
+| Command | Purpose |
 | --- | --- |
-| `@sld prd` | Work on requirements or draw a prototype |
-| `@sld design` | Create a UI design |
-| `@sld prd upd from UI` | Update the existing prototype using the design as a reference |
-| `@sld design upd from PRD` | Update the existing UI using the requirements or prototype as a reference |
-| `@sld review` | Maintain one card per requirement through revisions and closeout. Keep retired issues, numbers and history. Community sharing is preview-only |
-| `@sld review 03` | Look up issue 03, including its cause, changes and status history. Click a screen number on the right to locate its verified Figma frame for that theme |
-| `upd` or `update` | Check the plugin version and GitHub main commit without installing anything or changing the active task |
+| `@sld prd` | Define requirements, write a PRD or draw a prototype |
+| `@sld prd upd` / `@sld prd update` | Update a PRD or prototype, including changes inferred from UI |
+| `@sld design` | Create UI designs or extend an existing design to new screens |
+| `@sld design upd` / `@sld design update` | Revise existing UI designs, including changes from a PRD |
+| `@sld review` | Summarize delivery and maintain one review card per requirement |
+| `@sld review 03` | Look up issue 03, including the cause, fix and status history |
+| `@sld upd` / `@sld update` | Check for SLD updates without installing anything |
+| `@sld grill me` | Clarify requirements and scope through focused questions |
+| `@sld handoff` | Prepare progress, decisions and next steps for a handoff |
+| `@sld receive` | Read a handoff and check what remains to be done |
+| `@sld resume` | Find resumable tasks in the current project directory |
+| `@sld memory` | View the saved project summary |
+| `@sld material` | Read a specific reference from a connected private repository |
+| `@sld transfer` | Inspect or migrate a legacy project checkpoint |
+| `@sld learn` | Distinguish verified lessons from ideas that still need testing |
+| `@sld feedback status` | Check whether public review sharing is enabled |
+| `@sld feedback on` | Opt in to sharing environment and check counts publicly on future reviews without signing in |
+| `@sld feedback off` | Opt out of community feedback and keep local reviews |
+| `@sld help` | List commands or add a command name to look up one description |
+
+For example, `@sld prd upd from UI` updates the existing prototype from a design. `@sld design upd from PRD` updates the existing UI from requirements or a prototype.
+
+Replace `03` in `@sld review 03` with any issue number. Click a screen number on the right of the review card to locate the verified Figma frame for that theme. Retired issues keep their numbers and history.
+
+After explicit opt-in, `@sld review` can share the workflow, phases, client and model environment, SLD version and structural check counts. No GitHub sign-in is needed. The [intake service](https://sld-feedback-intake.tastybush64.chatgpt.site) queues these fields temporarily. A scheduled bot creates a public issue and archives each report in `prd/` or `design/` in one [feedback repository](https://github.com/Bluenessdrops/SelfLearningDesign-Feedback). Project details, originals, links, usage, messages and logs stay local. Use `@sld feedback off` to stop future sharing. It does not retract earlier submissions.
 
 Commands are case-insensitive. Use `prd upd` or `design upd` to edit existing work. The suffix also accepts `update`. Describe the source and scope in your own words. Use bare commands where supported or your client's SLD prefix, such as `$sld:sld`, `/sld:sld` or `/sld`. Run `node scripts/sld.mjs upd` from the skill directory for a read-only version check with Git, curl and access to GitHub.
 

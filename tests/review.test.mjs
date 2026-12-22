@@ -100,3 +100,59 @@ test('a repeated Codex snapshot cannot replay earlier models as verification or 
   assert.deepEqual(s.reviewRuntime.map(r=>[r.turn,r.phase,r.model]),[
     [1,'draft','a'],[1,'draft','b'],[1,'verification','b'],[1,'review','c'],[2,'review','unknown']])
 })
+
+const guestLookup=key=>key==='user'?{guest:true}:{id:1507096274,owner:{id:38276497},
+  full_name:'Bluenessdrops/SelfLearningDesign-Feedback',visibility:'public',private:false,has_issues:true}
+function active(mode='prd'){
+  return {id:'private-task',mode,active:true,product:'Secret product',file:'FigmaKey',prompt:'private message',rev:9,
+    reviewRuntime:[{turn:1,rev:9,phase:'draft',client:'codex',model:'gpt-5.4',provider:'openai',
+      effort:'high',sld:'0.15.0',clientVersion:'0.1.2',cliVersion:'0.2.3',prompt:'do not disclose'},
+      {turn:2,rev:9,phase:'review',client:'agy',model:'internal-project-name',provider:'private-organization'}]}
+}
+test('no-login sharing asks once, excludes identifiers and separates review destinations',t=>{
+  const env=temp(t),posts=[]
+  const send=(state)=>feedback(env,'submit',guestLookup,state,(url,body)=>{
+    assert.equal(url,'https://sld-feedback-intake.tastybush64.chatgpt.site/api/reviews')
+    posts.push(body)
+    return {queued:true,id:body.id}
+  })
+  assert.equal(send(active()).consent,'unset')
+  assert.equal(feedback(env,'ask',guestLookup).consent,'ask-once')
+  assert.equal(send(active()).consent,'off')
+  assert.equal(feedback(env,'ask',guestLookup).consent,'off')
+  assert.equal(posts.length,0)
+  feedback(env,'on',guestLookup)
+  assert.equal(send(active()).folder,'prd/')
+  assert.equal(send(active()).state,'already-queued')
+  assert.equal(send(active('extend')).folder,'design/')
+  assert.equal(posts.length,2)
+  assert.deepEqual(posts.map(p=>p.report.workflow),['prd','design'])
+  assert.deepEqual(posts[0].report.environment.map(e=>e.model),['gpt-5.4','unknown'])
+  assert.doesNotMatch(JSON.stringify(posts),/private|internal|Secret|FigmaKey|disclose|"turns"|"prompt"|"rev"/)
+  feedback(env,'off',guestLookup)
+  assert.equal(send(active()).consent,'off')
+  assert.equal(posts.length,2)
+})
+
+test('private bindings and uncertain receipts never fall back to another public post',t=>{
+  const env=temp(t)
+  feedback(env,'on',guestLookup)
+  const submit=(state,post=assert.fail)=>feedback(env,'submit',guestLookup,state,post)
+  for(const change of [{reviewOnly:true},{moved:true},{pending:true},{active:false},{mode:'bad'},{route:{mode:'design'}}]){
+    assert.equal(submit({...active(),...change}).state,'local')
+  }
+  assert.equal(submit(active(),()=>{throw Error('ambiguous')}).state,'uncertain')
+  assert.equal(submit(active()).state,'uncertain')
+  fs.mkdirSync(path.join(env.SLD_HOME,'memory'))
+  fs.writeFileSync(path.join(env.SLD_HOME,'memory','target.json'),'{}')
+  assert.equal(submit(active('concept')).route,'private')
+  assert.equal(feedback(clientEnv(env),'ask',assert.fail).route,'private')
+})
+test('offline opt-out disables submission until the user opts in again',t=>{
+  const env=temp(t)
+  feedback(env,'on',guestLookup)
+  feedback(env,'off',()=>{throw Error('offline')})
+  assert.equal(feedback(env,'submit',guestLookup,active(),assert.fail).consent,'off')
+  assert.equal(feedback(env,'ask',guestLookup).consent,'off')
+  assert.equal(feedback(env,'on',guestLookup).consent,'on')
+})

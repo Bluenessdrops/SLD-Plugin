@@ -1,7 +1,8 @@
 // Only adapter identities and allowlisted host metadata enter a task's local record.
 import fs from 'node:fs'
 import path from 'node:path'
-import {randomUUID} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
+import {spawnSync} from 'node:child_process'
 import {home} from './source.mjs'
 import {localVersion} from './update.mjs'
 
@@ -83,35 +84,117 @@ export function reviewData(s){
   return {workflow,environment:rows,groups:[...groups.values()],structure:{checked,failed}}
 }
 
-// Local preference only. No task data or GitHub writes. Bind to numeric identities,
-// repository and disclosure schema. A failed lookup cannot select a public destination.
+// No GitHub token, project identity or user text goes to the public receiver.
+// The consent key changes when the destination or the disclosure scope changes.
 const target='Bluenessdrops/SelfLearningDesign-Feedback'
-const scope='environment-structure-v1'
-export function feedback(env,action,api){
-  if(!['status','on','off','ask'].includes(action))throw Error('feedback status|on|off')
-  const local={route:'local',consent:'off'}
+const receiver='https://sld-feedback-intake.tastybush64.chatgpt.site/api/reviews'
+const scope='public-environment-structure-v2'
+const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
+const local={route:'local',consent:'off'}
+const privateRoute={route:'private',consent:'not-applicable'}
+const feedbackRoot=env=>home(env.SLD_FEEDBACK_HOME?{SLD_HOME:env.SLD_FEEDBACK_HOME}:env)
+
+function request(url,body){
+  const args=['-q','--proto','=https','--fail','--silent','--max-time','10','--max-filesize','65536']
+  if(body)args.push('--header','Content-Type: application/json','--data-binary','@-')
+  const result=spawnSync('curl',[...args,'--write-out','\n%{http_code}',url],{
+    encoding:'utf8',input:body?JSON.stringify(body):'',timeout:12000,maxBuffer:70000,windowsHide:true})
+  if(result.error||result.status!==0||!result.stdout.endsWith(body?'\n202':'\n200'))throw Error('Unverified response')
+  return JSON.parse(result.stdout.slice(0,-4))
+}
+function lookup(key){
+  if(key==='user'){
+    // Optional identity only. Never start an interactive login or treat an outage as a guest.
+    const r=spawnSync('gh',['api','--hostname','github.com','user','--jq','{id,login}'],{
+      encoding:'utf8',timeout:7000,windowsHide:true,env:{...process.env,GH_PROMPT_DISABLED:'1',GH_DEBUG:''}})
+    if(r.error?.code==='ENOENT'||r.status===4)return {guest:true}
+    if(r.error||r.status!==0)throw Error('Unverified identity')
+    return JSON.parse(r.stdout)
+  }
+  const repo=request('https://api.github.com/repos/'+target)
+  if(repo.id!==1507096274||repo.owner?.id!==38276497)throw Error('Unexpected repository')
+  return repo
+}
+
+// Use the same format as the intake validator, with extra redaction for custom models.
+const publicVersion = /^(?:unknown|v?\d{1,10}(?:\.\d{1,10}){1,4}(?:-(?:beta|alpha|rc|dev|preview)[.-]?\d{0,8})?)$/i
+const model = /^(?:unknown|(?:gpt|o[1-9]|claude|gemini|deepseek|grok|qwen|llama|mistral|kimi|glm|doubao|codex|minimax|sonnet|opus|haiku)[a-z0-9.-]{0,55})$/i
+const provider = /^(?:unknown|openai|anthropic|google|gemini|deepseek|microsoft|azure|vertex|bedrock|amazon|xai|openrouter|meta|qwen|alibaba|mistral|moonshot|zhipu|bytedance|minimax)$/i
+const effort = /^(?:unknown|off|none|minimal|low|medium|high|xhigh|max|auto|standard|extended|adaptive)$/i
+export function publicReport(s){
+  if(!s||!['prd','design','concept','extend','asset'].includes(s.mode)||s.moved||s.pending||s.reviewOnly)return
+  const data=reviewData(s)
+  if(data.status==='no-task')return
+  const environment=[]
+  for(const {turns,...row} of data.groups){
+    for(const key of ['clientVersion','cliVersion','sld'])if(!publicVersion.test(row[key]))row[key]=unknown
+    if(!provider.test(row.provider))row.provider=unknown
+    if(!model.test(row.model))row.model=unknown
+    if(!effort.test(row.effort))row.effort=unknown
+    if(!environment.some(prev=>JSON.stringify(row)===JSON.stringify(prev)))environment.push(row)
+    if(environment.length>32)return
+  }
+  if(!data.structure.checked&&!environment.some(e=>e.client!==unknown||e.model!==unknown))return
+  return {schema:1,workflow:data.workflow,environment,structure:data.structure}
+}
+function submit(dir,file,s,report,post){
+  const receipt=path.join(dir,digest([file,s.id,report])+'.receipt')
+  const id=randomUUID()
+  try{
+    fs.writeFileSync(receipt,JSON.stringify({id,state:'pending'}),{flag:'wx',mode:0o600})
+  }catch(error){
+    if(error.code!=='EEXIST')return {state:'local'}
+    try{
+      const previous=JSON.parse(fs.readFileSync(receipt,'utf8'))
+      return {state:previous.state==='queued'?'already-queued':'uncertain',id:previous.id}
+    }catch{return {state:'uncertain'}}
+  }
+  try{
+    const result=post(receiver,{id,report})
+    if(result?.id!==id||result.queued!==true)throw Error('Unconfirmed receipt')
+    fs.writeFileSync(receipt,JSON.stringify({id,state:'queued'}),{mode:0o600})
+    return {state:'queued',id}
+  }catch{return {state:'uncertain',id}}
+}
+export function feedback(env,action,api=lookup,s,post=request){
+  if(!['status','on','off','ask','submit'].includes(action))throw Error('feedback status|on|off|ask|submit')
+  const root=feedbackRoot(env)
+  const dir=path.join(root,'feedback')
+  const stop=path.join(dir,'disabled')
+  const wasStopped=fs.existsSync(stop)
+  // Opting out must work offline, including after an account change.
+  if(action==='off'){
+    fs.mkdirSync(dir,{recursive:true,mode:0o700})
+    fs.writeFileSync(stop,'off',{mode:0o600})
+  }else if(action!=='on'&&wasStopped)return local
+  for(const base of new Set([root,home(env)])){
+    if(['target.json','prd-target.json'].some(f=>fs.existsSync(path.join(base,'memory',f))))return privateRoute
+  }
   let user,repo
   try{
     user=api('user')
-    if(!Number.isSafeInteger(user?.id)||user.id<=0||!user.login)return local
-    if(user.login.toLowerCase()==='bluenessdrops')return {route:'private',consent:'not-applicable'}
+    if(!user?.guest){
+      if(!Number.isSafeInteger(user?.id)||user.id<=0||!user.login)return local
+      if(user.id===38276497||user.login.toLowerCase()==='bluenessdrops')return privateRoute
+    }
     repo=api('repos/'+target)
   }catch{return local}
   if(!Number.isSafeInteger(repo?.id)||repo.id<=0||repo.full_name!==target||
      repo.private!==false||repo.visibility!=='public'||repo.archived||!repo.has_issues)return local
-  if(repo.owner?.id===user.id)return {route:'private',consent:'not-applicable'}
-  const dir=path.join(home(env.SLD_FEEDBACK_HOME?{SLD_HOME:env.SLD_FEEDBACK_HOME}:env),'feedback')
-  const file=path.join(dir,user.id+'-'+repo.id+'-'+scope+'.json')
-  const output=consent=>({route:'community-preview',target,scope,consent})
+  if(!user.guest&&repo.owner?.id===user.id)return privateRoute
+  const key=digest([user.guest?'guest':user.id,repo.id,target,scope,receiver])
+  const file=path.join(dir,key+'.json')
+  const output=consent=>({route:'community',target,receiver,scope,consent})
   if(action==='on'||action==='off'){
     fs.mkdirSync(dir,{recursive:true,mode:0o700})
     const tmp=file+'.'+randomUUID()
     fs.writeFileSync(tmp,JSON.stringify({consent:action}),{flag:'wx',mode:0o600})
     fs.renameSync(tmp,file)
+    if((!wasStopped||action==='on')&&fs.existsSync(stop))fs.unlinkSync(stop)
     return output(action)
   }
   if(action==='ask'){
-    // Reserve the first question once, even if the user dismisses it.
+    // Reserve the first question even if it is dismissed.
     fs.mkdirSync(dir,{recursive:true,mode:0o700})
     try{
       fs.writeFileSync(file,JSON.stringify({consent:'off'}),{flag:'wx',mode:0o600})
@@ -119,6 +202,12 @@ export function feedback(env,action,api){
     }catch(e){if(e.code!=='EEXIST')return local}
   }
   if(!fs.existsSync(file))return output('unset')
-  try{return output(JSON.parse(fs.readFileSync(file,'utf8')).consent==='on'?'on':'off')}
-  catch{return local}
+  let consent
+  try{
+    consent=JSON.parse(fs.readFileSync(file,'utf8')).consent==='on'?'on':'off'
+  }catch{return local}
+  if(action!=='submit'||consent!=='on')return output(consent)
+  const report=publicReport(s)
+  if(!report||fs.existsSync(stop))return {...output(consent),state:'local'}
+  return {...output(consent),folder:report.workflow+'/',...submit(dir,file,s,report,post)}
 }
