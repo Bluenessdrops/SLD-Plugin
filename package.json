@@ -1,8 +1,8 @@
 {
   "name": "dsh-selflearning-design",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "license": "GPL-3.0-only",
-  "description": "SelfLearningDesign · SLD requirements, prototype and UI workflows for DeepSeek Harness",
+  "description": "SelfLearningDesign for DeepSeek Harness · @sld help lists commands for prototypes, UI, reviews, lessons and updates.",
   "type": "module",
   "main": "./adapters/deepseek.mjs",
   "files": [

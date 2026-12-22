@@ -71,7 +71,7 @@ test('native installer is repeatable, refuses edited content and installs no kno
   assert.throws(()=>install('agy',path.join(root,'plugins')),/未改动/)
   assert.equal(fs.readFileSync(file,'utf8').at(-1),' ')
   const separate=install('dsh-skill',path.join(root,'skills'))
-  assert.deepEqual(fs.readdirSync(separate.target).sort(),['.sld-install.json','LICENSE','SKILL.md','memory.md','prd.md','runtime.md','scripts','workflow.md'])
+  assert.deepEqual(fs.readdirSync(separate.target).sort(),['.sld-install.json','LICENSE','SKILL.md','learn.md','memory.md','prd.md','runtime.md','scripts','workflow.md'])
   for(const manifest of [path.join(project,'package.json'),path.join(project,'plugins/sld/plugin.json'),path.join(dir,'plugin.json')]){
     assert.equal(json(manifest).license,'GPL-3.0-only')
   }
@@ -79,7 +79,7 @@ test('native installer is repeatable, refuses edited content and installs no kno
   for(const pkg of [path.join(project,'plugins/sld'),dir,separate.target]){
     assert.equal(fs.readFileSync(path.join(pkg,'LICENSE'),'utf8'),license)
   }
-  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['commands.mjs','memory.mjs','review-card.mjs','review.mjs','router.mjs','sld.mjs','source.mjs','sync.mjs','ui-check.mjs','update.mjs','usage.mjs'])
+  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['commands.mjs','community.mjs','learn-canvas.mjs','learn.mjs','memory.mjs','notes.mjs','review-card.mjs','review.mjs','router.mjs','sld.mjs','source.mjs','sync.mjs','ui-check.mjs','update.mjs','usage.mjs'])
   assert.throws(()=>install('agy',path.join(root,'skills')))
 })
 
@@ -331,6 +331,6 @@ test('Antigravity passes explicit command help and the UI locale through the exi
   const result=antigravity({hookEventName:'PreInvocation',invocationNum:0,conversationId:'help',
     cwd:root,lastUserInput:'@[plugin:sld] help prd upd',uiLocale:'zh-TW'},env)
   const message=result.injectSteps[0].systemMessage.systemMessage
-  assert.match(message,/更新既有需求或原型/)
+  assert.match(message,/更新已有需求或原型/)
   assert.doesNotMatch(message,/source prd|source design|@sld design/)
 })

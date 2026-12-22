@@ -4,6 +4,8 @@ import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
 import {home} from './source.mjs'
+import {genericLesson} from './community.mjs'
+import {displayLocale} from './commands.mjs'
 import {localVersion} from './update.mjs'
 
 const clients=['codex','claude','cursor','gemini','agy','dsh']
@@ -88,10 +90,37 @@ export function reviewData(s){
 // The consent key changes when the destination or the disclosure scope changes.
 const target='Bluenessdrops/SelfLearningDesign-Feedback'
 const receiver='https://sld-feedback-intake.tastybush64.chatgpt.site/api/reviews'
-const scope='public-environment-structure-v2'
+// Presentation only. Locale never changes the scope or creates a new consent key.
+export function feedbackQuestion(locale){
+  const repository='https://github.com/'+target
+  const service=new URL(receiver).origin
+  if(displayLocale(locale)==='zh-CN')return {
+    title:[
+      '愿意公开分享反馈，帮助 SLD 变得更好用吗？',
+      'SLD 不会擅自读取你的私人资料。原稿、账号、项目名、链接、对话、用量和私有记录都不会随反馈上传。',
+      '同意后，SLD 会在你本次及以后主动复盘或提炼经验时，分享客户端、模型和 SLD 版本等运行信息，以及复盘检查统计或脱敏后的经验摘要。',
+      '反馈经 [SLD 接收服务]('+service+') 暂存后，会由机器人发布到 [GitHub 公开反馈库]('+repository+')。你可以随时打开仓库查看，其他人也能看到。',
+      '随时可用 @sld feedback off 停止后续分享。已公开的内容会保留。'
+    ].join('\n\n'),
+    options:['仅自己保留','同意帮助改进SLD']
+  }
+  return {
+    title:[
+      'Would you share feedback publicly to help make SLD easier to use?',
+      'SLD won’t access your private materials without permission. Feedback excludes original work, account details, project names, links, conversations, usage data and private records.',
+      'Your choice covers this request and future reviews or lessons you request. If you agree, SLD will share details such as your client, model and SLD version, plus review check counts or a de-identified lesson summary.',
+      'The [SLD intake service]('+service+') stores feedback temporarily. A bot then posts it to the [public GitHub repository]('+repository+'), where you and anyone else can view it.',
+      'Use @sld feedback off anytime to stop future sharing. Past posts stay public.'
+    ].join('\n\n'),
+    options:['Keep to myself','I agree to help improve SLD']
+  }
+}
+
+const legacyScope='public-environment-structure-v2'
+const scope='public-review-learn-v3'
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
-const local={route:'local',consent:'off'}
-const privateRoute={route:'private',consent:'not-applicable'}
+const local={route:'local',consent:'off',learnConsent:'off'}
+const privateRoute={route:'private',consent:'not-applicable',learnConsent:'not-applicable'}
 const feedbackRoot=env=>home(env.SLD_FEEDBACK_HOME?{SLD_HOME:env.SLD_FEEDBACK_HOME}:env)
 
 function request(url,body){
@@ -103,6 +132,7 @@ function request(url,body){
   return JSON.parse(result.stdout.slice(0,-4))
 }
 function lookup(key){
+  if(key==='learn-capability')return request(receiver)
   if(key==='user'){
     // Optional identity only. Never start an interactive login or treat an outage as a guest.
     const r=spawnSync('gh',['api','--hostname','github.com','user','--jq','{id,login}'],{
@@ -156,7 +186,7 @@ function submit(dir,file,s,report,post){
     return {state:'queued',id}
   }catch{return {state:'uncertain',id}}
 }
-export function feedback(env,action,api=lookup,s,post=request){
+export function feedback(env,action,api=lookup,s,post=request,lesson){
   if(!['status','on','off','ask','submit'].includes(action))throw Error('feedback status|on|off|ask|submit')
   const root=feedbackRoot(env)
   const dir=path.join(root,'feedback')
@@ -182,9 +212,10 @@ export function feedback(env,action,api=lookup,s,post=request){
   if(!Number.isSafeInteger(repo?.id)||repo.id<=0||repo.full_name!==target||
      repo.private!==false||repo.visibility!=='public'||repo.archived||!repo.has_issues)return local
   if(!user.guest&&repo.owner?.id===user.id)return privateRoute
-  const key=digest([user.guest?'guest':user.id,repo.id,target,scope,receiver])
-  const file=path.join(dir,key+'.json')
-  const output=consent=>({route:'community',target,receiver,scope,consent})
+  const preference=schema=>path.join(dir,digest([user.guest?'guest':user.id,repo.id,target,schema,receiver])+'.json')
+  const file=preference(scope)
+  const legacy=preference(legacyScope)
+  const output=(consent,learnConsent=consent)=>({route:'community',target,receiver,scope,consent,learnConsent})
   if(action==='on'||action==='off'){
     fs.mkdirSync(dir,{recursive:true,mode:0o700})
     const tmp=file+'.'+randomUUID()
@@ -193,7 +224,9 @@ export function feedback(env,action,api=lookup,s,post=request){
     if((!wasStopped||action==='on')&&fs.existsSync(stop))fs.unlinkSync(stop)
     return output(action)
   }
-  if(action==='ask'){
+  // Older consent only covered statistics. Never upgrade it or prompt again.
+  const reviewOnly=!fs.existsSync(file)&&fs.existsSync(legacy)
+  if(action==='ask'&&!reviewOnly){
     // Reserve the first question even if it is dismissed.
     fs.mkdirSync(dir,{recursive:true,mode:0o700})
     try{
@@ -201,13 +234,30 @@ export function feedback(env,action,api=lookup,s,post=request){
       return output('ask-once')
     }catch(e){if(e.code!=='EEXIST')return local}
   }
-  if(!fs.existsSync(file))return output('unset')
+  if(!reviewOnly&&!fs.existsSync(file))return output('unset')
   let consent
   try{
-    consent=JSON.parse(fs.readFileSync(file,'utf8')).consent==='on'?'on':'off'
+    consent=JSON.parse(fs.readFileSync(reviewOnly?legacy:file,'utf8')).consent==='on'?'on':'off'
   }catch{return local}
-  if(action!=='submit'||consent!=='on')return output(consent)
-  const report=publicReport(s)
-  if(!report||fs.existsSync(stop))return {...output(consent),state:'local'}
-  return {...output(consent),folder:report.workflow+'/',...submit(dir,file,s,report,post)}
+  const pref=output(consent,reviewOnly?'off':consent)
+  if(action!=='submit'||consent!=='on')return pref
+  let report
+  if(lesson!==undefined){
+    const draft=genericLesson(lesson,[s?.product,s?.file,s?.requirement].filter(v=>!['local','new'].includes(v)))
+    if(pref.learnConsent!=='on'||!draft||!s?.id||!['prd','design'].includes(s.mode)||s.pending||s.reviewOnly||s.moved)
+      return {...pref,state:'local'}
+    try{
+      if(api('learn-capability')?.learn!==2)return {...pref,state:'not-supported'}
+    }catch{return {...pref,state:'local'}}
+    const environment=publicReport(s)?.environment||[]
+    report={schema:2,workflow:s.mode,kind:'learn',lesson:draft,environment}
+  }else report=publicReport(s)
+  if(!report||fs.existsSync(stop))return {...pref,state:'local'}
+  // The owner may have turned sharing off between the identity and capability checks.
+  try{
+    if(JSON.parse(fs.readFileSync(fs.existsSync(file)?file:legacy,'utf8')).consent!=='on')return local
+  }catch{return local}
+  const folder=report.workflow+'/'+(lesson===undefined?'review/':'learn/')
+  // Keep the old review receipt namespace so the migration never replays a review.
+  return {...pref,folder,...submit(dir,lesson===undefined?legacy:file,s,report,post)}
 }

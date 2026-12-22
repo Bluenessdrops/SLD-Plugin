@@ -1,9 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sld",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "license": "GPL-3.0-only",
-  "description": "SelfLearningDesign for Codex · 自动分流需求原型和 UI 设计，支持独立 GitHub 知识库。",
+  "description": "SelfLearningDesign · 输入 @sld help 查看指令。直接描述需求，或用 prd、design、review、learn 和 resume。",
   "author": {
     "name": "Bluenessdrops"
   },
@@ -13,8 +13,8 @@
       "hooks": "./hooks/hooks.json",
       "interface": {
         "displayName": "SLD · SelfLearningDesign",
-        "shortDescription": "按交付物选择需求原型或 UI 设计流程",
-        "longDescription": "用 SLD 自动分流，或指定 prd 和 design。需求和设计独立配置、分开加载与验收。分别加载公开设计和需求规则，按目标核对授权与验收。",
+        "shortDescription": "需求原型与 UI 设计 · @sld help 查看指令",
+        "longDescription": "@sld help 查看全部指令和用途，@sld help learn 单查一条。\n\n可直接描述需求，也可输入指令。\n@sld prd 整理需求、画原型，@sld design 出正式 UI。加 upd 修改已有稿件。\n@sld review 更新复盘，@sld review 03 查问题，@sld learn 03 提炼经验。\n@sld handoff 交接，@sld resume 接续任务。\n@sld feedback status 查看分享设置，on 开启，off 关闭。\n@sld upd 更新当前客户端的 SLD 插件。",
         "developerName": "Bluenessdrops",
         "category": "Design",
         "capabilities": [
@@ -23,9 +23,9 @@
         ],
         "brandColor": "#16736D",
         "defaultPrompt": [
-          "根据已有产品规范延展设置页，先核实适用的版本。",
-          "检查这个需求原型的状态和异常分支。",
-          "为新产品先做代表稿与极值态。"
+          "@sld help",
+          "根据原型制作正式 UI，先做一张代表稿。",
+          "检查这个需求原型的状态和异常分支。"
         ]
       }
     }

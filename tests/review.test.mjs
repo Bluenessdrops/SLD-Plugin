@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import {feedback,observed,record,reviewData,sampleRuntime} from '../plugins/sld/skills/sld/scripts/review.mjs'
+import {feedback,feedbackQuestion,observed,record,reviewData,sampleRuntime} from '../plugins/sld/skills/sld/scripts/review.mjs'
 import {memory} from '../plugins/sld/skills/sld/scripts/memory.mjs'
 import {classify} from '../plugins/sld/skills/sld/scripts/router.mjs'
 import {clientEnv} from '../plugins/sld-claude/skills/sld/scripts/sld.mjs'
@@ -65,6 +65,21 @@ test('owner, missing repo or network failures never fall back to sharing',t=>{
   assert.equal(feedback(env,'on',key=>key==='user'?{id:2,login:'test'}:null).route,'local')
   assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
 })
+test('first share prompt keeps both choices, privacy, public visibility and purpose in both languages',()=>{
+  const zh=feedbackQuestion('zh-CN'),en=feedbackQuestion('en')
+  assert.deepEqual(zh.options,['仅自己保留','同意帮助改进SLD'])
+  assert.deepEqual(en.options,['Keep to myself','I agree to help improve SLD'])
+  for(const tag of ['zh_Hant_TW','zh-HK','zh'])assert.deepEqual(feedbackQuestion(tag),zh)
+  for(const tag of ['en-US','fr-FR','ja-JP',undefined])assert.deepEqual(feedbackQuestion(tag),en)
+  for(const text of ['公开分享反馈','帮助 SLD 变得更好用','不会擅自读取','不会随反馈上传','本次及以后','复盘检查统计','脱敏后的经验摘要','其他人也能看到'])assert.ok(zh.title.includes(text))
+  for(const text of ['publicly','make SLD easier','without permission','this request and future','review check counts','de-identified lesson','you and anyone else'])assert.ok(en.title.includes(text))
+  for(const {title} of [zh,en]){
+    assert.ok(title.includes('https://github.com/Bluenessdrops/SelfLearningDesign-Feedback'))
+    assert.ok(title.includes('https://sld-feedback-intake.tastybush64.chatgpt.site'))
+    assert.ok(title.includes('@sld feedback off'))
+  }
+})
+
 test('community asks once per account, destination and scope. Decisions span local client profiles',t=>{
   const env=temp(t)
   let id=5,repo=3
@@ -122,9 +137,9 @@ test('no-login sharing asks once, excludes identifiers and separates review dest
   assert.equal(feedback(env,'ask',guestLookup).consent,'off')
   assert.equal(posts.length,0)
   feedback(env,'on',guestLookup)
-  assert.equal(send(active()).folder,'prd/')
+  assert.equal(send(active()).folder,'prd/review/')
   assert.equal(send(active()).state,'already-queued')
-  assert.equal(send(active('extend')).folder,'design/')
+  assert.equal(send(active('extend')).folder,'design/review/')
   assert.equal(posts.length,2)
   assert.deepEqual(posts.map(p=>p.report.workflow),['prd','design'])
   assert.deepEqual(posts[0].report.environment.map(e=>e.model),['gpt-5.4','unknown'])

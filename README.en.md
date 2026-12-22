@@ -4,9 +4,28 @@
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
+## `@sld help` command guide
+
+After installation, send this command on its own to see [all commands and their purposes](#commands-and-purposes).
+
+```text
+@sld help
+```
+
+To look up one command, try `@sld help learn` or `@sld help prd upd`. Help leaves your task untouched and runs no listed actions.
+
+| Goal | Send in chat |
+| --- | --- |
+| Define requirements, draw a prototype or create production UI | `@sld prd` or `@sld design` |
+| Revise a prototype or design | `@sld prd upd` or `@sld design upd` |
+| Update a review, inspect one issue or extract lessons | `@sld review`, `@sld review 03`, `@sld learn 03 06` |
+| Hand off or continue a task | `@sld handoff` or `@sld resume` |
+| Check, enable or disable optional sharing | `@sld feedback status`, `@sld feedback on`, `@sld feedback off` |
+| **Update the SLD plugin** | **`@sld upd`** checks for a new version and guides you through installation in this client. Standalone `upd` or `update` also works. |
+
 ## Quick start
 
-[Install](#copy-this-into-your-client) · [Update](#update-an-existing-installation) · [Set up recovery](#recovery) · [Commands and purposes](#commands-and-purposes)
+[Install](#copy-this-into-your-client) · [Set up recovery](#recovery) · [Commands and purposes](#commands-and-purposes)
 
 Describe the result you want, such as “Update the prototype from the approved UI.” Commands are optional on clients with automatic routing. If the output is unclear, choose “1. Requirements and prototype” or “2. Production UI” by number or name. On clients without automatic invocation, open SLD first.
 
@@ -21,15 +40,17 @@ Describe the result you want, such as “Update the prototype from the approved 
 
 **Sync is optional.** The first production task offers detected iCloud Drive, OneDrive, Google Drive and Dropbox folders once. GitHub and custom paths are optional. Ignore or skip to stay local. Ask SLD to configure sync later. Folder detection does not verify account or upload status. Choose a path if multiple folders match.
 
+**v0.17.0 Plugin updates and saved lessons**  Use `@sld upd` to check for updates and confirm installation in this client. One optional sharing choice covers reviews and lessons. Personal copies stay independent. Use `resume` after a handoff. Codex now uses a three-second Interrupt timeout.
+
 **v0.16.0 Command help and optional sharing**  Send `@sld help` to see what each command does. Community sharing is off by default and needs no GitHub sign-in. Maintainer reviews stay private.
 
-**v0.15.0 Natural language and review cards**  Describe your task or use `prd upd` and `design upd` to revise existing work. Use `@sld review 03` to look up an issue and click a screen number to locate the frame. Standalone `upd` only checks for updates.
+**v0.15.0 Natural language and review cards**  Describe your task or use `prd upd` and `design upd` to revise existing work. Use `@sld review 03` to look up an issue and click a screen number to locate the frame.
 
 **v0.14.0 write scope and verification**  Review-only requests pause production. Handoffs preserve pending approval. Recheck samples when the plan or a key decision changes. Start a new session after upgrading. Register and inspect existing Figma targets before editing. The [UI workflow](plugins/sld/skills/sld/workflow.md) now checks declared layout and icon properties alongside screenshot review. The [PRD workflow](plugins/sld/skills/sld/prd.md) uses its own drawing and review chapters. Hooks cannot infer every side effect of arbitrary scripts. Report missing evidence explicitly.
 
-**v0.13.1 general handoffs** — Outside production tasks, explicit handoffs use SLD/general/history on the single or shared configured destination. Missing or conflicting destinations default to local storage. Use `sync set general local` to opt out or `sync set general inherit` to resume inheritance. Say “SLD receive” on the other client with matching storage.
+**v0.13.1 general handoffs** — Outside production tasks, explicit handoffs use SLD/general/history on the single or shared configured destination. Missing or conflicting destinations default to local storage. Use `sync set general local` to opt out or `sync set general inherit` to resume inheritance. Say “SLD resume” on the other client with matching storage.
 
-**v0.13.0 handoff** — Say “SLD hand over to Gemini” for goals, progress, constraints, references and next steps. Request a full handoff to include decision rationale and failed attempts. Quotes require explicit consent. On the receiving client say “SLD receive”. Configure shared storage or attach handoff.md manually. Local by default, with no automatic transcript backup.
+**v0.13.0 handoff** — Say “SLD hand over to Gemini” for goals, progress, constraints, references and next steps. Request a full handoff to include decision rationale and failed attempts. Quotes require explicit consent. On the receiving client say “SLD resume”. Configure shared storage or attach handoff.md manually. Local by default, with no automatic transcript backup.
 
 **New in v0.12.0** — Clients that run plugin scripts save progress locally by default. In a new chat on the same device, open the original project directory and say `SLD resume`. Before switching computers, ask SLD to set up recovery on both devices. Choose the same iCloud Drive, OneDrive, custom synced folder or privately owned GitHub repository for each workflow. You can also ask SLD to export a Markdown handoff.
 
@@ -71,7 +92,7 @@ The router suggests a mode before connecting. Your AI checks it against the requ
 
 ### Commands and purposes
 
-Send `@sld` or `@sld help` on its own to see the full list. Use `@sld help prd upd` or `@sld prd upd --help` to look up a single command. Help leaves the active task untouched. Command names stay in English. Descriptions follow the client’s interface language when available, then the conversation language.
+Send `@sld` or `@sld help` on its own to see the full list. Use `@sld help prd upd` or `@sld prd upd --help` to look up a single command. Help leaves the active task untouched. Command names stay in English. Command help and the first feedback prompt use Simplified Chinese for Chinese locales and English for all others. If the client omits its interface language, the conversation language determines which version to show.
 
 | Command | Purpose |
 | --- | --- |
@@ -81,27 +102,35 @@ Send `@sld` or `@sld help` on its own to see the full list. Use `@sld help prd u
 | `@sld design upd` / `@sld design update` | Revise existing UI designs, including changes from a PRD |
 | `@sld review` | Summarize delivery and maintain one review card per requirement |
 | `@sld review 03` | Look up issue 03, including the cause, fix and status history |
-| `@sld upd` / `@sld update` | Check for SLD updates without installing anything |
+| `@sld upd` / `@sld update` | Check for SLD updates and confirm installation in this client |
 | `@sld grill me` | Clarify requirements and scope through focused questions |
 | `@sld handoff` | Prepare progress, decisions and next steps for a handoff |
-| `@sld receive` | Read a handoff and check what remains to be done |
-| `@sld resume` | Find resumable tasks in the current project directory |
+| `@sld resume` | Find unfinished tasks or handoffs, verify progress and continue |
 | `@sld memory` | View the saved project summary |
 | `@sld material` | Read a specific reference from a connected private repository |
 | `@sld transfer` | Inspect or migrate a legacy project checkpoint |
-| `@sld learn` | Distinguish verified lessons from ideas that still need testing |
-| `@sld feedback status` | Check whether public review sharing is enabled |
-| `@sld feedback on` | Opt in to sharing environment and check counts publicly on future reviews without signing in |
-| `@sld feedback off` | Opt out of community feedback and keep local reviews |
+| `@sld learn` | Extract and save lessons, optionally from one or more review issue numbers |
+| `@sld feedback status` | Check sharing preferences for review statistics and anonymized lessons |
+| `@sld feedback on` | Opt in to sharing review statistics and anonymized lessons publicly |
+| `@sld feedback off` | Stop both kinds of sharing and keep personal copies |
 | `@sld help` | List commands or add a command name to look up one description |
 
 For example, `@sld prd upd from UI` updates the existing prototype from a design. `@sld design upd from PRD` updates the existing UI from requirements or a prototype.
 
 Replace `03` in `@sld review 03` with any issue number. Click a screen number on the right of the review card to locate the verified Figma frame for that theme. Retired issues keep their numbers and history.
 
-After explicit opt-in, `@sld review` can share the workflow, phases, client and model environment, SLD version and structural check counts. No GitHub sign-in is needed. The [intake service](https://sld-feedback-intake.tastybush64.chatgpt.site) queues these fields temporarily. A scheduled bot creates a public issue and archives each report in `prd/` or `design/` in one [feedback repository](https://github.com/Bluenessdrops/SelfLearningDesign-Feedback). Project details, originals, links, usage, messages and logs stay local. Use `@sld feedback off` to stop future sharing. It does not retract earlier submissions.
+Use `@sld learn` for this task or `@sld learn 03 06` for selected review issues. Both commands keep a personal copy. Figma reuses the same section. When the original platform is unavailable, SLD prepares Markdown and remembers your chosen folder.
 
-Commands are case-insensitive. Use `prd upd` or `design upd` to edit existing work. The suffix also accepts `update`. Describe the source and scope in your own words. Use bare commands where supported or your client's SLD prefix, such as `$sld:sld`, `/sld:sld` or `/sld`. Run `node scripts/sld.mjs upd` from the skill directory for a read-only version check with Git, curl and access to GitHub.
+Commands are case-insensitive. Use `prd upd` or `design upd` to edit existing work. The suffix also accepts `update`. Describe the source and scope in your own words. Use bare commands where supported or your client's SLD prefix, such as `$sld:sld`, `/sld:sld` or `/sld`. Plugin updates preserve your settings. Follow any client prompts to restart or review hook trust.
+
+#### How feedback helps improve SLD
+
+SLD won’t access private materials without permission. Feedback excludes original work, project names, account details, links, conversations, usage data and private records. On supported clients, the first review or lesson you request offers a choice. No GitHub sign-in is required.
+
+- **Keep to myself** (default) saves your personal copy. Declining or dismissing the prompt prevents repeated requests.
+- **I agree to help improve SLD** covers this request and future reviews or lessons you request. SLD shares details such as the client, model and SLD version, along with review check counts or independently rewritten, de-identified lessons. Feedback helps identify recurring problems. After [intake](https://sld-feedback-intake.tastybush64.chatgpt.site) checks the submission, a bot posts it to the [public GitHub repository](https://github.com/Bluenessdrops/SelfLearningDesign-Feedback/blob/main/README.en.md). You and anyone else can view it.
+
+One choice covers both commands for the same device, identity, destination and scope across languages. Prior statistics-only consent remains limited to statistics. `@sld feedback status` shows your choice, `@sld feedback on` enables both and `@sld feedback off` stops future sharing. Past posts remain public. Maintainer records go to the corresponding private workspace and stay local if writing fails. Community suggestions affect generated work only after maintainer review, adoption and publication as rules.
 
 ## Copy this into your client
 
@@ -149,31 +178,6 @@ Except for Doubao, local workflows require Git, Node.js 18 or later, HTTPS acces
 | [Gemini CLI](#gemini-cli) | Extension | `/sld Review this image` |
 | [Doubao](#doubao) | Personal plugin via the official dbx CLI | `Use SLD to review this wireframe` |
 | [Copilot, OpenCode, Cline, Kiro, Qwen Code, OpenClaw, Devin, legacy Windsurf](#skill-installation-for-other-clients) | Skill only | Select `sld`, ask for a review and follow the manual checks |
-
-## Update an existing installation
-
-Paste this prompt into the client where you installed SLD.
-
-```text
-Check my installed SLD version and follow this repository’s README to update
-the current client to the latest version on main.
-https://github.com/Bluenessdrops/SelfLearningDesign-Plugin
-
-Preserve my library settings and other plugins. Verify the loaded version, skill, and applicable hooks.
-If I need to quit, restart, or review trust settings, tell me how and leave those decisions to me.
-```
-
-| Client | Manual update |
-| --- | --- |
-| [Codex](#codex) | Refresh the marketplace, run the plugin installation command again, and review pending hooks in a new chat. |
-| [AGY](#google-antigravity-agy) | Clone the latest version into a new directory, run the installer again, and reopen the workspace. |
-| [DeepSeek Harness](#deepseek-harness-dsh) | Update SLD in the plugin manager and restart the app. For command-line installations, see below. |
-| [Claude Code](#claude-code) | Refresh the marketplace, update the plugin and reload. |
-| [Gemini CLI](#gemini-cli) | Run `gemini extensions update sld` and restart. |
-| [Doubao](#doubao) | Rebuild the same personal project and verify its identity before running `dbx upload` again. |
-| [Cursor](#cursor) and [standalone skills](#skill-installation-for-other-clients) | Rerun the installation command in a fresh checkout. |
-
-Compare the loaded version with the [Codex and AGY manifest](plugins/sld/plugin.json) or [DeepSeek package](package.json). Except for the bundled Doubao snapshots, a new task picks up library changes without a plugin update.
 
 ## Install by client
 

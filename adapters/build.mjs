@@ -7,7 +7,7 @@ const read=f=>fs.readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n')
 const json=x=>JSON.stringify(x,null,2)+'\n'
 const {name,version,author,repository,license}=JSON.parse(read('plugins/sld/plugin.json'))
 const info={name,version,author,repository,license,
-  description:'SelfLearningDesign · Route requirements and prototypes separately from UI design.'}
+  description:'SelfLearningDesign · Use @sld help to see all commands. Create prototypes and UI, review work, save lessons with learn, resume tasks and update with upd.'}
 const base='plugins/sld/skills/sld/'
 const match='.*([Ff][Ii][Gg][Mm][Aa]|[Ff]ig[Jj]am|[Ii]mage|[Mm][Cc][Pp]|[Ss]kill|generate_diagram|get_screenshot|get_metadata|get_design_context|get_variable_defs|create_new_file|upload_assets|generate_vector_illustration).*'
 
@@ -61,7 +61,7 @@ export function filesFor(client,target){
   const files=new Map()
   function add(name,body){files.set(name,Buffer.from(body))}
   if(!gemini)add('LICENSE',read('LICENSE'))
-  for(const doc of ['SKILL.md','prd.md','workflow.md','memory.md','runtime.md'])add(prefix+doc,read(base+doc))
+  for(const doc of ['SKILL.md','prd.md','workflow.md','memory.md','learn.md','runtime.md'])add(prefix+doc,read(base+doc))
   add(prefix+'scripts/sld.mjs',entry(client))
   add(prefix+'scripts/commands.mjs',read(base+'scripts/commands.mjs'))
   if(!gemini){
@@ -69,7 +69,7 @@ export function filesFor(client,target){
     add(prefix+'scripts/source.mjs',read(base+'scripts/source.mjs'))
     add(prefix+'scripts/memory.mjs',read(base+'scripts/memory.mjs'))
     add(prefix+'scripts/router.mjs',read(base+'scripts/router.mjs'))
-    for(const file of ['update','review','review-card','usage'])add(prefix+'scripts/'+file+'.mjs',read(base+'scripts/'+file+'.mjs'))
+    for(const file of ['update','review','review-card','usage','community','notes','learn','learn-canvas'])add(prefix+'scripts/'+file+'.mjs',read(base+'scripts/'+file+'.mjs'))
     add(prefix+'scripts/sync.mjs',read(base+'scripts/sync.mjs'))
     add(prefix+'scripts/ui-check.mjs',read(base+'scripts/ui-check.mjs'))
   }
@@ -79,7 +79,7 @@ export function filesFor(client,target){
   }
   if(gemini){
     add('gemini-extension.json',json({name,version}))
-    add('commands/sld.toml','description = "SLD · Requirements, prototypes and UI design"\n'+
+    add('commands/sld.toml','description = "SLD · Use /sld help for commands. Try prd, design, review, learn, resume or upd."\n'+
       'prompt = "Use SLD {{args}}\\nActivate the sld skill and follow the selected workflow."\n')
   }
   if(claude||cursor||gemini)add('hooks/hooks.json',json(hooks(client,target)))
@@ -90,7 +90,7 @@ export function build(check=false){
   const files=filesFor('gemini')
   const folder='plugins/sld-claude'
   files.set('.claude-plugin/marketplace.json',Buffer.from(json({
-    name:'selflearning-design',owner:author,metadata:{description:'SelfLearningDesign · PRD and design workflows'},
+    name:'selflearning-design',owner:author,metadata:{description:'SelfLearningDesign · /sld:sld help for commands, prd for prototypes and design for UI'},
     plugins:[{name,source:'./'+folder,description:info.description}]
   })))
   for(const [key,value] of filesFor('claude'))files.set(folder+'/'+key,value)

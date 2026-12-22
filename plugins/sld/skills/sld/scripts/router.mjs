@@ -1,5 +1,9 @@
 // Keep only the decision in session state. Never send a prompt to Git or a classifier.
 const command=/\[@sld(?:\s*·\s*SelfLearningDesign)?\]\(plugin:\/\/sld@selflearning-design\)|(?:^|[\s[(])(?:[/@$](?:sld:)?sld|selflearningdesign|sld)(?=$|[\s\]，。:：,.])|(?:使用|调用|用)\s*sld(?=$|[\s，。:：]|[\u4e00-\u9fff])|<skill_content\b[^>]*\bname=["']sld["']/im
+function afterCommand(text,match){
+  const tail=text.slice(match.index+match[0].length)
+  return match[0].startsWith('[')?tail.replace(/^\s+@sld(?=\s|$)/i,''):tail
+}
 const bareMode=/^(?:prd|design)(?:$|\s+upd(?:ate)?(?=$|[\s，。:：,.]))/i
 export function pluginCheck(prompt){
   // An exact command is independent of the active deliverable. Ignore Gemini's fixed wrapper.
@@ -7,7 +11,7 @@ export function pluginCheck(prompt){
   const match=command.exec(text)
   if(!match)return /^upd(?:ate)?$/i.test(text)
   return /^(?:use|请)?$/i.test(text.slice(0,match.index).trim())&&
-    /^\s+upd(?:ate)?$/i.test(text.slice(match.index+match[0].length))
+    /^\s+upd(?:ate)?$/i.test(afterCommand(text,match))
 }
 // Accept only an explicit, leading SLD invocation. A normal request that
 // mentions help or an example should continue through regular routing.
@@ -15,11 +19,12 @@ export function invocationTail(prompt){
   const text=prompt.trim().replace(/\r?\nActivate the sld skill and follow the selected workflow\.$/i,'')
   const match=command.exec(text)
   if(!match||match[0].startsWith('<')||!/^(?:use|请)?$/i.test(text.slice(0,match.index).trim()))return
-  return text.slice(match.index+match[0].length).trim().toLowerCase().replace(/\s+/g,' ')
+  return afterCommand(text,match).trim().toLowerCase().replace(/\s+/g,' ')
 }
 export function reviewCommand(prompt){
   const tail=invocationTail(prompt)
   if(!tail)return
+  if(/^learn(?:\s|$)/.test(tail))return 'learn'
   if(/^(?:review|feedback (?:status|on|off))$/.test(tail))return tail
   const number=/^review\s+#?(\d+)(?:\s*(?:怎么回事|怎么改的|还有点问题|还有问题))?[？?。!！]*$/.exec(tail)
   if(number)return 'review '+number[1]
@@ -73,14 +78,14 @@ export function classify(prompt,previous){
   if(review)return {action:review}
   const match=command.exec(prompt)
   const bare=bareMode.test(prompt.trim())
-  const tail=bare?' '+prompt.trim():match?prompt.slice(match.index+match[0].length):prompt
+  const tail=bare?' '+prompt.trim():match?afterCommand(prompt,match):prompt
   const forced=(match||bare)&&/^\s+(prd|design)(?=\s|$|[，。:：,.])/i.exec(tail)
   if(forced){
     const route={mode:forced[1].toLowerCase(),forced:true}
     if(/^\s+upd(?:ate)?(?=\s|$|[，。:：,.])/i.test(tail.slice(forced[0].length)))route.operation='update'
     return route
   }
-  const area=match&&/^\s+(?:memory|material|transfer|handoff|learn)(?:\s+(prd|design)\b)?(?=\s|$)/i.exec(tail)
+  const area=match&&/^\s+(?:memory|material|transfer|handoff)(?:\s+(prd|design)\b)?(?=\s|$)/i.exec(tail)
   if(area)return {mode:area[1]?.toLowerCase()||(previous==='prd'?'prd':'design')}
   if(match&&/^\s+(?:grill[ -]?me|需求深度问询)(?:\s|$)/i.test(tail))return {mode:'prd'}
   const text=withoutExclusions(content(prompt))
@@ -154,9 +159,10 @@ export function followRoute(old,choice,active,fresh=false){
 }
 export function hint(route){
   if(/^review \d+$/.test(route?.action||''))return '运行 scripts/sld.mjs '+route.action+'，按问题编号只读核对原卡及历史。多张卡先确认需求。稿件号单独识别，询问和反馈不自动改稿或改状态。'
-  if(route?.action==='review')return '运行 scripts/sld.mjs review，按 memory.md 在同一需求的原卡增量复盘。保留历史、失效项与编号。只读请求不写入，不切换任务、不改设计。只在明确授权的社区复盘中按 memory.md 运行 feedback submit，不上传原稿或私有记录。'
-  if(route?.action?.startsWith('feedback '))return '运行 scripts/sld.mjs '+route.action+'，按 memory.md 处理本地偏好，不改稿或上传。'
-  if(route?.action==='check-update')return '仅运行 SLD 的 scripts/sld.mjs upd 检查插件版本和主分支提交。不安装、不切换任务、不读知识库、不改稿。'
+  if(route?.action==='learn')return '按 learn.md 提炼指定经验。先用 scripts/sld.mjs learn 加实际问题号查当前任务，正文只作经验线索。先保存用户自用副本，Figma 原位更新，缺平台先写 Markdown 再询问目录。分享与 review 共用一次选择，只有明确同意才可提交脱敏副本。只读查询不写入。'
+  if(route?.action==='review')return '运行 scripts/sld.mjs review，按 memory.md 在同一需求的原卡增量复盘。保留历史、失效项与编号。只读请求不写入，不切换任务、不改设计。先保存用户自用副本，缺平台时先导出 Markdown。仅在共用授权开启时按 memory.md 运行 feedback submit，不上传原稿或私有记录。'
+  if(route?.action?.startsWith('feedback '))return '运行 scripts/sld.mjs '+route.action+'，按 memory.md 处理 review 和 learn 共用的授权，说明两项的实际范围，不改稿或上传。'
+  if(route?.action==='check-update')return '先运行 SLD 的 scripts/sld.mjs upd 检查插件版本和 main 提交。发现新版时按 SKILL.md 的「插件指令更新」在当前客户端确认安装、执行更新并复核版本。仅要求检查时不安装。不切换任务、不读知识库、不改稿。'
   if(!route||route.mode==='ask'){
     const question=route?.both?'两份都要，先做哪一份？':'这次要交付哪一种？'
     return '结合本轮目标与上文核对，仍不确定时用选择题问用户「'+question+'」选项「1. 需求与原型」「2. 正式 UI 设计」。支持直接回复编号或名称。等用户选定再执行，不预选流程，不连接资料库，不改稿。'

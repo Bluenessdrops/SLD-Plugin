@@ -1,10 +1,10 @@
 {
   "name": "sld",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "author": {
     "name": "Bluenessdrops"
   },
   "repository": "https://github.com/Bluenessdrops/SelfLearningDesign-Plugin",
   "license": "GPL-3.0-only",
-  "description": "SelfLearningDesign · Route requirements and prototypes separately from UI design."
+  "description": "SelfLearningDesign · Use @sld help to see all commands. Create prototypes and UI, review work, save lessons with learn, resume tasks and update with upd."
 }

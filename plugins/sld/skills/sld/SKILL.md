@@ -1,6 +1,6 @@
 ---
 name: sld
-description: Use for creating, revising or reviewing product requirements, wireframes, prototypes and UI designs, even without a command. 自然语言整理产品需求、绘制原型、出设计稿、设计延展、素材和视觉评审。支持 SLD 指令帮助、复盘、交接、配置及单独的 upd 或 update 检查插件版本。跳过普通聊天、概念解释和纯代码实现。
+description: Use for creating, revising or reviewing product requirements, wireframes, prototypes and UI designs, even without a command. 自然语言整理产品需求、绘制原型、出设计稿、设计延展、素材和视觉评审。输入 @sld help 查看指令，review 复盘，learn 提炼经验，resume 接续任务，upd 更新插件。跳过普通聊天、概念解释和纯代码实现。
 ---
 
 # SLD
@@ -11,7 +11,7 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 单独收到 `@sld`、`@sld help` 或用户询问有哪些 SLD 指令时，展示「指令｜用途」表，每项一行。`@sld help prd upd` 或 `@sld prd upd --help` 只解释该项。仅查看帮助时，到此为止，不切换任务、访问资料库、检查更新、修改稿件或触发复盘。附带实际工作要求时按正文处理。
 
-优先采用本轮钩子给出的指令表。没有时运行 `node "<本技能绝对路径>/scripts/commands.mjs" zh-CN`，单查可在末尾加已知指令名，如 `prd upd`。没有 Node 时直接读 [指令表](scripts/commands.mjs)。语言参数按用户明确指定、客户端界面语言、当前对话语言的顺序选取。简体中文、繁體中文和英文有内置文案，其他语言按英文说明翻译表头和用途。指令与编号原样保留。
+优先采用本轮钩子给出的指令表。没有时运行 `node "<本技能绝对路径>/scripts/commands.mjs" zh-CN`，单查可在末尾加已知指令名，如 `prd upd`。没有 Node 时直接读 [指令表](scripts/commands.mjs)。语言参数按用户明确指定、客户端界面语言、当前对话语言的顺序选取。指令帮助和首次反馈授权只提供简体中文与英语。中文界面含繁体中文都选 `zh-CN`，其余选 `en`。指令与编号原样保留。
 
 ## 可选同步
 
@@ -25,25 +25,46 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 ## 英文指令
 
-指令忽略大小写。单独的 `upd` 或 `update`（可带 SLD 前缀）只运行 `node "<本技能绝对路径>/scripts/sld.mjs" upd`，报告插件本地版本、GitHub main 版本和提交。失败时说明未核实。不要安装、切换任务、读知识库或改稿。其他句子中的 update 不触发插件检查。
+指令忽略大小写，可省略 `@sld`。普通句子里的 update 不触发插件更新。单独的 `upd` 和 `update` 按下方「插件指令更新」处理。
 
 `prd` 处理需求与原型，`design` 处理正式设计。`prd upd` 和 `design upd` 分别更新已有需求原型和已有设计稿，后缀也可写 `update`。按正文和上下文定位目标及参考资料，保留原对象，仅修改相关部分。仅评审时不写入。
 
 `@sld prd upd from UI` 从设计稿回填原型中已确认的交互、条件和状态，未证实的业务规则保留为待确认项。`@sld design upd from PRD` 按原型调整现有设计。输入可来自文字、原型或设计，参考稿保持原样。明确要求修改两份稿时分阶段执行和验收。
 
+## 插件指令更新
+
+在聊天中单独发送 `@sld upd`、`upd` 或 `update`，从检查到安装都在本次对话完成。不要切换任务、读取设计知识库、修改稿件或记录复盘。
+
+1. 先运行 `node "<本技能目录>/scripts/sld.mjs" upd`。该脚本只负责核实版本和官方仓库 main 提交。若无法核实、已经是最新版或本地更新，不覆盖。用户只要求检查时报告结果即止。
+2. 有新版时显示当前版本、目标版本和当前客户端。用客户端选择题「更新到目标版本」「暂不更新」，用户已明确要求安装这个版本时直接继续。不要让用户再次输入更新指令。沿用原安装方式，只更新当前客户端已安装的 SLD，保留本地设置和用户数据。确认官方来源是 `https://github.com/Bluenessdrops/SelfLearningDesign-Plugin` 且目标提交未变化。发现手动改动、来源不明或版本冲突时先核对，禁止强制覆盖或降级。
+3. 使用下表中匹配的原生更新入口。命令分步执行，前一步失败就停止安装并核实原因。没有安装权限时说明客户端所需操作，不声称成功。
+
+| 当前安装 | 执行 |
+| --- | --- |
+| Codex | `codex plugin marketplace upgrade selflearning-design`，核实市场版本后 `codex plugin add sld@selflearning-design` |
+| Claude Code | `claude plugin marketplace update selflearning-design`，再 `claude plugin update sld@selflearning-design` |
+| Gemini CLI | `gemini extensions update sld` |
+| DeepSeek Harness | 通过原插件管理器更新 SLD。CLI 安装沿用原 profile 执行 `dsh plugin --profile <原配置名> update dsh-selflearning-design`，桌面应用运行时不直接改配置 |
+| AGY、Cursor 或独立技能 | 在新临时目录取官方仓库已核实的提交，核对 HEAD 与检查结果一致，运行 `node install.mjs <原客户端参数>`，保留原安装位置与备份 |
+| 其他托管客户端 | 使用客户端插件管理器的更新入口。仅当确实需要用户操作时列出该步骤 |
+
+4. 从插件管理器或实际安装目录核对版本，分别说明已安装与已加载。只有重新载入并核实后才称已生效。需要新开会话、重启、重新信任钩子时提示用户本人操作，不代替确认。
+
 ## 复盘
 
 每次实际交付或调整 PRD、原型和设计时，按[单卡复盘](memory.md)续写当前需求。Figma 同一原始 Section 的同一需求只维护一张卡，原位增量修改，结项只更新卡内摘要。问题编号永久保留，过时和失效项标原因、降低视觉权重，不能删除、重排或重新编号。复发沿用原号。左侧问题号供追问，右侧稿号按主题逐个链接到当前文件中核实的交付画框，未核实标待定位。按编号追问先查原行和历史。只读核对、重试和复盘本身不另计交付。
 
-单独的 `@sld review` 先执行 `review`，按[记忆操作](memory.md)处理当前或刚结束的工作，不切换制作任务。复盘按客户端、模型和工作阶段分组。本人和社区用户都保留本机私有记录，主观评价只作线索。不要询问满意度或强制收集问题。社区偏好用 `@sld feedback status`、`@sld feedback on` 和 `@sld feedback off`。社区投稿无需登录，默认关闭。仅在显式复盘并已明确同意时按 memory.md 使用免登录投稿入口。本人私有流程、普通交付、编号追问和只读请求不投稿。
+单独的 `@sld review` 先执行 `review`，按[记忆操作](memory.md)处理当前或刚结束的工作，不切换制作任务。复盘按客户端、模型和工作阶段分组。本人和社区用户都保留本机私有记录，主观评价只作线索。不要询问满意度或强制收集问题。社区偏好用 `@sld feedback status`、`@sld feedback on` 和 `@sld feedback off`。社区投稿无需登录，默认关闭。本人私有流程、普通交付、编号追问和只读请求不投稿。
+
+`@sld learn`、指定一个或多个问题号或描述需要提炼的经验，按[经验保存](learn.md)执行。先查重，给用户自己的平台或本机保存一份。Figma 使用原有经验区增量写回，无平台先生成 Markdown 再选保存位置，记住目录。复盘和经验的社区分享只共用一次选择，遵守[共用授权](memory.md)。旧版统计授权不扩展到经验。
 
 ## 主动交接与接棒
 
-用户说「SLD 交接」、换模型或 hand over 时，先读 [主动交接](runtime.md)，默认标准交接，明确要求完整时用 full。普通聊天和开发任务没有活动制作任务时也用 relay，自动保存到 general。由当前助手整理上下文，运行 relay 后报告文件路径、版本和同步状态。用户说「SLD 接棒」或 receive 时先按 runtime.md 核查交接，不开空白任务。不要将交接误当成项目复盘。
+用户说「SLD 交接」、换模型或 hand over 时，先读 [主动交接](runtime.md)，默认标准交接，明确要求完整时用 full。普通聊天和开发任务没有活动制作任务时也用 relay，自动保存到 general。由当前助手整理上下文，运行 relay 后报告文件路径、版本和同步状态。用户说「SLD 接棒」、要求恢复任务或使用 `@sld resume` 时，统一用 `resume` 查找中断任务和交接摘要，先按 runtime.md 核对进度、旧会话及实际产物，不开空白任务。不要将交接误当成项目复盘。
 
 ## 公共执行约定
 
-评审先报阻断和建议。只交付指定产物，验证深度按用途和风险决定。同任务同版本同范围已读材料不重复展开，输入变化沿依赖检查。合并相关查询，失败先查现状，修改后的产物重新取证。详见[效率与恢复](runtime.md)。单独请求 SLD resume 或恢复时先查看本目录活动任务，按原模式接手，勿先开新任务。SLD grill me 用 PRD 库内问询流程。
+评审先报阻断和建议。只交付指定产物，验证深度按用途和风险决定。同任务同版本同范围已读材料不重复展开，输入变化沿依赖检查。合并相关查询，失败先查现状，修改后的产物重新取证。详见[效率与恢复](runtime.md)。SLD grill me 用 PRD 库内问询流程。
 
 只读评审、盲评、先别改稿时暂停新写入。已有任务明确恢复制作后用 `continue "用户依据"` 解除只读，原本的审批等待仍须单独核实。追问保留原阶段和后续任务。更换模型、重复返工、实物与判断不符时，分别检查上下文、模型理解与执行、工具回执和审美判断。按证据缩小到单个实例、扩大到共享组件，或改查整屏主次。不要把单个模型的失误当成通用规律。
 

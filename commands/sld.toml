@@ -1,2 +1,2 @@
-description = "SLD · Requirements, prototypes and UI design"
+description = "SLD · Use /sld help for commands. Try prd, design, review, learn, resume or upd."
 prompt = "Use SLD {{args}}\nActivate the sld skill and follow the selected workflow."

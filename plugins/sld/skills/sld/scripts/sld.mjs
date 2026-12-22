@@ -5,11 +5,13 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash, randomBytes, randomUUID} from 'node:crypto'
 import {resolveSource,describe,home,configure,plan,safePath,selectChapters} from './source.mjs'
-import {observed,record,sampleRuntime,reviewData,feedback} from './review.mjs'
+import {observed,record,sampleRuntime,reviewData,feedback,feedbackQuestion} from './review.mjs'
 import {memory,configureMemory,material} from './memory.mjs'
 import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
 import {checkUpdate} from './update.mjs'
-import {commandHint,helpTopic} from './commands.mjs'
+import {commandHint,helpTopic,clientLanguage} from './commands.mjs'
+import {learn,suggestions} from './learn.mjs'
+import {markdown,hash as noteKey} from './notes.mjs'
 import {reviewCard,reviewIndex} from './review-card.mjs'
 
 const hash = text => createHash('sha256').update(text).digest('hex')
@@ -315,7 +317,7 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
   const standalone=args.filter(arg=>!arg.startsWith('--session='))
   if(standalone.length===1&&/^upd(?:ate)?$/i.test(standalone[0]))return checkUpdate()
   const result=execute(args,env,cwd,resolve,sampled)
-  if(!args.length||['sync','help','route','source','memory','material','transfer','review','feedback'].includes(args[0]))return result
+  if(!args.length||['sync','help','route','source','memory','material','transfer','review','feedback','learn'].includes(args[0]))return result
   const warning=flush(env)
   return warning?result+'\n'+warning:result
 }
@@ -327,9 +329,21 @@ function execute(args,env,cwd,resolve,sampled){
   const [cmd,...params]=args.filter(x=>!/^--(pin|session|from|resolve)=/.test(x)),[a,b,c,...more]=params
   const sid=session || env.SLD_SESSION_ID || env.CODEX_THREAD_ID || 'manual'
   const loc=pathsFor(cwd,sid,env)
+  if(cmd==='learn'){
+    const state=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+    const input=b==='-'?JSON.parse(fs.readFileSync(0,'utf8')):{}
+    return JSON.stringify(learn(env,state,params,input))
+  }
   if(cmd==='review'){
     const s=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
     const data=reviewData(s)
+    if(a==='markdown'&&b==='-'&&params.length===2){
+      ensure(!s.reviewOnly&&!s.pending&&!s.moved,'仅允许为已核实的复盘导出 Markdown。')
+      const {body,folder,remember,requirement,product}=JSON.parse(fs.readFileSync(0,'utf8'))
+      ensure(typeof requirement==='string'&&requirement.trim()&&(s.product||product),'需要项目和稳定需求标识。')
+      const key=noteKey([data.workflow,s.product||product,s.file,requirement])
+      return JSON.stringify(markdown(env.SLD_REVIEW_HOME||home(env),'review',key,body,{folder,remember}))
+    }
     if(data.status==='no-task'||!s.product||!s.file||['local','new'].includes(s.file)){
       ensure(!params.length,'先定位已有任务、实际文件和原始 Section。')
       return JSON.stringify(data)
@@ -338,20 +352,24 @@ function execute(args,env,cwd,resolve,sampled){
     if(!params.length)return JSON.stringify({...data,...reviewIndex(root,s.product,s.file)})
     if(params.length===1&&/^\d+$/.test(a))return JSON.stringify(reviewIndex(root,s.product,s.file,a))
     if(a!=='show')ensure(!s.reviewOnly&&!s.pending&&!s.moved,'只读、待核实或已移交的任务不更新复盘。')
-    return JSON.stringify(reviewCard(root,s.product,s.file,params))
+    const result=reviewCard(root,s.product,s.file,params)
+    if(result.issues)result.candidates=suggestions(result.issues)
+    return JSON.stringify(result)
   }
   if(cmd==='feedback'){
-    ensure(params.length===1,'feedback status|on|off')
+    ensure(params.length===1||(a==='ask'&&params.length===2&&['zh-CN','en'].includes(b)),'feedback status|on|off')
     const state=a==='submit'&&fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):undefined
-    return JSON.stringify(feedback(env,a,undefined,state))
+    const result=feedback(env,a,undefined,state)
+    if(result.consent==='ask-once')result.question=feedbackQuestion(b)
+    return JSON.stringify(result)
   }
-  if((!cmd||cmd==='help'))return 'SLD · review [编号] | review show|apply|receipt 原始SectionID 需求标识 [编号或 -] · feedback status|on|off · upd|update 只检查插件更新 · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · receive · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · scope · probe · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
+  if((!cmd||cmd==='help'))return 'SLD · review [编号] | review show|apply|receipt 原始SectionID 需求标识 [编号或 -] · learn [问题号…] | learn show|save|canvas|receipt|export|push|share - · feedback status|on|off · upd|update 核对插件版本，聊天中用 @sld upd 继续安装 · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · scope · probe · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
   if(cmd==='sync'){
     const state=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
     if(a==='show'&&state.active)ensure(domain(state)===b,'只查看当前模式的断点。')
     return sync(env,params,state)
   }
-  if(cmd==='resume'||cmd==='receive'){
+  if(cmd==='resume'){
     const local=resume(loc,params)
     return [local,!a&&discover(env)].filter(Boolean).join('\n')
   }
@@ -826,8 +844,10 @@ export function hook(e,env=process.env,options={}){
   const {hook_event_name:event,session_id:sid,cwd,turn_id:turn,tool_use_id:call}=e
   if(!sid||!cwd)return {}
   // Explicit help is read-only. A synthetic skill-open event carries no user intent.
-  if(event==='UserPromptSubmit'&&!options.viaSkill){
-    const topic=helpTopic(invocationTail(e.prompt||''))
+  const tail=event==='UserPromptSubmit'&&!options.viaSkill?invocationTail(e.prompt||''):undefined
+  if(tail!==undefined){
+    if(/^(?:help )?receive(?: --help)?$/.test(tail))return context(event,'请提示用户改用 @sld resume。仅说明指令变更，不启动或接管任务。')
+    const topic=helpTopic(tail)
     if(topic!==undefined)return context(event,commandHint(topic,options.runtime||e))
   }
   // Keep network access out of host hooks.
@@ -838,7 +858,11 @@ export function hook(e,env=process.env,options={}){
   }
   const loc=pathsFor(cwd,sid,env)
   const action=event==='UserPromptSubmit'&&reviewCommand(e.prompt||'')
-  if(action)return context(event,hint({action})+(/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' 附加 --session='+sid+'。':''))
+  if(action){
+    const locale=clientLanguage(options.runtime||e)
+    const language=locale&&['review','learn'].includes(action)?' 反馈授权界面语言为 '+locale+'。':''
+    return context(event,hint({action})+language+(/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' 附加 --session='+sid+'。':''))
+  }
   const host=()=>observed(options.client,options.runtime||e)
   const explicit=selected(e.prompt||'')
   const blind=/盲评|blind[ -]?review/i.test(e.prompt||'')
@@ -862,8 +886,8 @@ export function hook(e,env=process.env,options={}){
     return {}
   }
   const session=/^[A-Za-z0-9_-]{1,128}$/.test(sid)?'本轮 SLD 命令在任务原目录执行，均附加 --session='+sid+'。':''
-  if(event==='UserPromptSubmit'&&explicit&&/\bsld\s*(?:resume\b|receive\b|接棒)/i.test(e.prompt||'')){
-    return context(event,'先用 resume 查看本目录活动任务和已配置的异地摘要，按 runtime.md 核实旧会话与写入结果。接管前不选新库。'+session)
+  if(submit&&explicit&&/^(?:resume\b|接棒)/.test(tail||'')){
+    return context(event,'先用 resume 查看本目录活动任务和已配置的交接摘要，按 runtime.md 核实旧会话与写入结果。接管前不选新库。'+session)
   }
   if(submit&&(requested||current.active||followup)){
     return transaction(loc,s=>{

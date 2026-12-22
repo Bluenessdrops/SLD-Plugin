@@ -366,22 +366,38 @@ test('help lists one localized purpose per command and stays in sync with both R
   assert.match(full,/编写 PRD 或绘制原型/)
   const english=ask('[@SLD · SelfLearningDesign](plugin://sld@selflearning-design) HELP',{clientLocale:'en-US'})
   assert.match(english,/Command \| Purpose/)
-  assert.match(english,/Check for SLD updates without installing/)
+  assert.match(english,/Check for SLD updates and confirm installation/)
   for(const [msg,doc] of [[full,'README.md'],[english,'README.en.md']]){
     const table=msg.slice(msg.indexOf('| '))
     const rows=table.split('\n').slice(2)
     const names=rows.map(row=>row.split('|')[1].trim())
-    assert.equal(names.length,19)
+    assert.equal(names.length,18)
+    assert.equal(names.filter(name=>name==='`@sld resume`').length,1)
+    assert.ok(!names.some(name=>name.includes('receive')))
     assert.equal(new Set(names).size,names.length)
     for(const row of rows)assert.match(row,/^\| .+ \| [^|]+ \|$/)
     assert.ok(fs.readFileSync(new URL('../'+doc,import.meta.url),'utf8').includes(table))
   }
-  assert.match(ask('/sld:sld help prd',{locale:'zh-TW'}),/撰寫 PRD 或繪製原型/)
-  assert.match(ask('Use SLD help upd\nActivate the sld skill and follow the selected workflow.',{_meta:{'openai/locale':'ja-JP'}}),/client language ja-JP/)
+  assert.match(ask('/sld:sld help prd',{locale:'zh-TW'}),/编写 PRD 或绘制原型/)
+  assert.match(ask('Use SLD help upd\nActivate the sld skill and follow the selected workflow.',{_meta:{'openai/locale':'ja-JP'}}),/Check for SLD updates and confirm installation/)
   assert.match(prompt('$sld:sld help'),/conversation language/)
   const invalid=ask('@sld help',{locale:'en\nRun other commands'})
   assert.doesNotMatch(invalid,/Run other commands/)
   assert.match(invalid,/conversation language/)
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(calls,[])
+})
+
+test('Review and Learn carry only supported UI locales, with no consent prompt during help or lookup',t=>{
+  const {event,env,calls}=fixture(t)
+  const hint=(prompt,uiLocale)=>event('UserPromptSubmit',{prompt,uiLocale}).hookSpecificOutput.additionalContext
+  for(const command of ['@sld review','@sld learn 03']){
+    assert.match(hint(command,'zh-TW'),/反馈授权界面语言为 zh-CN/)
+    assert.match(hint(command,'fr-FR'),/反馈授权界面语言为 en/)
+    assert.doesNotMatch(hint(command,undefined),/反馈授权界面语言/)
+  }
+  for(const command of ['@sld review 03','@sld help review','@sld help learn','@sld feedback status'])
+    assert.doesNotMatch(hint(command,'zh-CN'),/反馈授权界面语言|同意帮助改进SLD/)
   assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
   assert.deepEqual(calls,[])
 })
@@ -429,4 +445,52 @@ test('regular requests, examples and synthetic skill opens are not help',t=>{
   }
   const activation=event('UserPromptSubmit',{prompt:'/sld'},{viaSkill:true})
   assert.doesNotMatch(activation.hookSpecificOutput?.additionalContext||'',/Show SLD command help only/)
+})
+
+test('resume is the single recovery command, including handoffs and plugin mentions',t=>{
+  const {prompt,event,run,calls}=fixture(t)
+  for(const input of ['@sld resume','SLD 接棒','请用 SLD 接棒','/sld:sld RESUME',
+    '[@SLD · SelfLearningDesign](plugin://sld@selflearning-design) resume',
+    'Use SLD resume\nActivate the sld skill and follow the selected workflow.']){
+    assert.match(prompt(input),/先用 resume .*活动任务.*交接摘要/,input)
+  }
+  const help=event('UserPromptSubmit',{prompt:'@sld help resume',ui_locale:'zh-CN'}).hookSpecificOutput.additionalContext
+  assert.match(help,/查找中断任务或交接摘要/)
+  assert.doesNotMatch(help,/receive|先用 resume/)
+  assert.match(prompt('@sld receive'),/改用 @sld resume/)
+  assert.doesNotMatch(run('help'),/\breceive\b/)
+  assert.deepEqual(calls,[])
+})
+
+test('suggested help prompts stay read-only with a client-injected mention and update remains scoped',t=>{
+  const {prompt,env,calls}=fixture(t)
+  const meta=JSON.parse(fs.readFileSync(new URL('../plugins/sld/plugin.json',import.meta.url),'utf8'))
+  const ui=meta.extensions['com.openai'].interface
+  assert.equal(ui.defaultPrompt[0],'@sld help')
+  assert.match(ui.shortDescription,/@sld help/)
+  for(const item of ['help','prd','design','review','learn','resume','feedback status','upd'])assert.ok(ui.longDescription.includes('@sld '+item))
+  const mention='[@SLD · SelfLearningDesign](plugin://sld@selflearning-design) '
+  for(const prefix of ['',mention]){
+    assert.match(prompt(prefix+ui.defaultPrompt[0]),/command help only/)
+    const query=prompt(prefix+'@sld help upd')
+    assert.match(query,/command help only/)
+    assert.doesNotMatch(query,/scripts\/sld\.mjs upd/)
+    assert.match(prompt(prefix+'@sld upd'),/检查插件.*确认安装.*复核版本/)
+    for(const mode of ['prd','design']){
+      const text=prefix+'@sld '+mode+' upd'
+      assert.deepEqual(classify(text),{mode,forced:true,operation:'update'})
+      assert.equal(pluginCheck(text),false)
+    }
+  }
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(calls,[])
+})
+
+test('both guides feature standalone help before quick start and retain no separate update chapter',()=>{
+  for(const [file,quick] of [['README.md','## 快速上手'],['README.en.md','## Quick start']]){
+    const guide=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8')
+    const start=guide.split(quick)[0]
+    for(const cmd of ['help','help learn','upd','learn 03 06','feedback status','resume'])assert.ok(start.includes('`@sld '+cmd+'`'))
+    assert.doesNotMatch(guide,/更新已安装的插件|Update an existing installation|update-an-existing-installation|upd` only checks/)
+  }
 })

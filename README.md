@@ -4,9 +4,28 @@
 
 用一个 SLD 入口做需求原型或正式 UI。支持 Codex、Antigravity、DeepSeek Harness、Claude Code、Cursor、Gemini CLI 和[豆包](#豆包)，另有 [8 种独立 Skill 安装方式](#其他客户端的-skill-安装)。默认使用[公开 PRD 库](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public)和[公开设计库](https://github.com/Bluenessdrops/SelfLearningDesign-Public)，无需 GitHub 账号。
 
+## `@sld help` 查看指令
+
+安装后，在对话框单独发送下面这条指令，随时查看[全部指令和用途](#指令与用途)。
+
+```text
+@sld help
+```
+
+只想查一条？输入 `@sld help learn` 或 `@sld help prd upd`。查询帮助不会执行指令，也不会中断手头的任务。
+
+| 想做什么 | 在对话中输入 |
+| --- | --- |
+| 整理需求、画原型或出正式 UI | `@sld prd` 或 `@sld design` |
+| 修改已有原型或设计稿 | `@sld prd upd` 或 `@sld design upd` |
+| 更新复盘卡、查看问题或提炼经验 | `@sld review`、`@sld review 03`、`@sld learn 03 06` |
+| 交接或接着上次做 | `@sld handoff` 或 `@sld resume` |
+| 查看、开启或关闭自愿分享 | `@sld feedback status`、`@sld feedback on`、`@sld feedback off` |
+| **更新 SLD 插件** | **`@sld upd`**，有新版时在当前客户端确认安装。也可单独输入 `upd` 或 `update` |
+
 ## 快速上手
 
-[首次安装](#复制到当前客户端) · [更新插件](#更新已安装的插件) · [配置跨设备恢复](#recovery) · [指令与用途](#指令与用途)
+[首次安装](#复制到当前客户端) · [配置跨设备恢复](#recovery) · [指令与用途](#指令与用途)
 
 可以直接说「按照设计稿更新原型图」或「根据原型出一版正式 UI」。支持自动识别的客户端无需输入指令。说「帮我画个登录页」且前文没有说明交付物时，SLD 会让你选「1. 需求与原型」或「2. 正式 UI 设计」。回复编号或名称即可。没有自动调用能力的客户端仍可从 SLD 入口开始。
 
@@ -21,9 +40,11 @@
 
 **同步完全可选。** 首次制作只提示一次，列出本机检测到的 iCloud Drive、OneDrive、Google Drive 或 Dropbox 候选目录。可选 GitHub 私有库或自定义路径。忽略或选择「暂不配置」即可继续本地保存，随时说「SLD 配置同步」。检测目录不会登录账号，也不能证明云端已同步。多个目录由你选择。
 
+**v0.17.0 指令更新与经验保存**　`@sld upd` 在当前客户端检查并引导安装新版。`review` 和 `learn` 共用一次可选授权。个人副本独立保存。交接后统一用 `resume` 接续。Codex 的 Interrupt 超时调整为 3 秒。
+
 **v0.16.0 指令用途与免登录投稿**　发送 `@sld help` 查看每条指令的用途。社区投稿默认关闭，首次同意后无需登录 GitHub。本人复盘仍走私有流程。
 
-**v0.15.0 自然语言与单卡复盘**　可直接描述需求，或用 `prd upd` 和 `design upd` 修改已有稿件。用 `@sld review 03` 查看问题历史，点击右侧稿号定位画框。独立的 `upd` 只检查插件更新。
+**v0.15.0 自然语言与单卡复盘**　可直接描述需求，或用 `prd upd` 和 `design upd` 修改已有稿件。用 `@sld review 03` 查看问题历史，点击右侧稿号定位画框。
 
 **v0.14.0 写入范围与验收**　只讨论时暂停制作，接手时保留等待状态。改变计划或关键需求后重验代表稿。已有 Figma 文件需先登记节点并查实物。正式 UI 用结构回读和逐目标目检验收，原型独立按绘制与验收章节复查。更新后请新开会话，按[设计流程](plugins/sld/skills/sld/workflow.md)或[原型流程](plugins/sld/skills/sld/prd.md)操作。检查覆盖明确的入口和已登记的结构，无法判断任意脚本的全部副作用。无钩子或缺少回执时列明未验证项。
 
@@ -71,7 +92,7 @@
 
 ### 指令与用途
 
-单独发送 `@sld` 或 `@sld help` 查看全部指令。用 `@sld help prd upd` 或 `@sld prd upd --help` 单查一条。查询只显示用途，保留当前任务。指令保持英文，说明优先采用客户端提供的界面语言，未提供时跟随对话语言。
+单独发送 `@sld` 或 `@sld help` 查看全部指令。用 `@sld help prd upd` 或 `@sld prd upd --help` 单查一条。查询只显示用途，保留当前任务。指令保持英文。指令帮助和首次反馈授权提供简体中文和英语。优先采用客户端界面语言，未提供时跟随对话语言。中文界面显示简体中文，其他界面显示英语。
 
 | 指令 | 用途 |
 | --- | --- |
@@ -81,27 +102,35 @@
 | `@sld design upd` / `@sld design update` | 修改已有设计稿，也可按 PRD 调整 |
 | `@sld review` | 汇总本次交付，同一需求持续更新一张复盘卡 |
 | `@sld review 03` | 查询问题 03 的原因、改法和状态变化 |
-| `@sld upd` / `@sld update` | 检查 SLD 插件更新，不安装 |
+| `@sld upd` / `@sld update` | 检查并更新当前客户端的 SLD 插件，有新版时确认安装 |
 | `@sld grill me` | 通过逐项提问澄清需求和边界 |
 | `@sld handoff` | 整理当前进度、决定和后续工作，供交接 |
-| `@sld receive` | 读取交接摘要，核对接手范围 |
-| `@sld resume` | 查找当前目录中可恢复的任务 |
+| `@sld resume` | 查找中断任务或交接摘要，核对进度后接着做 |
 | `@sld memory` | 查看项目已有的交接摘要 |
 | `@sld material` | 从已绑定的私有库读取指定参考资料 |
 | `@sld transfer` | 查看或迁移旧版项目断点 |
-| `@sld learn` | 整理指定经验，区分待验证和已验证的做法 |
-| `@sld feedback status` | 查看是否已同意公开分享复盘统计 |
-| `@sld feedback on` | 同意今后复盘时免登录公开分享环境和检查统计 |
-| `@sld feedback off` | 关闭社区反馈，保留本地复盘 |
+| `@sld learn` | 提炼并保存经验，可追加一个或多个复盘问题号 |
+| `@sld feedback status` | 查看复盘统计与脱敏经验的公开分享偏好 |
+| `@sld feedback on` | 一并开启复盘统计与脱敏经验的公开分享 |
+| `@sld feedback off` | 停止两类公开分享，保留个人副本 |
 | `@sld help` | 列出指令用途，或加指令名查看单条说明 |
 
 例如，`@sld prd upd from UI` 按设计稿更新原型，`@sld design upd from PRD` 按需求或原型调整设计稿。
 
 `@sld review 03` 中的 `03` 可换成其他问题号。点击复盘卡右侧的稿号可定位到对应主题的 Figma 画框。失效问题保留编号和记录。
 
-社区投稿由用户首次明确同意后开启。主动执行 `@sld review` 时，[接收服务](https://sld-feedback-intake.tastybush64.chatgpt.site)短暂保存工作流、阶段、客户端与模型环境、SLD 版本及结构检查计数。机器人定时创建公开 Issue，按最终交付物归档到同一个[反馈库](https://github.com/Bluenessdrops/SelfLearningDesign-Feedback)的 `prd/` 或 `design/`。无需登录 GitHub。项目、原稿、链接、用量、原话与日志留在本地。用 `@sld feedback off` 关闭未来分享，已提交的内容不会因此撤回。
+使用 `@sld learn` 提炼本次经验，或用 `@sld learn 03 06` 提炼指定问题。复盘和经验首先保存在你的原平台。Figma 同需求原位更新，无法写入平台时先生成 Markdown 再让你选择保存位置，下次沿用。
 
-指令忽略大小写。更新稿件用 `prd upd` 或 `design upd`，后缀也可写 `update`。参考来源和修改范围可以自由描述。支持直接输入的客户端可省略前缀，其他客户端使用各自入口，如 `$sld:sld`、`/sld:sld` 或 `/sld`。终端可在 SLD 技能目录运行 `node scripts/sld.mjs upd`，检查时需可访问 GitHub，并安装 Git 和 curl。
+指令忽略大小写。更新稿件用 `prd upd` 或 `design upd`，后缀也可写 `update`。参考来源和修改范围可以自由描述。支持直接输入的客户端可省略前缀，其他客户端使用各自入口，如 `$sld:sld`、`/sld:sld` 或 `/sld`。插件更新保留已有设置。若客户端要求重启或重新信任钩子，请按提示操作。
+
+#### 你的反馈如何帮助改进 SLD
+
+SLD 不会擅自读取私人资料。反馈中不含原稿、项目名、账号、链接、对话、用量或私有记录。首次主动使用 `review` 或 `learn` 时，支持社区投稿的客户端会提供一次选择，无需登录 GitHub。
+
+- **仅自己保留**（默认）　个人副本照常保存。拒绝或跳过后，SLD 不会反复询问。
+- **同意帮助改进SLD**　从本次起，主动使用这两条指令时，分享客户端、模型和 SLD 版本等运行信息，以及复盘结构检查统计或脱敏改写的通用经验。反馈帮助维护者发现常见问题。通过[接收服务](https://sld-feedback-intake.tastybush64.chatgpt.site)校验后，机器人会将反馈发布到 [GitHub 公开反馈库](https://github.com/Bluenessdrops/SelfLearningDesign-Feedback)。你和其他人都能查看。
+
+同一设备、身份、目标和范围共用一次选择，切换语言不用重新授权。旧版仅同意统计的用户不会自动分享经验。用 `@sld feedback status` 查看偏好，`@sld feedback on` 开启两项，`@sld feedback off` 停止后续分享。已发布内容会保留。维护者按工作流使用私有库，私有写入失败时保留本地副本。社区投稿经维护者复核、采纳并发布为规则后才影响出图。
 
 ## 复制到当前客户端
 
@@ -146,30 +175,6 @@ https://github.com/Bluenessdrops/SelfLearningDesign-Plugin
 | [Gemini CLI](#gemini-cli) | 原生扩展 | `/sld 评审这张图` |
 | [豆包](#豆包) | 个人插件工程，使用官方 dbx 保存到个人账号 | `请用 SLD 检查这个需求原型` |
 | [Copilot、OpenCode、Cline、Kiro、Qwen Code、OpenClaw、Devin、旧版 Windsurf](#其他客户端的-skill-安装) | 仅 Skill | 选 `sld` 后发送同一请求，手动核对流程 |
-
-## 更新已安装的插件
-
-把下面这段话发给原来安装 SLD 的客户端。
-
-```text
-请检查当前客户端安装的 SLD 版本，按下面仓库的 README 更新到 main 分支最新版。
-https://github.com/Bluenessdrops/SelfLearningDesign-Plugin
-
-只更新当前客户端，保留我的知识库配置和其他插件。更新后核对实际加载的版本、技能和适用的 Hooks。
-如果需要我退出应用、重启或确认信任，请告诉我具体操作，不要代替我确认。
-```
-
-| 客户端 | 手动更新 |
-| --- | --- |
-| [Codex](#codex) | 刷新市场，再执行插件安装命令。新开会话，检查待确认的钩子。 |
-| [AGY](#google-antigravityagy) | 在新的空目录里按下方步骤克隆最新版并重跑安装器。重新打开工作区。 |
-| [DeepSeek Harness](#deepseek-harnessdsh) | 在插件管理器中对 SLD 选择更新，重启应用。通过命令行安装的用户可按下方说明更新。 |
-| [Claude Code](#claude-code) | 更新市场和插件后重新加载。 |
-| [Gemini CLI](#gemini-cli) | 执行 `gemini extensions update sld` 后重启。 |
-| [豆包](#豆包) | 重新生成同一个人工程，核对绑定后再运行 `dbx upload`。 |
-| [Cursor](#cursor) 和[独立 Skill](#其他客户端的-skill-安装) | 在新的最新仓库副本中重跑相同的安装命令。 |
-
-可对照 [Codex 和 AGY 的版本号](plugins/sld/plugin.json) 或 [DeepSeek 包版本号](package.json)。除豆包随包快照外，仅更新知识库文档时，开启新任务即可，无需更新插件。
 
 ## 按客户端安装
 

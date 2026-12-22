@@ -4,13 +4,13 @@
     "name": "Bluenessdrops"
   },
   "metadata": {
-    "description": "SelfLearningDesign · PRD and design workflows"
+    "description": "SelfLearningDesign · /sld:sld help for commands, prd for prototypes and design for UI"
   },
   "plugins": [
     {
       "name": "sld",
       "source": "./plugins/sld-claude",
-      "description": "SelfLearningDesign · Route requirements and prototypes separately from UI design."
+      "description": "SelfLearningDesign · Use @sld help to see all commands. Create prototypes and UI, review work, save lessons with learn, resume tasks and update with upd."
     }
   ]
 }

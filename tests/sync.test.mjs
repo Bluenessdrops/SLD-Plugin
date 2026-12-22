@@ -155,7 +155,7 @@ test('relay full crosses clients and retains pending decisions without permissio
   assert.match(a.run('relay','standard',JSON.stringify(data)),/handoff.md/)
   a.run('relay','full',JSON.stringify({...data,reasons:'because',attempts:'failed'}))
   const id=a.state().portable.id
-  assert.match(b.run('receive'),/主动交接 full/)
+  assert.match(b.run('resume'),/主动交接 full/)
   assert.match(b.run('sync','show','prd',id),/because/)
   assert.match(b.start('--from='+id),/failed/)
   assert.equal(b.state().decisions.Q01.status,'open')
@@ -168,13 +168,13 @@ test('general relay inherits common cloud and is readable on a clean second devi
   const msg=a.run('relay','standard',JSON.stringify(data))
   const id=msg.match(/[a-f0-9]{64}/)[0]
   assert.match(fs.readFileSync(path.join(cloud,'SLD','general','history',id+'.md'),'utf8'),/dev work/)
-  assert.match(b.run('receive'),/dev work/)
+  assert.match(b.run('resume'),/dev work/)
   assert.match(b.run('sync','show','general',id),/verify/)
   assert.match(a.run('status'),/没有|无进行/)
   a.run('sync','set','general','local')
   a.run('relay','standard',JSON.stringify({...data,goal:'local only'}))
-  assert.match(a.run('receive'),/local only/)
-  assert.doesNotMatch(b.run('receive'),/local only/)
+  assert.match(a.run('resume'),/local only/)
+  assert.doesNotMatch(b.run('resume'),/local only/)
 })
 test('conflicting targets keep general handoffs local',t=>{
   const {a,cloud}=fixture(t)
