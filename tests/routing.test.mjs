@@ -5,7 +5,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import {cli,hook} from '../plugins/sld/skills/sld/scripts/sld.mjs'
-import {classify} from '../plugins/sld/skills/sld/scripts/router.mjs'
+import {classify,selected,pluginCheck} from '../plugins/sld/skills/sld/scripts/router.mjs'
+import {checkUpdate} from '../plugins/sld/skills/sld/scripts/update.mjs'
 import {profile,selectSource,planFor,describe} from '../plugins/sld/skills/sld/scripts/source.mjs'
 
 const id='a'.repeat(40),pin='--pin=prd:'+id
@@ -67,6 +68,151 @@ test('two anonymous defaults, legacy PRD settings cannot override public rules a
   assert.throws(()=>selectSource(env,d,'prd:'+id),/无效版本/)
   assert.throws(()=>cli(['configure','prd','example/new'],env),/已有配置/)
   assert.throws(()=>cli(['configure','prd','https://example.com/a/b'],env),/OWNER/)
+})
+
+test('plain language requests activate without a command and follow the output, not the reference',t=>{
+  const {prompt,calls}=fixture(t)
+  const cases={
+    prd:['按照设计稿更新原型图','从这版 UI 反推需求文档','原型图按最新 UI 改一下',
+      '帮我把登录需求整理一下','补充登录失败的埋点','把设计图改成线框图',
+      '修改原型图中的图标','只改原型，不要改 UI 设计稿','Update the prototype from the approved UI',
+      '根据设计稿完善原型，更新后请告诉我','Write a PRD based on these mockups'],
+    design:['按照原型更新设计稿','根据现有的需求做一版正式 UI','把这个原型转成设计稿',
+      '设计稿参考这个原型图更新一下','帮我先做三张设计图出来','帮我检查这版视觉稿',
+      '按原型图更新 UI，原型别动','Use the wireframe to update the UI','Create a mockup from this PRD']
+  }
+  for(const [mode,items] of Object.entries(cases))for(const item of items){
+    assert.match(prompt(item),new RegExp('source '+mode),item)
+  }
+  assert.match(prompt('先把这些需求写成原型，再给我出正式 UI'),/prd 模式.*后续阶段 design/)
+  assert.match(prompt('先更新设计稿，再反推修改原型图'),/design 模式.*后续阶段 prd/)
+  assert.deepEqual(calls,[])
+})
+
+test('chat, code, status questions, opt-outs, URL names and commands used as examples stay outside SLD',t=>{
+  const {prompt,denied,env}=fixture(t)
+  for(const text of ['你好','解释一下 UI 和原型有什么区别','设计一个数据库表','这份设计稿更新了吗？',
+    '按照设计稿写一个 React 组件','帮我按原型图实现前端代码','帮我写个程序处理需求文档',
+    '帮我分析市场需求','不用 SLD，帮我画一份原型','帮我看看 https://example.org/ui/prototype',
+    '我已经修改了原型图','把这个 UI 做成可运行网页','页面打不开了，帮我排查原因',
+    '翻译这份需求文档','Explain UI design','Implement the UI based on this wireframe',
+    'diff these files','Do not use SLD to create a prototype','How do I write a PRD?']){
+    assert.equal(prompt(text),undefined,text)
+    assert(!denied(),text)
+  }
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+})
+
+test('a choice is scoped to one session and necessary before fetching sources or starting work',t=>{
+  const {prompt,run,calls,denied,event}=fixture(t)
+  assert.equal(prompt('1'),undefined)
+  assert.match(prompt('帮我画个登录页'),/1\. 需求与原型.*2\. 正式 UI 设计/)
+  assert(denied())
+  assert.throws(()=>run('source'),/判断/)
+  assert.throws(()=>run('start','prd','P','X',pin),/分流/)
+  assert.deepEqual(calls,[])
+  assert.deepEqual(event('UserPromptSubmit',{session_id:'other',prompt:'2'}),{})
+  assert.match(prompt('选第一个'),/source prd/)
+  assert.equal(prompt('2'),undefined)
+  assert.match(run('route'),/source prd/)
+  assert.match(prompt('Create a login screen'),/问用户/)
+  assert.match(prompt('正式 UI 设计'),/source design/)
+  assert.match(prompt('根据原型画一张首页'),/问用户/)
+  assert.match(prompt('2'),/source design/)
+  assert.match(prompt('原型和设计稿都要'),/先做哪一份/)
+  assert.match(prompt('原型'),/prd 模式.*后续阶段 design/)
+  assert.match(prompt('帮我画个登录页'),/问用户/)
+  assert.match(prompt('两个都要'),/先做哪一份/)
+  assert.match(prompt('2. 正式 UI 设计'),/design 模式.*后续阶段 prd/)
+  assert.match(prompt('给我做一个注册页'),/问用户/)
+  assert.match(prompt('1. 需求与原型'),/source prd/)
+})
+
+test('clarification retains read-only requests and active scope, and cannot grant writes',t=>{
+  const {prompt,run,ack,denied}=fixture(t)
+  assert.match(prompt('看下这个登录页，只分析'),/问用户/)
+  assert.match(prompt('1'),/source prd/)
+  ack(run('start','prd','P','X',pin))
+  assert.match(run('status'),/只读/)
+  run('continue','user explicitly asked to resume')
+  run('plan','input','scope','checks')
+  assert.match(prompt('继续调整这版的间距'),/prd/i)
+  assert.match(prompt('帮我画一个设置页'),/问用户/)
+  assert(denied())
+  assert.match(prompt('需求与原型'),/prd/i)
+  assert.match(run('status'),/input.*scope.*checks/)
+  assert.match(prompt('根据原型出一版正式 UI'),/切换/)
+  assert(denied())
+})
+
+test('bare and client-prefixed commands separate plugin checks from existing work',()=>{
+  for(const prefix of ['','@sld ','$sld:sld ','/sld ','/sld:sld ','Use SLD ','请用 SLD ','[@SLD · SelfLearningDesign](plugin://sld@selflearning-design) ']){
+    for(const cmd of ['upd','UPDATE']){
+      const input=prefix+cmd
+      assert(selected(input),input)
+      assert.deepEqual(classify(input,'design'),{action:'check-update'},input)
+      for(const [mode,source] of [['prd','UI'],['design','PRD']]){
+        const prompt=prefix+mode+' '+cmd+' from '+source
+        assert(selected(prompt),prompt)
+        assert.deepEqual(classify(prompt),{mode,forced:true,operation:'update'},prompt)
+        assert.deepEqual(classify(prefix+mode),{mode,forced:true})
+      }
+    }
+  }
+  assert(pluginCheck('Use SLD update\nActivate the sld skill and follow the selected workflow.'))
+  for(const input of ['update this page','@sld update this page','please update','updates','@sld upd later',
+    'how to use @sld upd','@sld prd upd','design upd','we use SLD update','please check for an update']){
+    assert(!pluginCheck(input),input)
+  }
+  assert(!selected('update this page'))
+  assert(!selected('design updateable cards'))
+  assert.equal(classify('@sld prd updated copy').operation,undefined)
+  assert.equal(classify('@sld prd upd 依据设计稿反推修改原型图').mode,'prd')
+  assert.equal(classify('@sld design upd 根据原型调整界面').mode,'design')
+})
+
+test('plugin checks never start a task or disturb an active edit, wait or read-only state',t=>{
+  const {run,prompt,ack,calls,env}=fixture(t)
+  assert.match(prompt('upd'),/scripts\/sld.mjs upd/)
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.match(prompt('@sld prd upd from UI'),/现有原型/)
+  ack(run('start','prd','P','X',pin))
+  run('plan','input','scope','checks')
+  run('wait','user')
+  prompt('只做分析')
+  const before=run('status')
+  assert.match(before,/只读/)
+  assert.match(before,/等待 user/)
+  const state=before.split('\n').at(-1)
+  const saved=fs.readFileSync(state,'utf8')
+  const prior=calls.slice()
+  for(const cmd of ['update','@sld upd','UPD']){
+    assert.match(prompt(cmd),/检查插件/)
+    assert.equal(run('status'),before)
+    assert.equal(fs.readFileSync(state,'utf8'),saved)
+    assert.deepEqual(calls,prior)
+  }
+  assert.match(prompt('design upd'),/切换.*现有设计稿/)
+})
+
+test('plugin checks read a pinned manifest and never execute an update',()=>{
+  const head='f'.repeat(40)
+  const remote=version=>(bin,args)=>{
+    if(bin==='git'){
+      assert(args.includes('ls-remote'))
+      assert.equal(args.at(-1),'refs/heads/main')
+      return head+'\trefs/heads/main'
+    }
+    assert.equal(bin,'curl')
+    assert.equal(args.at(-1),'https://raw.githubusercontent.com/Bluenessdrops/SelfLearningDesign-Plugin/'+head+'/plugins/sld/plugin.json')
+    return JSON.stringify({name:'sld',version})
+  }
+  assert.match(checkUpdate('0.9.2',remote('0.14.0')),/有新版本/)
+  assert.match(checkUpdate('0.14.0',remote('0.14.0')),/版本号一致/)
+  assert.match(checkUpdate('1.0.0',remote('0.14.0')),/本地版本较高/)
+  assert.match(checkUpdate(null,remote('0.14.0')),/未核实/)
+  assert.throws(()=>checkUpdate('0.14.0',remote('invalid')),/清单/)
+  assert.throws(()=>checkUpdate('0.14.0',()=>''),/提交/)
 })
 
 test('ambiguous and forced prompts guard both libraries before any fetch',t=>{
@@ -191,4 +337,23 @@ test('excluded deliverables do not select PRD or pause authorized sample edits',
     assert.equal(readOnlyIntent(text),false)
   }
   assert(readOnlyIntent('先别改，给我理由'))
+  assert(!readOnlyIntent('做原型，暂时不做设计图'))
+  assert(!readOnlyIntent('Update the wireframe, do not edit the UI'))
+})
+
+test('PRD handoff keeps the host environment and review never replaces the original worker',t=>{
+  const {event,run}=fixture(t,{packs:{board:['new.md'],review:['check.md']}})
+  event('UserPromptSubmit',{prompt:'@sld prd',model:'worker',model_provider:'vendor',effort:'medium',
+    client_version:'2.5.6'},{client:'agy'})
+  run('start','prd','Demo','TEST',pin)
+  const before=JSON.parse(run('review'))
+  assert.equal(before.workflow,'prd')
+  assert.equal(before.environment[0].model,'worker')
+  assert.equal(before.environment[0].client,'agy')
+  assert.equal(before.environment[0].clientVersion,'2.5.6')
+  assert.match(event('UserPromptSubmit',{prompt:'@sld review',model:'reviewer'},{client:'codex'}).hookSpecificOutput.additionalContext,/sld.mjs review/)
+  assert.deepEqual(JSON.parse(run('review')),before)
+  run('handoff','summary','check')
+  assert.match(run('memory','prd','review','Demo','1'),/worker/)
+  assert.doesNotMatch(run('memory','prd','review','Demo','1'),/reviewer/)
 })

@@ -80,7 +80,7 @@ export function dispatch(e,env=process.env){
   const turn_id=client==='cursor'?e.generation_id:e.prompt_id||e.turn_id
   const fields={session_id:session,cwd,turn_id}
   const run=(hook_event_name,extra={})=>hook({...fields,hook_event_name,...extra},clientEnv(env),
-    {latestPrompt:true,viaSkill:selection})
+    {latestPrompt:true,viaSkill:selection,client,runtime:e})
   let result={}
   if(selection&&receipt&&!receipt.isError){
     result=run('UserPromptSubmit',{prompt:'/sld'})

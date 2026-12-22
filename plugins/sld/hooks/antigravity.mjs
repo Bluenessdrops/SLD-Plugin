@@ -225,7 +225,7 @@ export function antigravity(event,env=process.env){
   if(!conversationId||!cwd)return {}
   const prompt=normalizePrompt(event.lastUserInput)
   const fields={session_id:'agy-'+key(conversationId),cwd,turn_id:key(prompt),prompt}
-  const run=(hook_event_name,other={})=>hook({...fields,hook_event_name,...other},env)
+  const run=(hook_event_name,other={})=>hook({...fields,hook_event_name,...other},env,{client:'agy',runtime:event})
   const file=stateFile(event,env)
 
   if(kind==='SessionStart')return injectMessage(run('SessionStart').hookSpecificOutput?.additionalContext)

@@ -5,8 +5,11 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash, randomBytes, randomUUID} from 'node:crypto'
 import {resolveSource,describe,home,configure,plan,safePath,selectChapters} from './source.mjs'
-import {memory,configureMemory,material} from './memory.mjs'
-import {selected,classify,domain,hint,readOnlyIntent,followRoute} from './router.mjs'
+import {observed,record,sampleRuntime,reviewData,feedback} from './review.mjs'
+import {memory,configureMemory,material,github} from './memory.mjs'
+import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
+import {checkUpdate} from './update.mjs'
+import {reviewCard,reviewIndex} from './review-card.mjs'
 
 const hash = text => createHash('sha256').update(text).digest('hex')
 const utf = file => fs.readFileSync(file,'utf8').replace(/\r\n?/g,'\n')
@@ -166,6 +169,7 @@ function summary(s){
   const p=s.mode==='prd'?null:productFiles(s.root,s.product)
   const extras=(p?.notes||[]).map((n,i)=>s.notes.includes(n)?'':(i+1)+' '+path.basename(n)).filter(Boolean)
   return ['SLD '+s.product+' · '+s.mode+' · '+s.stage+' · '+s.file+' · v'+s.rev,
+    updateHint(s.route),
     describe(s.source),
     '已返回并确认 '+(all.length-left.length)+'/'+all.length+' 段。'+(left.length?'下一篇 '+left[0].file+'，运行 read。':''),
     s.notes.length?'已选复盘 '+s.notes.map(n=>path.basename(n)).join(' / '):'',
@@ -306,13 +310,15 @@ function addPrd(s,[action,file,...sections]){
   return read(s)
 }
 
-export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource){
-  const result=execute(args,env,cwd,resolve)
-  if(!args.length||['sync','help','route','source','memory','material','transfer'].includes(args[0]))return result
+export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource,sampled){
+  const standalone=args.filter(arg=>!arg.startsWith('--session='))
+  if(standalone.length===1&&/^upd(?:ate)?$/i.test(standalone[0]))return checkUpdate()
+  const result=execute(args,env,cwd,resolve,sampled)
+  if(!args.length||['sync','help','route','source','memory','material','transfer','review','feedback'].includes(args[0]))return result
   const warning=flush(env)
   return warning?result+'\n'+warning:result
 }
-function execute(args,env,cwd,resolve){
+function execute(args,env,cwd,resolve,sampled){
   const merge=args.find(x=>x.startsWith('--resolve='))?.slice(10)
   const from=args.find(x=>x.startsWith('--from='))?.slice(7)
   const pin=args.find(x=>x.startsWith('--pin='))?.slice(6)
@@ -320,7 +326,24 @@ function execute(args,env,cwd,resolve){
   const [cmd,...params]=args.filter(x=>!/^--(pin|session|from|resolve)=/.test(x)),[a,b,c,...more]=params
   const sid=session || env.SLD_SESSION_ID || env.CODEX_THREAD_ID || 'manual'
   const loc=pathsFor(cwd,sid,env)
-  if((!cmd||cmd==='help'))return 'SLD · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · receive · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · scope · probe · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
+  if(cmd==='review'){
+    const s=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+    const data=reviewData(s)
+    if(data.status==='no-task'||!s.product||!s.file||['local','new'].includes(s.file)){
+      ensure(!params.length,'先定位已有任务、实际文件和原始 Section。')
+      return JSON.stringify(data)
+    }
+    const root=env.SLD_REVIEW_HOME||home(env)
+    if(!params.length)return JSON.stringify({...data,...reviewIndex(root,s.product,s.file)})
+    if(params.length===1&&/^\d+$/.test(a))return JSON.stringify(reviewIndex(root,s.product,s.file,a))
+    if(a!=='show')ensure(!s.reviewOnly&&!s.pending&&!s.moved,'只读、待核实或已移交的任务不更新复盘。')
+    return JSON.stringify(reviewCard(root,s.product,s.file,params))
+  }
+  if(cmd==='feedback'){
+    ensure(params.length===1,'feedback status|on|off')
+    return JSON.stringify(feedback(env,a,github))
+  }
+  if((!cmd||cmd==='help'))return 'SLD · review [编号] | review show|apply|receipt 原始SectionID 需求标识 [编号或 -] · feedback status|on|off · upd|update 只检查插件更新 · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · receive · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · scope · probe · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
   if(cmd==='sync'){
     const state=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
     if(a==='show'&&state.active)ensure(domain(state)===b,'只查看当前模式的断点。')
@@ -396,10 +419,13 @@ function execute(args,env,cwd,resolve){
       if(!prd&&c!=='local')modules.push('figma')
       const route=s.route||{mode}
       const previous=s.pending?{file:s.file,task:s.id}:s.unresolved
-      const reviewOnly=s.reviewOnly
+      const reviewOnly=s.reviewOnly,pendingRuntime=s.pendingRuntime
       for(const k of Object.keys(s))delete s[k]
       Object.assign(s,{id:randomUUID(),active:true,root,source:{...source,mode:'pinned'},product:b,mode:a,file:c,stage:'draft',modules,route,output,docs:[],
         notes:matches,unresolved:previous,reviewOnly,receipts:{},rev:0,proofs:{},dirty:false,pending:null,plan:null})
+      if(pendingRuntime)record(s,pendingRuntime,'request',true)
+      sampleRuntime(s,sampled,'draft')
+      if(!s.reviewRuntime)record(s,observed(),'draft')
       let handoff=previous?'上次写入待核实，先检查 '+previous.file+'，同目标用 reconcile 核对后再写。\n':''
       if(incoming){
         ensure(incoming.kind===a&&incoming.product===b&&incoming.file===c&&incoming.output===(output||'')&&incoming.source===source.id,
@@ -424,6 +450,10 @@ function execute(args,env,cwd,resolve){
     }
     const followup=cmd==='handoff'&&s.report&&s.product&&(!s.route?.mode||s.route.mode===domain(s))
     ensure(cmd==='relay'||s.active||followup,'没有活动的 SLD 任务。请先按 workflow.md 启动。')
+    if(cmd==='sample'||cmd==='handoff'&&!['skip','refresh'].includes(a)){
+      const phase=cmd==='handoff'?'review':'verification'
+      sampleRuntime(s,sampled,phase)
+    }
     if(cmd==='cancel'){
       ensure(info(params),'请说明用户取消或切换任务的依据。')
       s.active=false;s.cancelled=info(params)
@@ -517,7 +547,7 @@ function execute(args,env,cwd,resolve){
       }
       ensure(!s.pending,'写入结果待核实，先查实物。')
       ensure(a?.trim()&&b?.trim()&&params.length===2,'handoff "交接摘要" "复盘或入口，无新增填 -"')
-      const result=memory(env,s.product,'save',[s.memoryStamp,a,b],undefined,ns)
+      const result=memory(env,s.product,'save',[s.memoryStamp,a,b,s.reviewRuntime],undefined,ns)
       delete s.refreshed
       s.memoryStamp=result.stamp
       s.handoff={rev:s.rev,type:b==='-'?'已保存，无新增经验':'已保存，含复盘',stamp:result.stamp}
@@ -589,6 +619,7 @@ function execute(args,env,cwd,resolve){
       if(!s.plan)s.unplanned=true
       if(s.stage==='batch'&&a!=='batch')invalidate(s)
       mark(s,info(params),'manual')
+      sampleRuntime(s,sampled,s.stage)
     }else if(cmd==='reconcile'){
       ensure((s.pending||s.unresolved)&&info(params),'仅用于待核实的写入，需提供核对现状的依据。')
       if(s.pending){
@@ -792,37 +823,58 @@ function promptGuard(e,env,explicit,latestPrompt){
 export function hook(e,env=process.env,options={}){
   const {hook_event_name:event,session_id:sid,cwd,turn_id:turn,tool_use_id:call}=e
   if(!sid||!cwd)return {}
+  // Keep network access out of host hooks.
+  if(event==='UserPromptSubmit'&&pluginCheck(e.prompt||''))return context(event,hint({action:'check-update'}))
   if(event==='PreToolUse'||event==='PostToolUse'){
     const normalized=designCall(e.tool_name,e.tool_input)
     if(normalized)e={...e,...normalized}
   }
   const loc=pathsFor(cwd,sid,env)
+  const action=event==='UserPromptSubmit'&&reviewCommand(e.prompt||'')
+  if(action)return context(event,hint({action})+(/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' 附加 --session='+sid+'。':''))
+  const host=()=>observed(options.client,options.runtime||e)
   const explicit=selected(e.prompt||'')
   const blind=/盲评|blind[ -]?review/i.test(e.prompt||'')
   const current=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+  const submit=event==='UserPromptSubmit'
+  const query=submit&&/^(?:问题\s*|#)?(\d{2,})\s*(?:怎么回事|怎么改的|还有点问题|还有问题|为什么|什么情况|改了什么)[？?。!！\s]*$/.exec((e.prompt||'').trim())
+  if(query&&current.id&&(current.active||current.report)&&current.product&&current.file&&!['local','new'].includes(current.file)&&current.route?.mode!=='ask'){
+    const found=reviewIndex(env.SLD_REVIEW_HOME||home(env),current.product,current.file)
+    if(found.cards.length)return context(event,hint({action:'review '+query[1]})+(/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' 附加 --session='+sid+'。':''))
+  }
+  const reply=submit&&current.route?.mode==='ask'&&answerMode(e.prompt||'')
+  const natural=submit&&!explicit&&!reply&&naturalRequest(e.prompt||'')
+  const requested=explicit||natural||reply
   const followup=!explicit&&event==='UserPromptSubmit'&&current.id&&!current.active&&!current.cancelled&&
     /^(?:继续|再改|刚才|上面|这个配色|这版|调整一下|continue\b)/i.test((e.prompt||'').trim())&&
     classify(e.prompt,current.route?.mode).inherited
-  const guarded=promptGuard(e,env,explicit||followup,options.latestPrompt)
+  const guarded=promptGuard(e,env,requested||followup,options.latestPrompt)
+  if(submit&&!requested&&!blind&&outsideWorkflow(e.prompt||'')&&!readOnlyIntent(e.prompt||''))return {}
   if(event==='UserPromptSubmit'&&blind){
-    if(current.active||explicit)transaction(loc,s=>{s.reviewOnly=true})
+    if(current.active||requested)transaction(loc,s=>{s.reviewOnly=true})
     return {}
   }
   const session=/^[A-Za-z0-9_-]{1,128}$/.test(sid)?'本轮 SLD 命令在任务原目录执行，均附加 --session='+sid+'。':''
   if(event==='UserPromptSubmit'&&explicit&&/\bsld\s*(?:resume\b|receive\b|接棒)/i.test(e.prompt||'')){
     return context(event,'先用 resume 查看本目录活动任务和已配置的异地摘要，按 runtime.md 核实旧会话与写入结果。接管前不选新库。'+session)
   }
-  if(event==='UserPromptSubmit'&&(explicit||current.active||followup)){
+  if(submit&&(requested||current.active||followup)){
     return transaction(loc,s=>{
       const last=s.active?domain(s):s.route?.mode
       // A client may emit a second event when it opens the skill. Keep the original request.
       if(!options.viaSkill||!s.route){
-        const choice=classify(e.prompt||'',last)
-        s.route=followRoute(s.route,choice,s.active)
+        const choice=reply==='both'?{mode:'ask',both:true}:reply?{mode:reply,forced:true}:classify(e.prompt||'',last)
+        if(reply&&reply!=='both'&&s.route?.both)choice.next=reply==='prd'?'design':'prd'
+        const clearlyTargeted=/原型|线框|需求(?:板|文档)|设计[图稿]|正式\s*(?:UI|界面)|\b(?:prd|prototype|wireframe|mockup|ui)\b/i.test(e.prompt||'')
+        const fresh=reply||natural&&(!s.active||clearlyTargeted||choice.mode==='ask')
+        s.route=followRoute(s.route,choice,s.active,fresh)
+        if(!s.active||switching(s))s.pendingRuntime=host()
+        else if(!s.reviewOnly&&!readOnlyIntent(e.prompt||'')&&(requested||!outsideWorkflow(e.prompt||'')))record(s,host(),'request',true)
         if(readOnlyIntent(e.prompt||''))s.reviewOnly=true
-        else if(!s.active)delete s.reviewOnly
+        else if(!s.active&&!reply&&!options.viaSkill)delete s.reviewOnly
       }
-      if(switching(s))return context(event,'SLD 模式切换。先结束 '+domain(s)+' 任务，再按 '+s.route.mode+' 重新核实来源和读取。禁止沿用旧任务的规则或写入。'+session)
+      if(s.route?.mode==='ask')return context(event,hint(s.route)+session)
+      if(switching(s))return context(event,'SLD 模式切换。先结束 '+domain(s)+' 任务，再按 '+s.route.mode+' 重新核实来源和读取。禁止沿用旧任务的规则或写入。'+updateHint(s.route)+session)
       if(s.active)return context(event,summary(s)+'\n仅适用于当前任务。切换产品先结束旧任务。'+session)
       return context(event,'请用 sld 技能。'+hint(s.route)+session)
     })
@@ -838,11 +890,12 @@ export function hook(e,env=process.env,options={}){
   return transaction(loc,s=>{
     if(!s.active)return event==='PreToolUse'&&s.moved?deny('已接管，禁止旧会话写入。'):{}
     if(event==='SessionStart'){
+      if(s.route?.mode==='ask')return context(event,hint(s.route)+session)
       if(switching(s))return context(event,'SLD 正在切换模式。先结束旧任务，再核实新来源。'+session)
       return context(event,summary(s)+'\n仅适用于当前 SLD 任务。若已切换产品先结束旧任务。'+session)
     }
     if(event==='Stop'){
-      if(s.reviewOnly||s.waiting||!s.dirty||!s.rev||e.stop_hook_active||s.stoppedAt===s.rev)return {}
+      if(s.route?.mode==='ask'||s.reviewOnly||s.waiting||!s.dirty||!s.rev||e.stop_hook_active||s.stoppedAt===s.rev)return {}
       s.stoppedAt=s.rev
       if(ui.isUI(s))return {decision:'block',reason:'SLD UI 尚未验收。'+(ui.reportUI(s).join(' / ')||'运行 sample 或 finish。')+' 可用 wait user 展示草稿，或 finish 未验证。'}
       if(s.mode==='prd')return {decision:'block',reason:'SLD 需求任务尚未验收。按 PRD 库要求 add review，核对实际产物后 finish，证据不足请标未验证。'}
@@ -853,6 +906,7 @@ export function hook(e,env=process.env,options={}){
       const reason=authorise(s,e,kind)
       if(reason)return deny(reason)
       if(['inspect','structure','render'].includes(kind)){
+        record(s,host(),s.rev?'verification':s.stage)
         if(call&&e.tool_input?.fileKey===s.file&&!s.pending){
           const input=e.tool_input,key=hash(call)
           s.reads??={}
@@ -875,6 +929,7 @@ export function hook(e,env=process.env,options={}){
       if(s.pending)return deny('已有写入正在进行。请先核对结果。')
       if(s.stage==='batch'&&/use_figma$/i.test(e.tool_name)&&!/^\[SLD:(?:batch|prd-batch|component)\]/i.test(e.tool_input?.description||''))invalidate(s)
       mark(s,e.tool_name,turn)
+      record(s,host(),s.stage)
       s.reads={}
       if(/figma/i.test(e.tool_name)&&s.file!=='local')s.requireReads=true
       s.pending=call||'unknown'
@@ -917,6 +972,15 @@ export function hook(e,env=process.env,options={}){
 }
 
 if(process.argv[1]&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
-  try{ console.log(cli(process.argv.slice(2))) }
+  try{
+    const args=process.argv.slice(2),id=process.env.CODEX_THREAD_ID
+    const sid=args.find(x=>x.startsWith('--session='))?.slice(10)||process.env.SLD_SESSION_ID||id
+    let sampled
+    if(id&&id===sid&&['start','change','sample','handoff'].includes(args[0])){
+      const {currentThread}=await import('./usage.mjs')
+      sampled=await currentThread().catch(()=>null)
+    }
+    console.log(cli(args,process.env,process.cwd(),resolveSource,sampled))
+  }
   catch(e){console.error('SLD · '+e.message);process.exitCode=1}
 }

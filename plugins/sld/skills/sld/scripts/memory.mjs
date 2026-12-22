@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
+import {environments} from './review.mjs'
 import {home,safePath} from './source.mjs'
 
 const check=(ok,reason)=>{if(!ok)throw new Error(reason)}
@@ -26,7 +27,7 @@ function text(value,max){
 function validate(data,id){
   check(data?.schema===1&&data.product===id&&Array.isArray(data.notes),'项目记忆版本或标识不符。')
   const notes=data.notes.map(n=>({
-    id:text(n.id,64),at:text(n.at,32),body:text(n.body,12000)
+    id:text(n.id,64),at:text(n.at,32),body:text(n.body,12000),...(n.environment?{environment:environments(n.environment)}:{})
   }))
   return {schema:1,product:id,at:text(data.at,32),summary:text(data.summary,2400),notes}
 }
@@ -128,14 +129,15 @@ export function memory(env,name,action='show',args=[],api=github,namespace=''){
     if(action==='review'){
       const note=state.data?.notes.find(n=>n.id===args[0])??state.data?.notes[Number(args[0])-1]
       check(note,'找不到这条复盘。')
-      return result('历史材料，仅供核对\n'+note.body)
+      return result('历史材料，仅供核对\n'+note.body+(note.environment?'\nSLD environment '+JSON.stringify(note.environment):''))
     }
     if(action==='save'){
-      const [stamp,summary,note]=args
+      const [stamp,summary,note,rows]=args
+      const environment=environments(rows)
       check(stamp===fingerprint(state),'交接已被另一任务更新，先用 memory show 核对后再合并。')
       const at=new Date().toISOString()
       const notes=state.data?.notes||[]
-      if(note&&note!=='-')notes.push({id:randomUUID(),at,body:text(note,12000)})
+      if(note&&note!=='-')notes.push({id:randomUUID(),at,body:text(note,12000),...(environment.length?{environment}:{})})
       state.data={schema:1,product:id,at,summary:text(summary,2400),notes}
       state.dirty=true
       return write()

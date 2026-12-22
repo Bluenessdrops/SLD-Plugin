@@ -8,7 +8,7 @@ Choose SLD once for requirements, prototypes or production UI in Codex, Antigrav
 
 [Install](#copy-this-into-your-client) · [Update](#update-an-existing-installation) · [Set up recovery](#recovery)
 
-After installation, mention SLD and describe the result you want. Attach any relevant notes, screenshots or Figma links.
+Describe the result you want, such as “Update the prototype from the approved UI.” Commands are optional on clients with automatic routing. If the output is unclear, choose “1. Requirements and prototype” or “2. Production UI” by number or name. On clients without automatic invocation, open SLD first.
 
 | Goal | Try this prompt |
 | --- | --- |
@@ -20,6 +20,8 @@ After installation, mention SLD and describe the result you want. Attach any rel
 | Resume work | SLD resume. List unfinished tasks and check whether the last write succeeded. |
 
 **Sync is optional.** The first production task offers detected iCloud Drive, OneDrive, Google Drive and Dropbox folders once. GitHub and custom paths are optional. Ignore or skip to stay local. Ask SLD to configure sync later. Folder detection does not verify account or upload status. Choose a path if multiple folders match.
+
+**v0.15.0 Natural language and review cards**  Describe your task or use `prd upd` and `design upd` to revise existing work. Use `@sld review 03` to look up an issue and click a screen number to locate the frame. Standalone `upd` only checks for updates. Community feedback stays local.
 
 **v0.14.0 write scope and verification**  Review-only requests pause production. Handoffs preserve pending approval. Recheck samples when the plan or a key decision changes. Start a new session after upgrading. Register and inspect existing Figma targets before editing. The [UI workflow](plugins/sld/skills/sld/workflow.md) now checks declared layout and icon properties alongside screenshot review. The [PRD workflow](plugins/sld/skills/sld/prd.md) uses its own drawing and review chapters. Hooks cannot infer every side effect of arbitrary scripts. Report missing evidence explicitly.
 
@@ -34,7 +36,7 @@ Plaintext summaries include targets, plans, progress and recorded decisions. Cha
 ## How SLD works
 
 ```text
-Select SLD and describe the deliverable
+Describe the deliverable with or without a command
   |
   +-- Explicit prd or design ----------------------------------+
   +-- Automatic routing                                        |
@@ -65,7 +67,17 @@ The router suggests a mode before connecting. Your AI checks it against the requ
 | Write a PRD from these mockups | `prd` uses the requirements library’s own guidelines |
 | Draft a prototype and then produce the UI | Finish `prd`, then start a separate `design` task |
 
-You can specify a mode after your client's SLD command. Try `$sld:sld prd Check recovery after payment failure` in Codex, `/sld:sld design Create a settings screen` in Claude Code or `/sld prd Draw a wireframe` in Gemini CLI.
+| Command | Result |
+| --- | --- |
+| `@sld prd` | Work on requirements or draw a prototype |
+| `@sld design` | Create a UI design |
+| `@sld prd upd from UI` | Update the existing prototype using the design as a reference |
+| `@sld design upd from PRD` | Update the existing UI using the requirements or prototype as a reference |
+| `@sld review` | Maintain one card per requirement through revisions and closeout. Keep retired issues, numbers and history. Community sharing is preview-only |
+| `@sld review 03` | Look up issue 03, including its cause, changes and status history. Click a screen number on the right to locate its verified Figma frame for that theme |
+| `upd` or `update` | Check the plugin version and GitHub main commit without installing anything or changing the active task |
+
+Commands are case-insensitive. Use `prd upd` or `design upd` to edit existing work. The suffix also accepts `update`. Describe the source and scope in your own words. Use bare commands where supported or your client's SLD prefix, such as `$sld:sld`, `/sld:sld` or `/sld`. Run `node scripts/sld.mjs upd` from the skill directory for a read-only version check with Git, curl and access to GitHub.
 
 ## Copy this into your client
 

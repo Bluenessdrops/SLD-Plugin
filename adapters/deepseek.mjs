@@ -31,7 +31,7 @@ export function apply(ctx){
     let turn=turns.get(agent)
     if(!turn&&event==='SessionStart')turn='resume'
     const cwd=await ctx.workingDirectory.ensure(agent,signal)
-    return hook({session_id,cwd,hook_event_name:event,turn_id:turn,...fields},process.env,{viaSkill:fields.viaSkill})
+    return hook({session_id,cwd,hook_event_name:event,turn_id:turn,...fields},process.env,{viaSkill:fields.viaSkill,client:'dsh',runtime:agent.session.header})
   }
   function contextOf(result){
     const detail=result.hookSpecificOutput?.additionalContext

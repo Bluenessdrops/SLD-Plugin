@@ -110,6 +110,19 @@ async function setup(client,t){
 }
 
 for(const client of Object.keys(clients)){
+  test(client+' routes natural language and preserves a clarification across the client adapter',async t=>{
+    const {send,prompt,task,denied,write,pre}=await setup(client,t)
+    send(prompt,{prompt:'Update the prototype from this UI'})
+    assert.match(task('route'),/source prd/)
+    send(prompt,{prompt:'画个登录页'})
+    assert.match(task('route'),/问用户/)
+    assert(denied(send(pre,write)))
+    send(prompt,{prompt:'2. 正式 UI 设计'})
+    assert.match(task('route'),/source design/)
+    send(prompt,{prompt:'Implement this design in React'})
+    assert(!denied(send(pre,write)))
+  })
+
   test(client+' preserves a PRD decision through skill selection and rejects a design start',async t=>{
     const {send,prompt,post,task,cursor,gemini}=await setup(client,t)
     send(prompt,{prompt:gemini?'Use SLD prd review mockup':'/sld prd review mockup'})

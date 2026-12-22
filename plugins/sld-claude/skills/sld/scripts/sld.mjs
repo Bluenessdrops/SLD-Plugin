@@ -7,7 +7,7 @@ import {cli} from './core.mjs'
 export {designCall,hook} from './core.mjs'
 export const client='claude'
 export function clientEnv(env){
-  return {...env,CODEX_THREAD_ID:undefined,SLD_HOME:env.SLD_HOME||path.join(home(env),'clients',client)}
+  return {...env,CODEX_THREAD_ID:undefined,SLD_FEEDBACK_HOME:home(env),SLD_REVIEW_HOME:env.SLD_REVIEW_HOME||home(env),SLD_HOME:env.SLD_HOME||path.join(home(env),'clients',client)}
 }
 if(process.argv[1]&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
   try{console.log(cli(process.argv.slice(2),clientEnv(process.env)))}

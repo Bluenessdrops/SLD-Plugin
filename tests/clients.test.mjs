@@ -79,8 +79,21 @@ test('native installer is repeatable, refuses edited content and installs no kno
   for(const pkg of [path.join(project,'plugins/sld'),dir,separate.target]){
     assert.equal(fs.readFileSync(path.join(pkg,'LICENSE'),'utf8'),license)
   }
-  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['memory.mjs','router.mjs','sld.mjs','source.mjs','sync.mjs','ui-check.mjs'])
+  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['memory.mjs','review-card.mjs','review.mjs','router.mjs','sld.mjs','source.mjs','sync.mjs','ui-check.mjs','update.mjs','usage.mjs'])
   assert.throws(()=>install('agy',path.join(root,'skills')))
+})
+
+test('Antigravity recognizes unprefixed requests and answers without capturing development',t=>{
+  const {root,env}=workspace(t)
+  const ask=lastUserInput=>antigravity({hookEventName:'PreInvocation',invocationNum:0,conversationId:'plain',
+    cwd:root,lastUserInput},env).injectSteps?.[0]?.systemMessage?.systemMessage
+  assert.equal(ask('按设计稿写一个 React 组件'),undefined)
+  assert.match(ask('根据原型出一版正式 UI'),/source design/)
+  assert.match(ask('按照设计稿更新原型图'),/source prd/)
+  assert.match(ask('画一个登录页'),/1\. 需求与原型.*2\. 正式 UI 设计/)
+  assert.match(ask('2'),/source design/)
+  assert.match(ask('@[plugin:sld] prd upd from UI'),/现有原型/)
+  assert.match(ask('upd'),/检查插件/)
 })
 
 test('Antigravity translates direct and lazy MCP tools and stops once after a write',t=>{
@@ -272,8 +285,12 @@ test('DSH keeps native consent and target checks, including an ask decision',asy
   assert.equal((await pre()).kind,'allow')
   const result=await step('请用 SLD 设计设置页')
   const run=task(result.messages.at(-1).content[0].text)
+  assert.match(run('route'),/需求与原型.*正式 UI/)
   assert.equal((await pre('ask')).kind,'deny')
   assert.equal((await pre('allow',{name:'image_gen'})).kind,'deny')
+  assert.throws(()=>run('start','extend','Demo','TEST','--pin=public:'+'a'.repeat(40)),/分流/)
+  await step('正式 UI 设计',2)
+  assert.match(run('route'),/source design/)
   const msg=run('start','extend','Demo','TEST','--pin=public:'+'a'.repeat(40))
   assert.equal((await pre()).kind,'deny')
   run('read',msg.match(/read ([0-9a-f]{10})/)[1])

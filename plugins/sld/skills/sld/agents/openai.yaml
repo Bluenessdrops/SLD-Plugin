@@ -1,6 +1,6 @@
 interface:
   display_name: "SLD · SelfLearningDesign"
-  short_description: "按交付物选择独立的需求原型或 UI 设计流程"
+  short_description: "直接描述需求，按交付目标选择原型或 UI 设计，目标不清时提供选项"
   default_prompt: "请用 $sld 判断本次交付的是需求原型还是 UI 设计，仅使用对应流程。"
 policy:
-  allow_implicit_invocation: false
+  allow_implicit_invocation: true

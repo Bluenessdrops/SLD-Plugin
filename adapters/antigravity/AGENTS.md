@@ -1,7 +1,7 @@
 <!-- [AGY-ONLY / Antigravity 专用] 仅由 install.mjs agy 安装至 Antigravity，不影响其他客户端或模型 -->
 # SLD · Antigravity (agy) 专用执行与验收规则
 
-**激活边界**：仅当用户明确调用 SLD（含 `/sld`、`@[plugin:sld]`、`@[skill:sld]`、`用 SLD`）或当前工作目录存在活动 SLD 任务时适用本规则；普通开发与非 SLD 对话完全忽略。
+**激活边界**　用户用自然语言请求产品需求、原型或正式 UI 制作与评审、明确调用 SLD 或延续当前 SLD 任务时适用。指令可省略。交付目标不明时提供「1. 需求与原型」「2. 正式 UI 设计」让用户选定。普通开发与非 SLD 对话忽略本规则。
 
 ## 1. 压制 Figma 官方技能冲突
 - SLD 任务激活期间，SLD 的分阶段授权与验收契约**优先级高于 `figma-generate-design` 和 `figma-use` 的默认建议**。
