@@ -1,11 +1,12 @@
+import * as ui from './ui-check.mjs'
 import {generalRelay,relay,relayText,setupHint,snapshot,flush,sync,discover,lookup} from './sync.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash, randomBytes, randomUUID} from 'node:crypto'
-import {resolveSource,describe,home,configure,plan,safePath} from './source.mjs'
+import {resolveSource,describe,home,configure,plan,safePath,selectChapters} from './source.mjs'
 import {memory,configureMemory,material} from './memory.mjs'
-import {selected,classify,domain,hint} from './router.mjs'
+import {selected,classify,domain,hint,readOnlyIntent,followRoute} from './router.mjs'
 
 const hash = text => createHash('sha256').update(text).digest('hex')
 const utf = file => fs.readFileSync(file,'utf8').replace(/\r\n?/g,'\n')
@@ -47,7 +48,7 @@ function transaction(loc,run){
 function recovery(s){
   return [s.id+' · '+domain(s)+' · '+s.product+' · '+s.stage+' v'+s.rev+' · '+(s.updated||''),
     '目标 '+s.file+' · '+s.source.id,
-    s.plan?.join(' / '),s.pending?'上次写入结果不明，先只读查证再 reconcile。':'',
+    (s.plan||s.previousPlan)?.join(' / '),s.pending?'上次写入结果不明，先只读查证再 reconcile。':'',
     relayText(s.relay),s.checkpoint,s.waiting?'等待 '+s.waiting:'',
     ...Object.entries(s.decisions||{}).map(([key,d])=>key+' '+d.status+' '+d.detail)
   ].filter(Boolean).join('\n')
@@ -73,8 +74,9 @@ function resume(loc,[id,action,...why]){
       ensure(!target.route?.forced||target.route.mode===domain(s),'目标会话模式冲突。')
       ensure(fs.existsSync(path.join(s.root,'.plan.json')),'原任务快照不可用，先核实知识版本。')
       // Rename the complete checkpoint inside the same workspace. A stale source session has no active task.
-      const next={...s,reads:{},proofs:{},observed:{},awaiting:null,receipts:{},handoff:null,
-        pending:s.pending||null,recovering:true,route:{mode:domain(s)}}
+      const next={...s,receipts:{},pending:s.pending||null,recovering:true,
+        waiting:s.waiting||(s.stage==='sample'?'approval':null)}
+      invalidate(next,true)
       const result=recovery(next)+'\n已接管。重新 read，查实物后执行 recovered "核对结果"，按当前版本补证。'
       saveState(old.loc,next)
       fs.renameSync(old.loc.file,loc.file)
@@ -112,6 +114,11 @@ function related(file,keywords){
 function sources(s){
   const {base,packs,extras}=plan(s.root)
   if(s.mode==='prd'){
+    // Public board and review packs cannot silently fall back to the entry.
+    if(s.source.public&&base.includes('SKILL.md')){
+      if(s.output==='board')ensure(packs.board.length,'公开需求库缺少 05 原型绘制规则，请核对版本。')
+      ensure(packs.review.length,'公开需求库缺少 07 验收规则，请核对版本。')
+    }
     const files=[...base,...s.modules.flatMap(k=>packs[k]),...s.docs]
     return [...new Map(files.map(f=>[JSON.stringify(f),f])).values()]
   }
@@ -141,10 +148,8 @@ function blocks(s){
   for(const entry of sources(s)){
     const [file,keep]=Array.isArray(entry)?entry:[entry]
     const raw=utf(path.join(s.root,file))
-    const sections=('\n'+raw).split(/(?=^## )/m)
-    sections[0]=sections[0].slice(1)
-    ensure(raw.trim()&&(!keep||Math.max(...keep)<sections.length),'缺少文档或所需章节，请核实 '+file)
-    const selected=keep?sections.filter((_,i)=>i===0||keep.includes(i)).join(''):raw
+    ensure(raw.trim(),'缺少文档 '+file)
+    const selected=selectChapters(raw,keep)
     const digest=hash(raw)
     const group=hash(JSON.stringify([file,keep,digest,'base']))
     const parts=splitText(selected)
@@ -156,7 +161,7 @@ function missing(s){
   return blocks(s).filter(b=>!s.receipts[b.id])
 }
 function summary(s){
-  if(!s.id || !s.active)return 'SLD 当前无进行中的任务。'+(s.report&&(!s.route?.mode||s.route.mode===domain(s))?'上次交付 '+s.product+'。':'')+(s.route?hint(s.route):'')
+  if(!s.id || !s.active)return 'SLD 当前无进行中的任务。'+(s.pending?'上次写入待核实，先查实物。':'')+(s.report&&(!s.route?.mode||s.route.mode===domain(s))?'上次交付 '+s.product+'。':'')+(s.route?hint(s.route):'')
   const all=blocks(s),left=all.filter(b=>!s.receipts[b.id])
   const p=s.mode==='prd'?null:productFiles(s.root,s.product)
   const extras=(p?.notes||[]).map((n,i)=>s.notes.includes(n)?'':(i+1)+' '+path.basename(n)).filter(Boolean)
@@ -165,15 +170,21 @@ function summary(s){
     '已返回并确认 '+(all.length-left.length)+'/'+all.length+' 段。'+(left.length?'下一篇 '+left[0].file+'，运行 read。':''),
     s.notes.length?'已选复盘 '+s.notes.map(n=>path.basename(n)).join(' / '):'',
     s.plan?'依据与检查 '+s.plan.join(' / ').slice(0,900):'待记录依据与检查。',
+    !s.plan&&s.previousPlan?.length?'原计划待核实 '+s.previousPlan.join(' / ').slice(0,900):'',
+    s.route?.next?'后续阶段 '+s.route.next+' · 前置结果 '+(s.route.predecessor||'待交付'):'',
+    s.targets?'写入入口 '+s.targets.allow.join(',')+' · 未取现状 '+s.targets.allow.filter(n=>!s.baseline?.[n]).length:'',
+    s.unplanned?'手动修改时缺少计划，修改前依据未验证。':'',
     p&&s.handoff?'交接 v'+s.handoff.rev+' · '+s.handoff.type:p&&s.stage==='batch'?'批量完成后运行 handoff。':'',
     s.recovering?'已接管，先核对实物，再 recovered。':'',
+    s.reviewOnly?'只读，用户明确恢复制作后用 continue 登记依据。':'',
+    s.unresolved?'上次写入待核实 '+s.unresolved.file:'',
     s.waiting?'等待 '+s.waiting+'，确认后用 continue "依据"。':'',
     s.syncError?'本地断点导出失败，请检查摘要和目录。':'',
     s.checkpoint?'最近进度 '+s.checkpoint:'',
     s.decisions?'已登记决策 '+Object.keys(s.decisions).length+' 项，用 decisions 按需查看。':'',
     s.pending?'写入结果待核实，先只读检查。':'',
     s.sample?'代表稿已核对。'+(s.stage==='sample'?'等待授权时可正常停下。':''):'',
-    '本版证据 '+(Object.keys(s.proofs).join('、')||'尚无'),
+    ui.isUI(s)?'UI 范围 '+(s.ui?.targets.length||0)+' · '+(ui.reportUI(s).join(' / ')||'已登记结构项和目检完成'):'本版证据 '+(Object.keys(s.proofs).map(k=>k+' '+(s.proofs[k].status||'未验证')).join('、')||'尚无'),
     p&&!p.candidates.length?'未命中同名产品档案，请查别名、实物与候选记录。':'',
     !p?'PRD · '+s.output+'。按本库 SKILL.md 用 add doc 补读适用规则，禁止套用设计规范。':'',
     extras.length?'可选同产品复盘，按关联性用 add 编号补读 '+extras.join(' / '):''
@@ -205,13 +216,34 @@ function read(s,ack){
 }
 function ready(s,finishing=false){
   ensure(!s.recovering&&!s.waiting,'先核实恢复状态或等待用户决定。')
+  ensure(!s.reviewOnly,'当前只读。用户明确恢复制作后用 continue 登记依据。')
+  ensure(!s.unresolved||s.unresolved.file!==s.file,'上次写入结果待核实，先 reconcile。')
   ensure(finishing||!switching(s),'已切换模式。先结束旧任务，再启动目标模式。')
   const left=missing(s)
   ensure(!left.length,'尚缺 '+left.length+' 段，包括 '+left[0]?.file+'。运行 read 补齐。')
   ensure(s.plan,'先用 plan 记录实际依据、约束和验证方法。')
   ensure(!s.pending,'上次写入结果待核对。先查现状，再用 reconcile 登记。')
 }
+// Updated intent invalidates execution rights as well as observations.
+// Ordinary writes in a confirmed batch invalidate observations only.
+function invalidate(s,replan=false){
+  s.reads={};s.proofs={};s.observed={};s.awaiting=null;s.sample=null
+  s.stage='draft'
+  delete s.audit
+  delete s.approval
+  delete s.engineering
+  delete s.handoff
+  delete s.latest
+  if(replan){delete s.ui;delete s.targets;delete s.baseline}
+  if(s.rev){
+    s.dirty=true
+    s.modules=s.modules.filter(x=>x!=='review')
+    delete s.stoppedAt
+  }
+}
 function mark(s,msg,turn){
+  ui.resetUI(s)
+  delete s.latest
   delete s.handoff
   s.rev++
   if(s.stage==='sample')s.stage='draft'
@@ -226,18 +258,23 @@ function mark(s,msg,turn){
   s.dirty=true
 }
 function remember(s,type,detail,origin){
-  ensure(['structure','render'].includes(type)&&detail?.trim(),'证据格式为 evidence structure|render "节点与核对结果或截图位置"')
+  ensure(['structure','render','runtime'].includes(type)&&detail?.trim(),'证据格式为 evidence structure|render|runtime 通过|不通过|未验证 "核对结果与位置"')
   const seen=s.observed?.[type]
+  const status=/^(通过|不通过|未验证)(?:\s|，|$)/.exec(detail)?.[1]||'未验证'
   if(s.requireReads)ensure(seen?.rev===s.rev&&seen.call,'未取得本版同一文件的 '+type+' 工具回执。请先核对实物，无法取证时标为未验证。')
-  s.proofs[type]={rev:s.rev,detail,origin,call:seen?.call}
+  s.proofs[type]={rev:s.rev,detail,origin,status,call:seen?.call}
 }
 function verified(s,finishing=false){
   ready(s,finishing)
   ensure(s.rev>0,'尚未记录制作。未接入钩子时运行 change 登记本次修改。')
   ensure(s.modules.includes('review'),'请在最后一次修改后运行 add review 复核。')
-  for(const k of s.output==='document'?['structure']:['structure','render']){
+  if(ui.isUI(s))return ui.requireUI(s,finishing)
+  const required=s.output==='document'?['structure']:['structure','render']
+  if(s.needsRuntime)required.push('runtime')
+  for(const k of required){
     ensure(s.proofs[k]?.rev===s.rev,'缺少本版 '+k+' 证据。可补证或如实记录未验证。')
-    if(s.requireReads)ensure(s.observed?.[k]?.rev===s.rev&&s.proofs[k].call,'缺少本版 '+k+' 工具回执。')
+    ensure(s.proofs[k].status==='通过'&&/^通过\s+\S/.test(s.proofs[k].detail),'未验证或不通过，请用 evidence '+k+' 通过|不通过|未验证 "实际结果与位置"。')
+    if(s.requireReads)ensure(s.observed?.[k]?.rev===s.rev&&s.proofs[k].call===s.observed[k].call,'缺少本版 '+k+' 工具回执。')
   }
 }
 function info(args){return args.filter(Boolean).join(' ').trim()}
@@ -261,8 +298,8 @@ function addPrd(s,[action,file,...sections]){
     ensure(safePath(file).endsWith('.md'),'仅可选择当前 PRD 库的 Markdown。')
     const full=path.join(s.root,file)
     ensure(fs.existsSync(full)&&fs.lstatSync(full).isFile()&&fs.realpathSync(full).startsWith(fs.realpathSync(s.root)+path.sep),'PRD 文档不存在或路径越界。')
-    ensure(sections.every(x=>/^[1-9]\d*$/.test(x)),'章节编号从 1 开始。')
-    const entry=sections.length?[file,sections.map(Number)]:file
+    ensure(sections.every(x=>/^@?[1-9]\d*$/.test(x)),'章节编号从 1 开始。')
+    const entry=sections.length?[file,sections.map(k=>k.startsWith('@')?k:Number(k))]:file
     if(action==='review')s.reviewFile=file
     if(!s.docs.some(d=>JSON.stringify(d)===JSON.stringify(entry)))s.docs.push(entry)
   }else ensure(action==='review','请指定 PRD 库内的相对路径。')
@@ -283,7 +320,7 @@ function execute(args,env,cwd,resolve){
   const [cmd,...params]=args.filter(x=>!/^--(pin|session|from|resolve)=/.test(x)),[a,b,c,...more]=params
   const sid=session || env.SLD_SESSION_ID || env.CODEX_THREAD_ID || 'manual'
   const loc=pathsFor(cwd,sid,env)
-  if((!cmd||cmd==='help'))return 'SLD · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · receive · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
+  if((!cmd||cmd==='help'))return 'SLD · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · receive · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · scope · probe · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
   if(cmd==='sync'){
     const state=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
     if(a==='show'&&state.active)ensure(domain(state)===b,'只查看当前模式的断点。')
@@ -348,7 +385,9 @@ function execute(args,env,cwd,resolve){
         ensure(/^prd:[a-f0-9]{40}$/.test(pin||''),'先用 source prd 核实 --pin=prd:版本。')
         ensure(more.length<=1&&(output==='board'||output==='document'&&c==='local'),'需求文档使用 local document，原型使用 board。')
       }
+      if(!prd)ensure(/^public:[a-f0-9]{40}$/.test(pin||''),'先用 source design 核实 --pin=public:版本。')
       const source=resolve(env,pin,mode)
+      ensure(pin.endsWith(':'+source.id),'实际规则版本与 --pin 不符。')
       ensure(Boolean(source.prd)===prd,'知识库与工作模式不符。')
       const root=source.root
       const notes=prd?[]:productFiles(root,b).notes
@@ -356,16 +395,19 @@ function execute(args,env,cwd,resolve){
       const modules=prd?[output]:a==='asset'?['assets']:[a,'ui']
       if(!prd&&c!=='local')modules.push('figma')
       const route=s.route||{mode}
+      const previous=s.pending?{file:s.file,task:s.id}:s.unresolved
+      const reviewOnly=s.reviewOnly
       for(const k of Object.keys(s))delete s[k]
       Object.assign(s,{id:randomUUID(),active:true,root,source:{...source,mode:'pinned'},product:b,mode:a,file:c,stage:'draft',modules,route,output,docs:[],
-        notes:matches,receipts:{},rev:0,proofs:{},dirty:false,pending:null,plan:null})
-      let handoff=''
+        notes:matches,unresolved:previous,reviewOnly,receipts:{},rev:0,proofs:{},dirty:false,pending:null,plan:null})
+      let handoff=previous?'上次写入待核实，先检查 '+previous.file+'，同目标用 reconcile 核对后再写。\n':''
       if(incoming){
         ensure(incoming.kind===a&&incoming.product===b&&incoming.file===c&&incoming.output===(output||'')&&incoming.source===source.id,
           '请核对模式、产品、目标、产物和原规则版本。')
         Object.assign(s,{lineage:incoming.task,portable:{id:incoming.id,parents:incoming.parents},
           relay:incoming.relay,checkpoint:incoming.checkpoint,previousPlan:incoming.plan,decisions:incoming.decisions,recovering:true,
-          rev:incoming.rev,
+          rev:incoming.rev,reviewOnly:!!(incoming.reviewOnly||reviewOnly),waiting:incoming.waiting||(incoming.stage==='sample'?'approval':null),
+          route:incoming.nextMode?{...route,next:incoming.nextMode}:route,
           pending:incoming.pending?'unverified':null})
         handoff=relayText(s.relay)+'\n异地接管，先核对实物、未决项和写入结果，再 recovered。\n'
       }
@@ -385,7 +427,7 @@ function execute(args,env,cwd,resolve){
     if(cmd==='cancel'){
       ensure(info(params),'请说明用户取消或切换任务的依据。')
       s.active=false;s.cancelled=info(params)
-      return '已停止跟踪。画布未回退，本次未验收。'
+      return '已停止跟踪。画布未回退，本次未验收。'+(s.pending?'上次写入结果待核实，禁止直接重试。':'')
     }
     if(cmd==='relay'){
       ensure(!c&&b,'relay standard|full -，从标准输入读取 JSON')
@@ -426,8 +468,10 @@ function execute(args,env,cwd,resolve){
         ensure(['user','approval'].includes(a)&&!s.pending,'wait user|approval')
         s.waiting=a
       }else{
-        ensure(s.waiting,'当前没有等待项。')
-        s.continued=note(a);s.waiting=null
+        ensure(s.waiting||s.reviewOnly,'当前没有等待项。')
+        s.continued=note(a)
+        if(s.reviewOnly)delete s.reviewOnly
+        else s.waiting=null
       }
       return summary(s)
     }
@@ -440,9 +484,8 @@ function execute(args,env,cwd,resolve){
       const old=s.decisions[a]
       if(old?.detail===detail&&old.status===b)return '已记录，无变化。'
       if(s.rev){
-        s.proofs={};s.observed={};s.reads={};s.sample=null
-        if(s.stage==='sample')s.stage='draft'
-        s.modules=s.modules.filter(x=>x!=='review')
+        if(s.stage==='sample')s.waiting||='approval'
+        invalidate(s)
       }
       if(old)(s.history??=[]).push({key:a,...old})
       s.decisions[a]={status:b,detail}
@@ -499,22 +542,64 @@ function execute(args,env,cwd,resolve){
     }
     if(cmd==='bind'){
       ensure(s.file==='new'&&a&&!['new','local'].includes(a),'只有新建任务可绑定返回的 fileKey。')
+      ensure(!s.pending&&(!s.createdKey||a===s.createdKey),'目标与新文件回执不符或结果待核实。')
       s.file=a
+    }else if(cmd==='targets'){
+      ready(s)
+      ensure(!['local','new'].includes(s.file)&&a&&!c,'targets 允许直接访问的节点ID列表 [排除ID列表]，英文逗号分隔。')
+      const allow=a.split(','),exclude=b?b.split(','):[]
+      ensure(allow.length<=500&&[...allow,...exclude].every(ui.validId)&&
+        !allow.some(n=>exclude.includes(n)),'目标节点格式有误、数量超限或允许与排除重合。')
+      const next={allow:[...new Set(allow)].sort(),exclude:[...new Set(exclude)].sort()}
+      if(!s.targets&&s.ui){
+        ensure(s.stage!=='sample'&&s.stage!=='batch','已验证范围不可扩权，先用 plan 核对变更。')
+        ensure(next.allow.every(n=>s.ui.targets.some(t=>t.root===n||t.icons.includes(n)||t.layout.some(l=>l.id===n))),'请先完整登记 scope。')
+      }
+      if(s.targets&&JSON.stringify(next)!==JSON.stringify(s.targets)){
+        ensure(s.stage!=='sample','送审中，先核实新的修改计划。')
+        invalidate(s,true)
+      }
+      s.targets=next
     }else if(cmd==='plan'){
       ensure(!missing(s).length,'还未读完。请运行 read。')
       ensure(a?.trim()&&b?.trim()&&c?.trim(),s.mode==='prd'?'plan "需求来源" "范围与约束" "验收方法"':
         'plan "版本与实物来源" "本次范围与约束" "代表状态、极值及验证方法"')
+      if(s.plan&&JSON.stringify(s.plan)!==JSON.stringify(params)){
+        ensure(!s.pending,'先核实待定写入。')
+        if(s.stage==='sample')s.waiting||='approval'
+        invalidate(s,true)
+      }
       s.plan=params
+      s.needsRuntime=s.file==='local'&&(/--runtime\b|可点击|键盘操作|实际交互|运行验证|clickable|keyboard|runtime test/i.test(params.join(' ')))
+    }else if(cmd==='scope'){
+      ready(s)
+      ensure(s.stage!=='sample','样稿待确认，先调整计划或按原范围修复。')
+      ui.setScope(s,a)
+    }else if(cmd==='probe'){
+      ensure(ui.isUI(s),'仅适用于 UI。')
+      return ui.probe(s,a)
+    }else if(cmd==='visual'){
+      ensure(ui.isUI(s),'仅适用于 UI。')
+      ui.visual(s,a,b,note(info(params.slice(2))))
     }else if(cmd==='change'){
       ensure(info(params)&&!s.pending,'请说明改动，写入结果不明先用 reconcile。')
       ensure(!s.recovering&&!s.waiting,'先恢复或处理等待项。')
       if(s.mode==='prd')ready(s)
+      ensure(!s.reviewOnly,'只读任务不能登记制作。')
+      if(!s.plan)s.unplanned=true
+      if(s.stage==='batch'&&a!=='batch')invalidate(s)
       mark(s,info(params),'manual')
     }else if(cmd==='reconcile'){
-      ensure(s.pending&&info(params),'仅用于待核实的写入，需提供核对现状的依据。')
-      s.pending=null;s.reconciled=info(params)
+      ensure((s.pending||s.unresolved)&&info(params),'仅用于待核实的写入，需提供核对现状的依据。')
+      if(s.pending){
+        s.pending=null
+        delete s.pendingTool
+      }
+      else delete s.unresolved
+      s.reconciled=note(info(params))
     }else if(cmd==='evidence'){
       ensure(s.rev&&!s.pending,'请先确认写入后的当前版本。')
+      ensure(!ui.isUI(s),'手填 evidence 不能验收正式 UI。请用 scope、probe、截图及 visual，缺证时标未验证。')
       remember(s,a,info(params.slice(1)),'manual')
     }else if(cmd==='sample'){
       ensure(s.mode!=='prd'||s.output==='board'&&a==='flow'&&b?.trim(),'PRD 代表流程使用 sample flow 及核验结果。')
@@ -540,7 +625,10 @@ function execute(args,env,cwd,resolve){
         throw new Error('请先 handoff "当前交接" "复盘或 -"，小改或无法保存时 handoff skip "原因"。')
       s.report={rev:s.rev,status:a,detail:info(params.slice(1))}
       s.active=false;s.dirty=false
-      if(s.route?.next&&s.route.mode===domain(s))s.route={mode:s.route.next}
+      if(s.route?.next&&s.route.mode===domain(s)){
+        if(a==='通过')s.route={mode:s.route.next}
+        else s.route={mode:domain(s),next:s.route.next,predecessor:a}
+      }
       else if(s.route?.mode===domain(s))s.route={mode:domain(s)}
       return '本次记录为'+a+'。'+s.report.detail+'。已停止跟踪，工作记录保存在 '+loc.file+(s.handoff?'。交接 '+s.handoff.type+'，同步状态另查 memory show。':'')
     }else throw new Error('未知操作。请运行 help。')
@@ -589,7 +677,31 @@ function kindOf(e){
     }
     return 'write'
   }
-  return /generate_figma_design|send_code_to_figma|create_branch|save_file_version/.test(name)?'write':'other'
+  return /generate_figma_design|html_to_figma|send_code_to_figma|create_branch|save_file_version|update_generative_plugin|update_shader|create_shader|create_generative_plugin/.test(name)?'write':'other'
+}
+// The adapter checks declared entry points and known literal references.
+// This cannot infer every effect of arbitrary code or shared definitions.
+function nodeIds(input){
+  const ids=new Set()
+  if(ui.validId(input.nodeId))ids.add(input.nodeId)
+  for(const m of (input.code||'').matchAll(/["'\x60](I?\d+:\d+(?:;\d+:\d+)*)["'\x60]/g))ids.add(m[1])
+  return [...ids]
+}
+function verifyTargets(s,input){
+  if((s.created&&!s.targets)||s.mode==='asset')return
+  const targets=s.targets
+  ensure(targets?.allow.length,'已有文件先用 targets 列出获准直接访问的节点，再只读核实。')
+  const ids=nodeIds(input)
+  ensure(ids.length,'修改请用明确的节点 ID 定位，无法判断动态范围。')
+  for(const n of ids){
+    ensure(targets.allow.includes(n)&&!targets.exclude.includes(n),'节点 '+n+' 超出 targets 范围。')
+    ensure(s.baseline?.[n],'先只读核实节点 '+n+' 的现状。')
+  }
+}
+function createdKey(r){
+  const item=r?.structuredContent??r?.content?.find?.(v=>v.type==='text')?.text??r
+  const candidate=object(item).fileKey||object(item).file_key||String(item).match(/figma\.com\/(?:design|board|slides)\/([a-zA-Z0-9_-]+)/)?.[1]
+  return typeof candidate==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(candidate)?candidate:null
 }
 function authorise(s,e,kind){
   if(kind==='ambiguous')return '只读声明中发现可能修改画布的操作，请拆开查询和修改。'
@@ -597,6 +709,15 @@ function authorise(s,e,kind){
   const input=e.tool_input||{}, code=input.code||''
   try {
     ready(s)
+    const scripted=/use_figma$/i.test(e.tool_name)
+    if(s.engineering?.only)ensure(scripted&&/^\[SLD:component\]/i.test(input.description||''),'只授权独立资产操作。')
+    if(s.stage==='sample')ensure(scripted,'样稿待确认，禁止导入、新建和其他写入。')
+    if(kind==='write'&&scripted&&input.fileKey===s.file){
+      const pureAsset=s.engineering?.only&&/createVariable|create(?:Paint|Text|Effect|Grid)?Style|setValueForMode/.test(code)&&
+        !/getNodeById|currentPage|findAll|findOne|appendChild|createFrame/.test(code)
+      if(!pureAsset)verifyTargets(s,input)
+    }
+    if(kind==='write'&&!scripted&&s.targets)throw Error('当前限定了节点范围，不能以全文件操作代替。')
     ensure(s.stage!=='sample'||kind!=='assets','代表稿待确认，先核实修改范围。')
     if(s.mode==='prd'){
       ensure(s.output==='board','需求文档任务不允许画布或生图写入。')
@@ -607,7 +728,10 @@ function authorise(s,e,kind){
       if(/use_figma$/i.test(e.tool_name)){
         const tag=/^\[SLD:prd(-batch|-fix)?\]/i.exec(input.description||'')
         ensure(tag,'需求板写入请使用 [SLD:prd] 标记。')
-        if(tag[1]?.toLowerCase()==='-batch')ensure(s.stage==='batch','先核验代表流程并 expand。')
+        if(tag[1]?.toLowerCase()==='-batch'){
+          ensure(!Object.values(s.decisions||{}).some(d=>d.status==='open'),'关键决策尚未解决。')
+          ensure(s.stage==='batch'&&s.approval,'先核验代表流程并 expand。')
+        }
       }
       return ''
     }
@@ -626,8 +750,10 @@ function authorise(s,e,kind){
     if(kind==='write'&&/use_figma$/i.test(e.tool_name)){
       const tag=/^\[SLD:(draft|batch|component|fix)\]/i.exec(input.description||'')?.[1]?.toLowerCase()
       ensure(tag,'请在 description 开头声明 [SLD:read]、[SLD:draft]、[SLD:fix]、[SLD:component] 或 [SLD:batch]。')
-      if(tag==='batch')ensure(s.stage==='batch','尚未验收代表稿并解锁批量延展。')
+      if(tag==='batch')ensure(s.stage==='batch'&&s.approval,'尚未验收代表稿并解锁批量延展。')
       if(s.stage==='sample')ensure(tag==='fix','代表稿已送审。确认后 expand，需调稿时使用 [SLD:fix]，随后重新验收。')
+      if(s.engineering?.only&&s.engineering.scopes.length===1&&s.engineering.scopes[0]==='variable')
+        ensure(scopes.includes('variable')||/setBoundVariable|setBoundVariableForPaint/.test(code),'仅允许变量维护或绑定。')
       if(component||tag==='component'){
         ensure(s.modules.includes('component')&&s.engineering,'组件、变量、样式和母件操作需独立 engineer 授权。')
         ensure(tag==='component'&&scopes.every(scope=>s.engineering.scopes.includes(scope)),'超出 engineer 授权范围或缺少 component 标记。')
@@ -666,6 +792,10 @@ function promptGuard(e,env,explicit,latestPrompt){
 export function hook(e,env=process.env,options={}){
   const {hook_event_name:event,session_id:sid,cwd,turn_id:turn,tool_use_id:call}=e
   if(!sid||!cwd)return {}
+  if(event==='PreToolUse'||event==='PostToolUse'){
+    const normalized=designCall(e.tool_name,e.tool_input)
+    if(normalized)e={...e,...normalized}
+  }
   const loc=pathsFor(cwd,sid,env)
   const explicit=selected(e.prompt||'')
   const blind=/盲评|blind[ -]?review/i.test(e.prompt||'')
@@ -674,7 +804,10 @@ export function hook(e,env=process.env,options={}){
     /^(?:继续|再改|刚才|上面|这个配色|这版|调整一下|continue\b)/i.test((e.prompt||'').trim())&&
     classify(e.prompt,current.route?.mode).inherited
   const guarded=promptGuard(e,env,explicit||followup,options.latestPrompt)
-  if(event==='UserPromptSubmit'&&blind)return {}
+  if(event==='UserPromptSubmit'&&blind){
+    if(current.active||explicit)transaction(loc,s=>{s.reviewOnly=true})
+    return {}
+  }
   const session=/^[A-Za-z0-9_-]{1,128}$/.test(sid)?'本轮 SLD 命令在任务原目录执行，均附加 --session='+sid+'。':''
   if(event==='UserPromptSubmit'&&explicit&&/\bsld\s*(?:resume\b|receive\b|接棒)/i.test(e.prompt||'')){
     return context(event,'先用 resume 查看本目录活动任务和已配置的异地摘要，按 runtime.md 核实旧会话与写入结果。接管前不选新库。'+session)
@@ -685,8 +818,9 @@ export function hook(e,env=process.env,options={}){
       // A client may emit a second event when it opens the skill. Keep the original request.
       if(!options.viaSkill||!s.route){
         const choice=classify(e.prompt||'',last)
-        if(choice.mode!=='ask'||!s.active)s.route=choice
-        else if(!s.route)s.route={mode:domain(s)}
+        s.route=followRoute(s.route,choice,s.active)
+        if(readOnlyIntent(e.prompt||''))s.reviewOnly=true
+        else if(!s.active)delete s.reviewOnly
       }
       if(switching(s))return context(event,'SLD 模式切换。先结束 '+domain(s)+' 任务，再按 '+s.route.mode+' 重新核实来源和读取。禁止沿用旧任务的规则或写入。'+session)
       if(s.active)return context(event,summary(s)+'\n仅适用于当前任务。切换产品先结束旧任务。'+session)
@@ -708,8 +842,9 @@ export function hook(e,env=process.env,options={}){
       return context(event,summary(s)+'\n仅适用于当前 SLD 任务。若已切换产品先结束旧任务。'+session)
     }
     if(event==='Stop'){
-      if(s.waiting||!s.dirty||!s.rev||e.stop_hook_active||s.stoppedAt===s.rev)return {}
+      if(s.reviewOnly||s.waiting||!s.dirty||!s.rev||e.stop_hook_active||s.stoppedAt===s.rev)return {}
       s.stoppedAt=s.rev
+      if(ui.isUI(s))return {decision:'block',reason:'SLD UI 尚未验收。'+(ui.reportUI(s).join(' / ')||'运行 sample 或 finish。')+' 可用 wait user 展示草稿，或 finish 未验证。'}
       if(s.mode==='prd')return {decision:'block',reason:'SLD 需求任务尚未验收。按 PRD 库要求 add review，核对实际产物后 finish，证据不足请标未验证。'}
       return {decision:'block',reason:'SLD 记录到第 '+s.rev+' 版写入尚未验收。先检查实际结果，用 add review 及最新结构、截图完成 sample 或 finish。工具受限时如实列未验证项，等待确认或已取消时可以停下。'}
     }
@@ -718,36 +853,64 @@ export function hook(e,env=process.env,options={}){
       const reason=authorise(s,e,kind)
       if(reason)return deny(reason)
       if(['inspect','structure','render'].includes(kind)){
-        if(call&&e.tool_input?.fileKey===s.file&&s.rev&&!s.pending){
+        if(call&&e.tool_input?.fileKey===s.file&&!s.pending){
+          const input=e.tool_input,key=hash(call)
           s.reads??={}
-          s.reads[hash(call)]=s.rev
+          const read={rev:s.rev,kind,tool:e.tool_name,node:input.nodeId||null,ids:nodeIds(input),input:hash(input.code||'')}
+          if(ui.isUI(s)){
+            read.ui=ui.request(s,kind,input)
+            if(read.ui)ui.begin(s,kind,read.ui.root,key)
+          }else if(s.rev){
+            const type=kind==='inspect'?'structure':kind
+            s.latest??={}
+            s.latest[type]=key
+            delete s.proofs[type]
+            if(s.observed)delete s.observed[type]
+          }
+          if(kind!=='render')for(const id of read.ids)if(s.baseline)delete s.baseline[id]
+          s.reads[key]=read
         }
         return {}
       }
       if(s.pending)return deny('已有写入正在进行。请先核对结果。')
+      if(s.stage==='batch'&&/use_figma$/i.test(e.tool_name)&&!/^\[SLD:(?:batch|prd-batch|component)\]/i.test(e.tool_input?.description||''))invalidate(s)
       mark(s,e.tool_name,turn)
       s.reads={}
       if(/figma/i.test(e.tool_name)&&s.file!=='local')s.requireReads=true
       s.pending=call||'unknown'
+      s.pendingTool={tool:e.tool_name,file:e.tool_input?.fileKey||null}
       return context(event,'SLD '+s.stage+' · '+s.plan.join(' / ').slice(0,600)+'。本次写入使旧证据失效。')
     }
     if(event!=='PostToolUse')return {}
     const ok=successful(e.tool_response)
     if(s.pending&&s.pending===call){
+      if(s.pendingTool&&(s.pendingTool.tool!==e.tool_name||s.pendingTool.file!==(e.tool_input?.fileKey||null)))
+        return context(event,'写入回执目标或工具不符，先查实物再 reconcile。')
       if(ok){
         s.pending=null
-        if(kind==='new')s.created=true
+        delete s.pendingTool
+        if(kind==='new'){s.created=true;s.createdKey=createdKey(e.tool_response)}
       }
       return context(event,ok?'SLD v'+s.rev+' 已记录。改完请重新核对结构和截图。':'SLD 写入结果不明。先只读核实目标，再 reconcile，避免重复创建。')
     }
-    // Only record tool references. A returned structure or thumbnail is no proof of visual quality.
-    const input=e.tool_input||{}
-    if(!s.pending&&ok&&s.rev&&input.fileKey===s.file&&call&&s.reads?.[hash(call)]===s.rev&&['inspect','structure','render'].includes(kind)){
-      delete s.reads[hash(call)]
+    const input=e.tool_input||{},key=call&&hash(call),read=key&&s.reads?.[key]
+    if(!read)return {}
+    delete s.reads[key]
+    if(s.pending||read.rev!==s.rev||read.kind!==kind||read.tool!==e.tool_name||input.fileKey!==s.file||
+      read.node!==(input.nodeId||null)||read.input!==hash(input.code||''))return context(event,'未验证，请求与回执不匹配。')
+    if(ok&&kind!=='render'){
+      s.baseline??={}
+      for(const id of read.ids)s.baseline[id]=key
+    }
+    if(ui.isUI(s)){
+      if(!read.ui||JSON.stringify(read.ui)!==JSON.stringify(ui.request(s,kind,input)))return {}
+      return context(event,ui.observeUI(s,kind,read.ui.root,key,e.tool_response,ok))
+    }
+    const type=kind==='inspect'?'structure':kind
+    if(ok&&s.rev&&s.latest?.[type]===key){
       s.observed??={}
-      const type=kind==='inspect'?'structure':kind
-      s.observed[type]={rev:s.rev,tool:e.tool_name,call,node:input.nodeId||null}
-      return context(event,'SLD 取得 '+type+' 工具结果。检查实际内容后用 evidence '+type+' 登记范围与结论。')
+      s.observed[type]={rev:s.rev,tool:e.tool_name,call,node:read.node}
+      return context(event,'SLD 取得 '+type+' 工具结果。核对后用 evidence '+type+' 通过|不通过|未验证 "范围与结论"。')
     }
     return {}
   })

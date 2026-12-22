@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sld",
-  "version": "0.13.2",
+  "version": "0.14.0",
   "license": "GPL-3.0-only",
   "description": "SelfLearningDesign for Codex · 自动分流需求原型和 UI 设计，支持独立 GitHub 知识库。",
   "author": {
@@ -14,7 +14,7 @@
       "interface": {
         "displayName": "SLD · SelfLearningDesign",
         "shortDescription": "按交付物选择需求原型或 UI 设计流程",
-        "longDescription": "用 SLD 自动分流，或指定 prd 和 design。需求和设计独立配置、分开加载与验收。设计默认连接公开库，需求库由用户指定。",
+        "longDescription": "用 SLD 自动分流，或指定 prd 和 design。需求和设计独立配置、分开加载与验收。分别加载公开设计和需求规则，按目标核对授权与验收。",
         "developerName": "Bluenessdrops",
         "category": "Design",
         "capabilities": [

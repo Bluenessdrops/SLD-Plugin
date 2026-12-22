@@ -1,3 +1,4 @@
+import {baseline} from './ui-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -30,7 +31,7 @@ function fixture(t,manifest){
   const event=(hook_event_name,extra={},options)=>hook({hook_event_name,session_id:'test',cwd,turn_id:'t1',...extra},env,options)
   const prompt=text=>event('UserPromptSubmit',{prompt:text}).hookSpecificOutput?.additionalContext
   const ack=msg=>run('read',msg.match(/read ([a-f0-9]{10})/)[1])
-  const draft={tool_name:'mcp__figma__use_figma',tool_input:{fileKey:'X',description:'[SLD:prd] annotate',code:'figma.createComponent()'},tool_use_id:'w'}
+  const draft={tool_name:'mcp__figma__use_figma',tool_input:{fileKey:'X',description:'[SLD:prd] annotate',code:"await figma.getNodeByIdAsync('1:1')"},tool_use_id:'w'}
   const denied=(tool=draft)=>event('PreToolUse',tool).hookSpecificOutput?.permissionDecision==='deny'
   return {cwd,env,root,run,calls,event,prompt,ack,draft,denied}
 }
@@ -85,7 +86,7 @@ test('ambiguous and forced prompts guard both libraries before any fetch',t=>{
 })
 
 test('PRD boards read only their pack, require correct marks and verify the same version',t=>{
-  const {run,prompt,calls,ack,denied,draft,event}=fixture(t,{packs:{board:['new.md'],review:['check.md'],ui:['no-ui.md']}})
+  const {cwd,env,run,prompt,calls,ack,denied,draft,event}=fixture(t,{packs:{board:['new.md'],review:['check.md'],ui:['no-ui.md']}})
   prompt('/sld 先做原型再做正式UI')
   const initial=run('start','prd','P','X',pin)
   assert.match(initial,/Independent entry.*second/s)
@@ -95,6 +96,7 @@ test('PRD boards read only their pack, require correct marks and verify the same
   ack(initial)
   assert(denied())
   run('plan','a','b','c')
+  baseline(run,env,{cwd,session_id:'test'},'X')
   assert.throws(()=>run('add','component'),/PRD/)
   assert.throws(()=>run('add','doc','../bad.md'),/路径/)
   assert.throws(()=>run('add','doc','new.md','99'),/章节/)
@@ -113,7 +115,7 @@ test('PRD boards read only their pack, require correct marks and verify the same
     const tool={tool_name:'figma_'+name,tool_input:{fileKey:'X'},tool_use_id:type}
     event('PreToolUse',tool)
     event('PostToolUse',{...tool,tool_response:'ok'})
-    run('evidence',type,'inspected')
+    run('evidence',type,'通过','inspected')
   }
   assert.match(run('finish','通过','ok'),/记录为通过/)
   assert.match(run('route'),/source design/)
@@ -132,12 +134,12 @@ test('documents accept future chapters from the PRD repository and need no scree
   assert(denied({tool_name:'image_gen'}))
   run('change','updated')
   ack(run('add','review','check.md'))
-  run('evidence','structure','read')
+  run('evidence','structure','通过','read')
   run('change','updated again')
   assert.throws(()=>run('finish','通过','old'),/review|尚缺/)
   assert.doesNotMatch(run('add','review','check.md'),/【尾码】/)
   assert.throws(()=>run('finish','通过','old'),/structure/)
-  run('evidence','structure','read again')
+  run('evidence','structure','通过','read again')
   run('finish','通过','ok')
   assert.match(prompt('继续调整配色'),/沿用 prd/)
 })
@@ -154,4 +156,39 @@ test('switching blocks stale writes and requires a new task before source select
   run('cancel','user switched')
   assert.match(run('route'),/source design/)
   assert.throws(()=>run('start','prd','P','X',pin),/分流/)
+})
+
+test('continue preserves next stage, failed delivery keeps it pending',t=>{
+  const {run,prompt,ack}=fixture(t)
+  prompt('/sld 先画原型再做正式 UI')
+  ack(run('start','prd','P','F',pin))
+  prompt('继续')
+  assert.match(run('status'),/后续阶段 design/)
+  run('finish','不通过','incomplete')
+  assert.match(run('route'),/source prd/)
+})
+test('PRD followup icon edit stays in the explicitly selected mode',t=>{
+  const {run,prompt,ack}=fixture(t)
+  prompt('/sld prd 补充需求')
+  ack(run('start','prd','P','F',pin))
+  prompt('把这个图标换一下')
+  assert.match(run('route'),/指定 prd/)
+  assert.equal(classify('只改设计图的颜色，别动 PRD').mode,'design')
+  assert.deepEqual(classify('先改设计图然后再倒着改原型图'),{mode:'design',next:'prd'})
+})
+test('select chapters by number or explicit ordinal, excluding fenced examples',async()=>{
+  const {selectChapters}=await import('../plugins/sld/skills/sld/scripts/source.mjs')
+  const md='# title\n## intro\n## index\n## 3 number\n## 4 examples\n~~~md\n## 5 fake\n~~~\n## 5 input'
+  assert.equal(selectChapters(md,[5]),'# title\n## 5 input')
+  assert.equal(selectChapters(md,['@3']),'# title\n## 3 number\n')
+  assert.match(selectChapters(md,[4]),/## 5 fake/)
+})
+
+test('excluded deliverables do not select PRD or pause authorized sample edits',async()=>{
+  const {readOnlyIntent}=await import('../plugins/sld/skills/sld/scripts/router.mjs')
+  for(const text of ['只动样稿，别碰正式页和需求稿。','先改样稿，先别动原型图','只改设计图的颜色，别动 PRD']){
+    assert.equal(classify(text,'design').mode,'design')
+    assert.equal(readOnlyIntent(text),false)
+  }
+  assert(readOnlyIntent('先别改，给我理由'))
 })

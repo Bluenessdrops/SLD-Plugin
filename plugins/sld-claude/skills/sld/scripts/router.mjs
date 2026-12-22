@@ -13,9 +13,11 @@ export function classify(prompt,previous){
   if(match&&/^\s+review\s*$/i.test(tail)&&previous!=='prd')return {mode:'design'}
   if(match&&/^\s+(?:grill[ -]?me|需求深度问询)(?:\s|$)/i.test(tail))return {mode:'prd'}
   // Remove excluded deliverables from the classification signals.
-  const text=prompt.replace(/(?:不要|不用|无需|别再?|不必|不做|do not|don't|without)\s*(?:再|重新)?(?:制作|整理|设计|画|做|生成|改|出|create|make|draw|write)?\s*(?:一版|新的|the |a )?(?:正式|高保真)?\s*(?:需求板|需求文档|原型图?|需求|设计稿|ui|prd|prototype|wireframe)/gi,'')
+  const text=prompt
+    .replace(/(?:先|暂时)?(?:别|不要|不用|无需|不必)\s*(?:碰|动|改|画|做|更新|修改)\s*(?:正式页|正式稿|正式UI|设计稿|设计图|需求稿|需求板|原型图?|PRD|历史稿)(?:\s*(?:、|和|与|及|或)\s*(?:正式页|正式稿|正式UI|设计稿|设计图|需求稿|需求板|原型图?|PRD|历史稿))*/gi,'')
+    .replace(/(?:不要|不用|无需|别再?|不必|不做|do not|don't|without)\s*(?:再|重新)?(?:制作|整理|设计|画|做|生成|动|改|出|create|make|draw|write)?\s*(?:一版|新的|the |a )?(?:正式|高保真)?\s*(?:需求板|需求文档|原型图?|需求|设计[图稿]|ui|prd|prototype|wireframe)/gi,'')
   const prd=/需求(?:板|图|文档|说明|原型|设计|评审|逻辑|分析|细化|补全)|图文连线|原型|线框|埋点|业务逻辑|需求|prd\b|prototype|wireframe|requirements?\b/i
-  const design=/正式\s*(?:UI|界面|设计)|高保真(?:设计|界面|稿|UI)|UI\s*(?:设计|稿|界面)|设计稿|视觉稿|产品视觉|(?:做|出|转成)(?:一版)?设计(?:$|[，。！？\s])|生图|素材|定调|美感|图标|海报|(?:^|[^a-z])ui\b|visual design|mockup|image generation/i
+  const design=/正式\s*(?:UI|界面|设计)|高保真(?:设计|界面|稿|UI)|UI\s*(?:设计|稿|界面)|设计[图稿]|视觉稿|产品视觉|(?:做|出|转成)(?:一版)?设计(?:$|[，。！？\s])|生图|素材|定调|美感|图标|海报|(?:只动|修改|改|调)(?:这张|这个)?样稿|(?:^|[^a-z])ui\b|visual design|mockup|image generation/i
   const hasP=prd.test(text),hasD=design.test(text)
   if(hasP&&hasD){
     const clauses=text.split(/(?:然后|随后|接着|之后再|再(?:去)?|and then|\bthen\b)/i)
@@ -41,10 +43,21 @@ export function classify(prompt,previous){
   return {mode:'ask'}
 }
 
+export function readOnlyIntent(text){
+  text=text.replace(/(?:先|暂时)?(?:别|不要|不用|不必)(?:动|改|画|做|更新)(?:正式页|正式稿|正式UI|设计稿|设计图|需求稿|需求板|原型图?|PRD|历史稿)/gi,'')
+  return /先(?:跟我|和我)(?:确认|核对)|盲评|blind[ -]?review|(?:只|仅)(?:做|需要|要|用)?(?:评审|讨论|分析|检查|看稿|提建议|给意见)|(?:先|暂时)(?:不要|别|不)(?:改|动|做|画|写|执行|更新)|(?:不要|别)(?:改稿|动稿|动实物|写入)|\b(?:review only|read[ -]?only|do not edit|don't edit)\b/i.test(text)
+}
+export function followRoute(old,choice,active){
+  if(!old||choice.forced)return choice
+  if(active&&old.forced&&choice.mode!==old.mode)return old
+  if(choice.inherited&&old.mode===choice.mode)return {...old,inherited:true}
+  if(active&&old.mode===choice.mode)return {...old,...choice}
+  return choice.mode==='ask'&&active?old:choice
+}
 export function hint(route){
   if(!route||route.mode==='ask')return '按最终交付物判断。明确后运行 route prd 或 route design，仍不清楚时问用户要需求原型还是正式 UI。判断前不连接资料库。'
   const prd=route.mode==='prd'
   return (route.forced?'指定':route.inherited?'沿用':'建议')+' '+route.mode+' 模式。'+
-    (route.next?'分两阶段，当前阶段结束后再运行 route '+route.next+'。':'')+
+    (route.next?'后续阶段 '+route.next+'，先核实前置结果'+(route.predecessor?'（'+route.predecessor+'）':'')+'。':'')+
     '仅执行 source '+route.mode+' 并读取该库 '+(prd?'SKILL.md':'AGENTS.md')+'。制作前按 '+(prd?'prd.md':'workflow.md')+' 用完整 --pin 启动。'
 }

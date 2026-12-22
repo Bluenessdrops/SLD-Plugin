@@ -213,3 +213,18 @@ test('multiple folders require explicit choice',t=>{
   a.run('sync','set','prd','dropbox',chosen)
   assert(fs.existsSync(path.join(chosen,'SLD','prd','history')))
 })
+
+test('waiting, old plan and draft review survive cross-device recovery',t=>{
+  const {a,b,cloud}=fixture(t)
+  for(const device of [a,b])device.run('sync','set','prd','folder',cloud)
+  a.run('read',a.start().match(/read ([a-f0-9]{10})/)[1])
+  a.run('plan','source','keep card B','inspect')
+  a.run('wait','approval')
+  b.run('read',b.start('--from='+a.state().portable.id).match(/read ([a-f0-9]{10})/)[1])
+  assert.match(b.run('status'),/keep card B/)
+  b.run('recovered','checked file')
+  b.run('plan','source','keep card B','inspect')
+  assert.throws(()=>b.run('change','edit'),/等待/)
+  b.run('continue','approval granted')
+  assert.match(b.run('change','edit'),/v1/)
+})

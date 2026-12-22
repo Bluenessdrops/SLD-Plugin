@@ -47,6 +47,7 @@ test('two clients exchange only the chosen project, show a short summary and mer
   assert.match(call(b,'review','1'),/long detail/)
   assert.doesNotMatch(memory(b,'Other').message,/initial/)
   save(b,'device b','second')
+  const stable=call(b,'list').match(/([a-f0-9-]{36}) second/)[1]
   save(a,'device a','third')
   call(a,'push')
   for(const op of ['pull','push'])assert.throws(()=>call(b,op),/两端版本不同/)
@@ -54,6 +55,7 @@ test('two clients exchange only the chosen project, show a short summary and mer
   const sha=call(b,'remote').match(/[a-f0-9]{40}/)[0]
   assert.throws(()=>call(b,'merge','bad','merged'))
   call(b,'merge',sha,'merged')
+  assert.match(call(b,'review',stable),/second/)
   call(b,'push')
   assert.match(call(a,'pull'),/merged/)
   assert.match(call(a,'list'),/third[\s\S]+second/)
@@ -98,7 +100,7 @@ test('design handoff survives a new directory, edits invalidate it, PRD is isola
   const env=device(t),root=env.SLD_HOME,id='1'.repeat(40)
   fs.writeFileSync(path.join(root,'.plan.json'),JSON.stringify({products:'products',records:[],notes:'notes',base:[],extras:{},packs:{extend:[],ui:[],document:[]}}))
   const run=(...args)=>cli(args,env,root,(_,v,mode)=>({id,root,prd:mode==='prd'}))
-  run('start','extend',product,'local')
+  run('start','extend',product,'local','--pin=public:'+id)
   run('change','first')
   assert.throws(()=>run('finish','未验证','missing'),/handoff/)
   run('handoff','checkpoint','reference')
@@ -109,7 +111,7 @@ test('design handoff survives a new directory, edits invalidate it, PRD is isola
   assert.throws(()=>run('handoff','late','-'),/refresh/)
   assert.match(run('handoff','refresh'),/Example/)
   run('handoff','current version','-')
-  const other=cli(['start','extend','example','local'],env,path.join(root,'other'),()=>({root,id}))
+  const other=cli(['start','extend','example','local','--pin=public:'+id],env,path.join(root,'other'),()=>({root,id}))
   assert.match(other,/current/)
   assert.doesNotMatch(other,/reference/)
   assert.match(run('memory','review',product,'1'),/reference/)

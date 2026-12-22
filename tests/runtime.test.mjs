@@ -1,3 +1,5 @@
+import {baseline} from './ui-fixture.mjs'
+import {card,mockTools} from './ui-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -22,27 +24,35 @@ function setup(t,mode='extend'){
     while(msg.includes('【尾码】'))msg=runAs(who,'read',msg.match(/read ([a-f0-9]{10})/)[1])
     return msg
   }
-  ack(run('start',mode,'P','F',...(prd?['board','--pin=prd:'+id]:[])))
+  ack(run('start',mode,'P','F',...(prd?['board','--pin=prd:'+id]:['--pin=public:'+id])))
   run('plan','source','scope','method')
+  baseline(run,env,payload)
   const action=(tag,code='',who='old')=>hook({...payload,session_id:who,hook_event_name:'PreToolUse',tool_use_id:'call',
-    tool_name:'figma_use_figma',tool_input:{description:'[SLD:'+tag+'] work',fileKey:'F',code}},env)
+    tool_name:'figma_use_figma',tool_input:{description:'[SLD:'+tag+'] work',fileKey:'F',code:"const n=await figma.getNodeByIdAsync('1:1');"+code}},env)
   const denied=(...a)=>action(...a).hookSpecificOutput?.permissionDecision==='deny'
   const verify=()=>{
     run('change','manual')
     ack(run('add','review'))
-    run('evidence','structure','new')
-    run('evidence','render','new')
+    run('evidence','structure','通过','new')
+    run('evidence','render','通过','new')
   }
   return {root,env,payload,run,runAs,ack,verify,denied}
 }
 
-test('approval to expand never grants component, style or variable permissions',t=>{
-  const {run,verify,denied}=setup(t)
+test('approval to expand never grants component, style or variable permissions',async t=>{
+  const fixture=setup(t)
+  const {run,ack,denied}=fixture
+  const {structure,image}=mockTools(fixture)
+  const c=card()
   run('add','component')
   assert(denied('draft','figma.createPaintStyle()'))
   assert(denied('component','figma.createComponent()'))
   assert(denied('batch'))
-  verify()
+  run('scope',JSON.stringify([c.spec]))
+  run('change','manual')
+  ack(run('add','review'))
+  await structure(c)
+  image(c)
   run('sample','edge case')
   assert(denied('batch'))
   run('expand','scope confirmed')
@@ -64,14 +74,19 @@ test('PRD flow has separate approval and unresolved Qs prevent an unqualified pa
   assert(denied('prd'))
   run('expand','confirmed')
   run('decision','Q01','open','rule')
+  assert(denied('prd-batch'))
   assert.throws(()=>run('finish','通过','ok'),/review/)
   verify()
   assert.throws(()=>run('finish','通过','ok'),/关键决策/)
   run('decision','Q01','confirmed','scope')
+  assert(denied('prd-batch'))
+  verify()
+  run('sample','flow','new basis')
+  run('expand','confirmed new decision')
   assert(!denied('prd-batch'))
 })
 test('recovery preserves pending writes and decisions, invalidates evidence and prevents stale writes',t=>{
-  const {run,runAs,denied,ack}=setup(t,'prd')
+  const {root,env,run,runAs,denied,ack}=setup(t,'prd')
   run('decision','Q01','confirmed','choice')
   run('checkpoint','recheck page')
   assert(!denied('prd'))
@@ -87,6 +102,7 @@ test('recovery preserves pending writes and decisions, invalidates evidence and 
   ack(next('read'),'new')
   next('reconcile','exists')
   next('recovered','confirmed node')
+  baseline(next,env,{cwd:root,session_id:'new'})
   assert(!denied('prd','','new'))
 })
 test('portable checkpoints stay separate from design handoffs and other modes',t=>{
@@ -125,4 +141,303 @@ test('a single ordinary request cannot be mislabeled a retry',()=>{
   assert.equal(alertLevel(s,200000),'')
   assert.equal(alertLevel(s,610000),'slow')
   assert.equal(alertLevel(update(s,{hook_event_name:'Interrupt'},20),610000),'')
+})
+
+function uiTask(t,cards=[card()]){
+  const f=setup(t)
+  f.run('scope',JSON.stringify(cards.map(c=>c.spec)))
+  f.run('change','fixture')
+  f.ack(f.run('add','review'))
+  f.run('handoff','skip','fixture')
+  const pass=()=>f.run('finish','通过','fixture')
+  return {...f,...mockTools(f),pass,c:cards[0]}
+}
+
+for(const [reason,defect,pattern] of [
+  ['nested text icon',c=>Object.assign(c.icon.children[0],{type:'TEXT',characters:'x'}),/图标中有 TEXT/],
+  ['missing shape',c=>c.icon.children=[],/缺少可见图形/],
+  ['row direction',c=>c.tree.layoutMode='VERTICAL',/HORIZONTAL，实测 VERTICAL/],
+  ['fixed row width',c=>c.tree.layoutSizingHorizontal='FIXED',/FILL，实测 FIXED/],
+  ['fill on label',c=>c.label.layoutSizingHorizontal='FILL',/HUG，实测 FILL/],
+  ['absolute button',c=>c.button.layoutPositioning='ABSOLUTE',/AUTO，实测 ABSOLUTE/],
+  ['gap and padding',c=>Object.assign(c.button.absoluteBoundingBox,{x:311,width:36}),/间距 期望 6，实测 2.*距根右侧 期望 12，实测 6/],
+  ['missing measurement',c=>delete c.tree.layoutMode,/结构未验证/]
+]){
+  test('UI rejects '+reason+' before sample, expansion and delivery',async t=>{
+    const {run,c,structure,image,pass,denied}=uiTask(t)
+    defect(c)
+    await structure(c)
+    image(c)
+    for(const attempt of [()=>run('sample','ok'),()=>run('expand','approved'),pass])
+      assert.throws(attempt,pattern)
+    assert(denied('batch'))
+    assert.match(run('finish','未验证','fixture'),/记录为未验证/)
+  })
+}
+test('UI manual text cannot replace either tool',t=>{
+  const {run,pass}=uiTask(t)
+  for(const type of ['structure','render'])for(const label of ['通过','不通过'])
+    assert.throws(()=>run('evidence',type,label),/手填/)
+  assert.throws(pass,/结构未验证/)
+})
+test('UI correct shapes, normal text, sizing and visual signoff pass',async t=>{
+  const {pass,c,structure,image}=uiTask(t)
+  assert.match(await structure(c),/结构项通过/)
+  image(c)
+  assert.match(pass(),/记录为通过/)
+})
+test('UI visually rejected sample cannot be expanded or relabelled',async t=>{
+  const {run,c,structure,image,pass}=uiTask(t)
+  await structure(c)
+  image(c,'不通过')
+  assert.throws(()=>run('visual',c.tree.id,'通过','again'),/重新取图/)
+  assert.throws(pass,/目检不通过/)
+})
+test('UI missing second target, wrong root and wrong file cannot satisfy coverage',async t=>{
+  const a=card(),b=card('2:1')
+  const {run,structure,image,pass,send}=uiTask(t,[a,b])
+  await structure(a);image(a)
+  await structure(b,data=>({...data,tree:{...data.tree,id:a.tree.id}}))
+  send('get_screenshot',{fileKey:'other',nodeId:b.tree.id})({content:[{type:'image',data:'mock'}]})
+  assert.throws(()=>run('visual',b.tree.id,'通过','again'),/先取/)
+  assert.throws(pass,/2:1 结构未验证/)
+  await structure(b);image(b)
+  assert.match(pass(),/记录为通过/)
+})
+test('UI stale probe and refresh with no result invalidate old proof',async t=>{
+  const {run,structure,image,c,send,pass}=uiTask(t)
+  await structure(c);image(c)
+  const code=run('probe',c.tree.id)
+  const late=send('use_figma',{code,description:'[SLD:read] check'})
+  assert.throws(pass,/结构未验证/)
+  await structure(c);image(c)
+  late({isError:true})
+  assert.match(pass(),/记录为通过/)
+})
+test('UI changed plan cannot reuse a prior sample or expand',async t=>{
+  const {run,c,structure,image,denied,pass}=uiTask(t)
+  await structure(c);image(c)
+  run('sample','ok')
+  run('plan','source','other scope','method')
+  assert.throws(()=>run('expand','ok'),/等待/)
+  assert.throws(pass,/等待/)
+  assert(denied('batch'))
+})
+test('UI authorized batch write cannot inherit sample evidence',async t=>{
+  const {run,ack,c,structure,image,send,pass}=uiTask(t)
+  await structure(c);image(c)
+  run('sample','ok')
+  run('expand','approved scope')
+  send('use_figma',{description:'[SLD:batch] fixture',code:"await figma.getNodeByIdAsync('1:1')"})('ok')
+  ack(run('add','review'))
+  assert.throws(pass,/结构未验证/)
+})
+test('UI stale stamp, wrong template and truncated screenshot are insufficient',async t=>{
+  const {run,structure,image,c,send,pass}=uiTask(t)
+  await structure(c,data=>({...data,stamp:'wrong'}))
+  send('use_figma',{description:'[SLD:read] something',code:'return 1'})('ok')
+  image(c)
+  assert.throws(pass,/结构未验证/)
+  await structure(c)
+  send('get_screenshot',{nodeId:c.tree.id})('ok')
+  assert.throws(pass,/截图或目检未验证/)
+  assert.match(run('finish','不通过','fixture'),/记录为不通过/)
+})
+
+test('UI omitted dot glyphs inside a checked root cause a review without copying text',async t=>{
+  const a=card()
+  a.spec.icons=[]
+  a.icon.children=[{id:'1:5',type:'TEXT',characters:'•\n•'}]
+  const {run,structure,image,pass}=uiTask(t,[a])
+  await structure(a)
+  image(a)
+  assert.throws(()=>run('sample','looks good'),/独立点号文本未分类/)
+  assert.throws(pass,/独立点号文本未分类/)
+})
+test('UI no visible shape inside hidden ancestor cannot pass',async t=>{
+  const {c,structure,image,pass}=uiTask(t)
+  c.button.visible=false
+  await structure(c);image(c)
+  assert.throws(pass,/结构未验证/)
+})
+test('UI sample cannot cover a batch-only sibling at delivery',async t=>{
+  const a=card(),b=card('2:1')
+  b.spec.sample=false
+  const {run,structure,image,pass}=uiTask(t,[a,b])
+  await structure(a);image(a)
+  run('sample','selected')
+  run('expand','approved')
+  assert.throws(pass,/2:1 结构未验证/)
+  await structure(b);image(b)
+  assert.match(pass(),/记录为通过/)
+})
+test('local workflow without evidence stays unverified',t=>{
+  const {run,ack}=setup(t)
+  run('cancel','fixture change')
+  ack(run('start','extend','P','local','--pin=public:'+'a'.repeat(40)))
+  run('plan','source','scope','method')
+  run('change','local')
+  ack(run('add','review'))
+  run('handoff','skip','fixture')
+  assert.throws(()=>run('finish','通过','text'),/structure/)
+  assert.match(run('finish','未验证','no local adapter'),/记录为未验证/)
+})
+
+for(const [name,change,expected] of [
+  ['image-only rectangle',c=>c.icon.children=[{id:'1:5',type:'RECTANGLE',fills:[{type:'IMAGE'}]}],/缺少可见图形/],
+  ['empty vector path',c=>c.icon.children=[{id:'1:5',type:'VECTOR',fills:[{type:'SOLID'}],vectorPaths:[]}],/缺少可见图形/],
+  ['unregistered overlap',c=>{c.spec.gaps=[];c.label.absoluteBoundingBox.width+=15},/重叠/],
+  ['clipped action',c=>{c.tree.clipsContent=true;c.button.absoluteBoundingBox.y+=90},/裁切容器/],
+  ['cross axis drift',c=>{c.tree.counterAxisAlignItems='CENTER';c.button.absoluteBoundingBox.y+=8},/交叉轴/],
+  ['undeclared symbolic glyph',c=>{c.spec.icons=[];c.icon.children=[{id:'1:5',type:'TEXT',characters:'🔍'}]},/独立符号/]
+]){
+  test('UI flags '+name+' and allows a corrected retry',async t=>{
+    const c=card()
+    change(c)
+    const {structure,image,pass}=uiTask(t,[c])
+    await structure(c);image(c)
+    assert.throws(pass,expected)
+    const fixed=card()
+    await structure(fixed);image(fixed)
+    assert.match(pass(),/记录为通过/)
+  })
+}
+test('classified ellipsis stays text, copy exception cannot excuse a text icon',async t=>{
+  const c=card()
+  c.label.children[0].characters='…'
+  c.spec.copy=['1:7','1:5']
+  const {structure,image,pass}=uiTask(t,[c])
+  c.icon.children=[{id:'1:5',type:'TEXT',characters:'…'}]
+  await structure(c);image(c)
+  assert.throws(pass,/图标中有 TEXT/)
+  c.icon.children=[{id:'1:5',type:'VECTOR',fills:[{type:'SOLID'}],vectorPaths:[{data:'M0 0L2 2Z'}]}]
+  await structure(c);image(c)
+  assert.match(pass(),/记录为通过/)
+})
+test('same-file writes require verified IDs and respect excluded direct references',t=>{
+  const {run,denied,payload,env}=setup(t)
+  run('targets','1:1','2:1')
+  assert(denied('draft'))
+  baseline(run,env,payload)
+  assert(denied('draft',"await figma.getNodeByIdAsync('2:1')"))
+  assert(!denied('draft'))
+})
+test('read-only followup and an explicit wait survive independently',t=>{
+  const {run,denied,payload,env}=setup(t)
+  const prompt=text=>hook({...payload,hook_event_name:'UserPromptSubmit',prompt:text},env)
+  run('wait','approval')
+  prompt('现在只讨论，先不要改稿')
+  assert(denied('draft'))
+  prompt('继续')
+  assert(denied('draft'))
+  run('continue','resume production')
+  assert(denied('draft'))
+  run('continue','user confirmed sample')
+  prompt('SLD 严格盲评')
+  assert(denied('draft'))
+  run('continue','review complete')
+  assert(!denied('draft'))
+})
+test('an asset-only grant cannot start page production',t=>{
+  const {run,denied}=setup(t)
+  run('add','component')
+  run('engineer','only','variable','variables only')
+  assert(denied('draft'))
+  assert(denied('component','figma.createComponent()'))
+  assert(!denied('component','figma.variables.createVariable()'))
+})
+test('same-machine takeover keeps sample waiting, clears engineering and batch authority',async t=>{
+  const f=uiTask(t)
+  await f.structure(f.c);f.image(f.c)
+  f.run('sample','good')
+  const next=(...args)=>f.runAs('new',...args)
+  next('resume',next('resume').split(' ')[0],'takeover','old stopped')
+  f.ack(next('read'),'new')
+  next('recovered','checked')
+  assert.match(next('status'),/等待 approval/)
+  next('continue','approved')
+  baseline(next,f.env,{...f.payload,session_id:'new'})
+  assert(f.denied('batch','','new'))
+  assert(!f.denied('draft','','new'))
+})
+test('local runtime requires a separate observation, rejected facts cannot pass',t=>{
+  const {run,ack}=setup(t)
+  run('cancel','new')
+  ack(run('start','extend','P','local','--pin=public:'+'a'.repeat(40)))
+  run('plan','source','editor','keyboard --runtime')
+  run('change','tested locally')
+  ack(run('add','review'))
+  run('handoff','skip','fixture')
+  const pass=()=>run('finish','通过','result')
+  run('evidence','structure','不通过','wrong image')
+  run('evidence','render','通过','desktop')
+  assert.throws(pass,/不通过/)
+  run('evidence','structure','通过','corrected')
+  assert.throws(pass,/runtime/)
+  run('evidence','runtime','通过','checked retry and keyboard')
+  assert.match(pass(),/记录为通过/)
+})
+test('a new file can only bind the file key in its response',t=>{
+  const {run,ack,env,payload}=setup(t)
+  run('cancel','new')
+  ack(run('start','extend','P','new','--pin=public:'+'a'.repeat(40)))
+  run('plan','new','new file','layout')
+  const evt={...payload,tool_name:'figma_create_new_file',tool_use_id:'new',tool_input:{}}
+  assert.notEqual(hook({...evt,hook_event_name:'PreToolUse'},env).hookSpecificOutput?.permissionDecision,'deny')
+  hook({...evt,hook_event_name:'PostToolUse',tool_response:{structuredContent:{fileKey:'created-A'}}},env)
+  assert.throws(()=>run('bind','other-B'),/回执/)
+  assert.match(run('bind','created-A'),/created-A/)
+})
+
+test('reused call ID and failed refresh cannot recycle prior render evidence',t=>{
+  const {run,env,payload,ack}=setup(t,'prd')
+  const send=(hook_event_name,tool_name,tool_use_id,tool_response)=>hook({...payload,hook_event_name,tool_name,
+    tool_use_id,tool_response,tool_input:{fileKey:'F',nodeId:'1:1',description:'[SLD:prd] work'}},env)
+  const pre=(tool,id)=>send('PreToolUse',tool,id)
+  const post=(tool,id,answer)=>send('PostToolUse',tool,id,answer)
+  assert.notEqual(pre('figma_use_figma','w').hookSpecificOutput?.permissionDecision,'deny')
+  post('figma_use_figma','w','ok')
+  ack(run('add','review'))
+  const image='figma_get_screenshot'
+  pre('figma_get_metadata','bad')
+  post(image,'bad','ok')
+  const proof=()=>run('evidence','render','通过','observed')
+  assert.throws(proof,/回执/)
+  pre(image,'good')
+  post(image,'good',{content:[{type:'image',data:'mock'}]})
+  proof()
+  pre(image,'fresh')
+  post(image,'fresh',{isError:true})
+  assert.throws(proof,/回执/)
+})
+test('cancel after an uncertain write warns and prevents duplicate submission',t=>{
+  const {run,ack,denied}=setup(t)
+  assert(!denied('draft'))
+  assert.match(run('cancel','switch'),/待核实/)
+  assert.match(run('status'),/待核实/)
+  ack(run('start','extend','P','F','--pin=public:'+'a'.repeat(40)))
+  run('plan','source','scope','checks')
+  assert.throws(()=>run('targets','1:1'),/reconcile/)
+  run('reconcile','observed the result')
+  run('targets','1:1')
+})
+test('delivery and approval for a previous target cannot be reused',async t=>{
+  const f=uiTask(t)
+  await f.structure(f.c);f.image(f.c)
+  f.run('sample','pass')
+  f.run('expand','approved')
+  f.run('plan','new','other target','new checks')
+  assert(f.denied('batch'))
+  assert.throws(f.pass,/review/)
+  assert.match(f.run('status'),/UI 范围 0/)
+})
+test('import operations cannot write during sample review',async t=>{
+  const f=uiTask(t)
+  await f.structure(f.c);f.image(f.c)
+  f.run('sample','pass')
+  for(const method of ['send_code_to_figma','html_to_figma']){
+    const result=hook({...f.payload,hook_event_name:'PreToolUse',tool_name:'mcp__codex_apps__figma_'+method,
+      tool_use_id:method,tool_input:{fileKey:'F'}},f.env)
+    assert.match(result.hookSpecificOutput.permissionDecisionReason,/样稿待确认/)
+  }
 })

@@ -126,6 +126,7 @@ function configure(env,[m,type,target],api){
 }
 function payload(s){
   return {...(s.relay?{relay:s.relay}:{}),task:s.lineage||s.id,mode:modeOf(s),kind:s.mode,product:s.product,file:s.file,output:s.output||'',
+    ...(s.route?.next?{nextMode:s.route.next}:{}),...(s.reviewOnly?{reviewOnly:true}:{}),
     source:s.source.id,stage:s.stage,rev:s.rev,active:s.active,waiting:s.waiting||'',pending:!!s.pending,
     plan:s.plan||s.previousPlan||[],checkpoint:s.checkpoint||'',decisions:s.decisions||{},result:s.report?.status||(s.cancelled?'已取消':'')}
 }
@@ -150,7 +151,8 @@ function validate(r,m){
     ['extend','asset','concept','prd'].includes(r.kind)&&(r.kind==='prd')===(m==='prd')&&/^[a-f0-9]{40}$/.test(r.source))&&typeof r.at==='string'&&new Date(r.at).toISOString()===r.at&&
     Array.isArray(r.plan)&&r.plan.length<=32&&typeof r.decisions==='object'&&!Array.isArray(r.decisions),
     '无效断点字段')
-  check(r.version===1&&id===digest(body)&&uuid(r.task)&&r.mode===m&&uuid(r.device)&&Array.isArray(r.parents)&&
+  check((r.nextMode===undefined||['design','prd'].includes(r.nextMode))&&
+    (r.reviewOnly===undefined||r.reviewOnly===true)&&r.version===1&&id===digest(body)&&uuid(r.task)&&r.mode===m&&uuid(r.device)&&Array.isArray(r.parents)&&
     r.parents.every(hash)&&!r.parents.includes(id)&&typeof r.active==='boolean'&&typeof r.pending==='boolean'&&
     Array.isArray(r.plan)&&[...r.plan,r.product,r.file,r.kind,r.output,r.source,r.stage,r.waiting,r.checkpoint,r.result,r.at].every(x=>typeof x==='string')&&
     Number.isSafeInteger(r.rev)&&r.decisions&&Object.entries(r.decisions).every(([k,d])=>/^Q\d+$/.test(k)&&
@@ -163,6 +165,7 @@ function markdown(r){
   if(r.mode==='general')return ['# SLD · '+r.product,r.at+' · '+r.device,relayText(r.relay),'请先核对现场。交接内容仅供参考，不授予操作权限。'].join('\n\n')+'\n'
   return ['# SLD · '+r.product,r.mode+' / '+r.kind+' '+r.output+' · '+r.stage+' v'+r.rev+' '+r.result,
     r.at+' · '+r.device,'任务 '+r.task,'目标 '+r.file,'规则 '+r.source,...r.plan,relayText(r.relay),r.checkpoint,
+    r.nextMode?'后续阶段 '+r.nextMode:'',r.reviewOnly?'当前只读':'',
     r.waiting?'等待 '+r.waiting:'',r.pending?'写入结果未知，请先只读核实。':'',
     ...Object.entries(r.decisions).map(([q,d])=>q+' '+d.status+' '+d.detail),
     '仅供核对。接管前确认原会话已停止，重新验证产物和权限。'].filter(Boolean).join('\n\n')+'\n'

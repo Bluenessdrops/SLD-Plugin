@@ -69,6 +69,7 @@ export function filesFor(client,target){
     add(prefix+'scripts/memory.mjs',read(base+'scripts/memory.mjs'))
     add(prefix+'scripts/router.mjs',read(base+'scripts/router.mjs'))
     add(prefix+'scripts/sync.mjs',read(base+'scripts/sync.mjs'))
+    add(prefix+'scripts/ui-check.mjs',read(base+'scripts/ui-check.mjs'))
   }
   if(claude||cursor){
     add('.'+client+'-plugin/plugin.json',json(info))

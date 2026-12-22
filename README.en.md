@@ -21,6 +21,8 @@ After installation, mention SLD and describe the result you want. Attach any rel
 
 **Sync is optional.** The first production task offers detected iCloud Drive, OneDrive, Google Drive and Dropbox folders once. GitHub and custom paths are optional. Ignore or skip to stay local. Ask SLD to configure sync later. Folder detection does not verify account or upload status. Choose a path if multiple folders match.
 
+**v0.14.0 write scope and verification**  Review-only requests pause production. Handoffs preserve pending approval. Recheck samples when the plan or a key decision changes. Start a new session after upgrading. Register and inspect existing Figma targets before editing. The [UI workflow](plugins/sld/skills/sld/workflow.md) now checks declared layout and icon properties alongside screenshot review. The [PRD workflow](plugins/sld/skills/sld/prd.md) uses its own drawing and review chapters. Hooks cannot infer every side effect of arbitrary scripts. Report missing evidence explicitly.
+
 **v0.13.1 general handoffs** — Outside production tasks, explicit handoffs use SLD/general/history on the single or shared configured destination. Missing or conflicting destinations default to local storage. Use `sync set general local` to opt out or `sync set general inherit` to resume inheritance. Say “SLD receive” on the other client with matching storage.
 
 **v0.13.0 handoff** — Say “SLD hand over to Gemini” for goals, progress, constraints, references and next steps. Request a full handoff to include decision rationale and failed attempts. Quotes require explicit consent. On the receiving client say “SLD receive”. Configure shared storage or attach handoff.md manually. Local by default, with no automatic transcript backup.

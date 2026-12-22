@@ -1,3 +1,4 @@
+import {baseline} from './ui-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,7 +13,7 @@ import {antigravity} from '../plugins/sld/hooks/antigravity.mjs'
 
 const project=fileURLToPath(new URL('../',import.meta.url))
 const json=file=>JSON.parse(fs.readFileSync(file,'utf8'))
-const sample={fileKey:'TEST',description:'[SLD:draft] sample'}
+const sample={code:"const n=await figma.getNodeByIdAsync('1:1')",fileKey:'TEST',description:'[SLD:draft] sample'}
 const draft={name:'call_mcp_tool',id:'d1',args:{
   ServerName:'Figma',ToolName:'use_figma',Arguments:JSON.stringify(sample)
 }}
@@ -34,7 +35,12 @@ function workspace(t){
   function task(msg){
     const session=msg.match(/--session=[a-z0-9-]+/)?.[0]
     assert.ok(session)
-    return (...args)=>cli([...args,session],env,root,()=>({root:book,id:'a'.repeat(40),public:true}))
+    const run=(...args)=>cli([...args,session],env,root,()=>({root:book,id:'a'.repeat(40),public:true}))
+    return (...args)=>{
+      const out=run(...args)
+      if(args[0]==='plan')baseline(run,env,{cwd:root,session_id:session.slice(10)},'TEST')
+      return out
+    }
   }
   return {root,env,task}
 }
@@ -69,7 +75,7 @@ test('native installer is repeatable, refuses edited content and installs no kno
   for(const pkg of [path.join(project,'plugins/sld'),dir,separate.target]){
     assert.equal(fs.readFileSync(path.join(pkg,'LICENSE'),'utf8'),license)
   }
-  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['memory.mjs','router.mjs','sld.mjs','source.mjs','sync.mjs'])
+  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['memory.mjs','router.mjs','sld.mjs','source.mjs','sync.mjs','ui-check.mjs'])
   assert.throws(()=>install('agy',path.join(root,'skills')))
 })
 
@@ -91,7 +97,7 @@ test('Antigravity translates direct and lazy MCP tools and stops once after a wr
   assert.match(agy('PreInvocation',{lastUserInput:'/sld 需求原型'}).injectSteps[0].systemMessage.systemMessage,/source prd/)
   assert.match(run('route'),/source prd/)
   run('route','design')
-  const msg=run('start','extend','Demo','TEST')
+  const msg=run('start','extend','Demo','TEST','--pin=public:'+'a'.repeat(40))
   assert.equal(agy('PreToolUse',{toolCall:draft}).decision,'deny')
   run('read',msg.match(/read ([0-9a-f]{10})/)[1])
   run('plan','demo','scope','checks')
@@ -132,7 +138,7 @@ test('DSH keeps native consent and target checks, including an ask decision',asy
   const run=task(result.messages.at(-1).content[0].text)
   assert.equal((await pre('ask')).kind,'deny')
   assert.equal((await pre('allow',{name:'image_gen'})).kind,'deny')
-  const msg=run('start','extend','Demo','TEST')
+  const msg=run('start','extend','Demo','TEST','--pin=public:'+'a'.repeat(40))
   assert.equal((await pre()).kind,'deny')
   run('read',msg.match(/read ([0-9a-f]{10})/)[1])
   run('plan','demo','scope','checks')

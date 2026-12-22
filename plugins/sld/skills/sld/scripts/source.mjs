@@ -80,12 +80,50 @@ export function safePath(n){
   return n
 }
 const modules=['concept','extend','platform','ui','figma','component','assets','interaction','review']
+// Fenced examples are part of their surrounding section. Their headings are data.
+export function sections(raw){
+  const out=['']
+  let fence
+  for(const line of raw.replace(/\r\n?/g,'\n').match(/[^\n]*\n|[^\n]+$/g)||[]){
+    const marker=/^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line.trimEnd())
+    if(fence){
+      if(marker&&marker[1][0]===fence[0]&&marker[1].length>=fence.length&&!marker[2].trim())fence=null
+    }else if(marker)fence=marker[1]
+    else if(/^ {0,3}##[ \t]+/.test(line))out.push('')
+    out[out.length-1]+=line
+  }
+  return out
+}
+export function selectChapters(raw,keep){
+  const parts=sections(raw)
+  if(!keep)return raw
+  const selected=new Set()
+  for(const key of keep){
+    const hits=parts.flatMap((part,i)=>{
+      const number=/^\s*##\s+(\d+)(?:[.、·\t ]|$)/.exec(part)?.[1]
+      return number&&Number(number)===key?[i]:[]
+    })
+    const index=typeof key==='string'&&/^@\d+$/.test(key)?Number(key.slice(1)):hits[0]??key
+    assert(hits.length<=1&&Number.isInteger(index)&&index>0&&index<parts.length,'章节编号不存在或不唯一，请检查标题或用 @序号')
+    selected.add(index)
+  }
+  return parts.filter((_,i)=>i===0||selected.has(i)).join('')
+}
+const guides={board:'references/05-原型绘制与图文连线.md',review:'references/07-交付与验收检查.md'}
+function requireGuides(root,packs){
+  // Support already cached public snapshots without modifying them.
+  for(const [module,file] of Object.entries(guides)){
+    if(!packs[module].length&&fs.existsSync(path.join(root,file)))packs[module]=[file]
+  }
+  return packs
+}
 export function planFor(root,p){
   const file=path.join(root,'sld-plan.json')
   const data=p.plan??(fs.existsSync(file)?JSON.parse(read(file)):!p.prd&&isPublic(p)?publicPlan:{})
   const base=[entry(p),...(data.base||[])]
   const keys=p.prd?['board','document','review']:modules
   const packs=Object.fromEntries(keys.map(key=>[key,data.packs?.[key]||[]]))
+  if(p.prd&&isPublic(p))requireGuides(root,packs)
   for(const group of [base,...Object.values(packs)]){
     assert(Array.isArray(group),'清单中的模块必须是数组。')
     for(const item of group){
@@ -94,8 +132,8 @@ export function planFor(root,p){
       const target=path.join(root,name)
       assert(fs.existsSync(target)&&fs.lstatSync(target).isFile()&&fs.statSync(target).size,'所选版本缺少必读文档。')
       if(parts!==undefined){
-        const count=('\n'+read(target)).split(/(?=^## )/m).length
-        assert(Array.isArray(parts)&&parts.length&&parts.every(x=>Number.isInteger(x)&&x>0&&x<count),'清单章节编号已失效。')
+        assert(Array.isArray(parts)&&parts.length&&parts.every(x=>Number.isInteger(x)&&x>0),'清单章节编号已失效。')
+        assert(Math.max(...parts)<sections(read(target)).length,'清单章节编号已失效。')
       }
     }
   }
@@ -109,7 +147,11 @@ export function planFor(root,p){
   }
   return {base,packs,products,notes,records,extras}
 }
-export function plan(root){return JSON.parse(read(path.join(root,'.plan.json')))}
+export function plan(root){
+  const data=JSON.parse(read(path.join(root,'.plan.json')))
+  if(data.base.includes('SKILL.md')&&data.packs.board&&data.packs.review)requireGuides(root,data.packs)
+  return data
+}
 function snapshot(dir,id,p){
   assert(sha.test(id),'无效版本。')
   const root=path.join(dir,id)
