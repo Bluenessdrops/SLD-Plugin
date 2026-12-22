@@ -38,8 +38,11 @@ function contents(client){
   add('LICENSE',path.join(source,'LICENSE'))
   for(const f of docs)add((client==='agy'?'skills/sld/':'')+f,path.join(source,'skills','sld',f))
   if(client==='agy'){
+    // [AGY-ONLY] Antigravity-dedicated hooks, rule priority guard, and read-only reviewer subagent.
     add('hooks.json',path.join(base,'adapters','antigravity','hooks.json'))
     add('hooks/antigravity.mjs',path.join(source,'hooks','antigravity.mjs'))
+    add('rules/AGENTS.md',path.join(base,'adapters','antigravity','AGENTS.md'))
+    add('agents/sld-reviewer.md',path.join(base,'adapters','antigravity','sld-reviewer.md'))
     const {name,version,author,repository,license}=plugin
     result.set('plugin.json',Buffer.from(JSON.stringify({
       $schema:'https://antigravity.google/schemas/v1/plugin.json',

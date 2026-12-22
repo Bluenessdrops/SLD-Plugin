@@ -14,9 +14,16 @@
         "timeout": 12
       }
     ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hooks/antigravity.mjs",
+        "timeout": 12
+      }
+    ],
     "PreToolUse": [
       {
-        "matcher": "call_mcp_tool|.*[Ff][Ii][Gg][Mm][Aa].*|.*[Ff]ig[Jj]am.*|.*generate_diagram.*|.*generate_image.*|.*image_gen.*|.*imagegen.*|.*create_image.*",
+        "matcher": "mcp_tool|call_mcp_tool|read_file|view_file|.*[Ff][Ii][Gg][Mm][Aa].*|.*[Ff]ig[Jj]am.*|.*generate_diagram.*|.*generate_image.*|.*image_gen.*|.*imagegen.*|.*create_image.*",
         "hooks": [
           {
             "type": "command",
@@ -28,7 +35,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "call_mcp_tool|.*[Ff][Ii][Gg][Mm][Aa].*|.*[Ff]ig[Jj]am.*|.*generate_diagram.*|.*generate_image.*|.*image_gen.*|.*imagegen.*|.*create_image.*",
+        "matcher": "mcp_tool|call_mcp_tool|read_file|view_file|.*[Ff][Ii][Gg][Mm][Aa].*|.*[Ff]ig[Jj]am.*|.*generate_diagram.*|.*generate_image.*|.*image_gen.*|.*imagegen.*|.*create_image.*",
         "hooks": [
           {
             "type": "command",

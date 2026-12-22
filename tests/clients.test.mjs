@@ -1,4 +1,4 @@
-import {baseline} from './ui-fixture.mjs'
+import {baseline,card} from './ui-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -54,9 +54,13 @@ test('native installer is repeatable, refuses edited content and installs no kno
   assert.equal(json(path.join(project,'plugins/sld/plugin.json')).version,version)
   assert(install('agy',path.join(root,'plugins')).unchanged)
   const settings=json(path.join(dir,'hooks.json'))['sld-design']
-  assert.equal(Object.keys(settings).length,5)
+  assert.equal(Object.keys(settings).length,6)
   const pattern=new RegExp(settings.PreToolUse[0].matcher)
-  for(const name of ['mcp__provider__create_image','call_mcp_tool','mcp_Figma_use_figma','generate_image'])assert(pattern.test(name))
+  for(const name of ['mcp_tool','read_file','mcp__provider__create_image','call_mcp_tool','mcp_Figma_use_figma','generate_image'])assert(pattern.test(name))
+  for(const rel of ['rules/AGENTS.md','agents/sld-reviewer.md']){
+    const text=fs.readFileSync(path.join(dir,rel),'utf8')
+    assert.match(text,/\[AGY-ONLY/)
+  }
   const cmd=settings.PreToolUse[0].hooks[0].command
   const payload={hookEventName:'PreToolUse',conversationId:'demo',cwd:root,lastUserInput:'/sld demo',toolCall:draft}
   const r=spawnSync(process.execPath,[cmd.slice(5)],{cwd:dir,encoding:'utf8',input:JSON.stringify(payload),env:{...process.env,SLD_HOME:root}})
@@ -109,6 +113,138 @@ test('Antigravity translates direct and lazy MCP tools and stops once after a wr
   assert.equal(agy('Stop',{fullyIdle:true}).decision,'continue')
   assert.deepEqual(agy('Stop',{fullyIdle:true}),{})
   assert.equal(agy('PreToolUse',{toolCall:{name:'generate_image'}}).decision,'deny')
+})
+
+test('[AGY-ONLY] Antigravity @mention, mcp_tool, transcript hydration, and PNG read_file gate',async t=>{
+  const root=temp(t),env={SLD_HOME:path.join(root,'state')}
+  const book=path.join(root,'book')
+  const logsDir=path.join(root,'artifacts','.system_generated','logs')
+  const artifactDir=path.join(root,'artifacts')
+  const transcriptPath=path.join(logsDir,'transcript.jsonl')
+  const fullTranscriptPath=path.join(logsDir,'transcript_full.jsonl')
+  fs.mkdirSync(book,{recursive:true})
+  fs.mkdirSync(logsDir,{recursive:true})
+  fs.writeFileSync(path.join(book,'AGENTS.md'),'Demo check')
+  fs.writeFileSync(path.join(book,'.plan.json'),JSON.stringify({
+    base:['AGENTS.md'],products:'products',notes:'notes',records:[],extras:{},
+    packs:{extend:[],figma:[],ui:[],assets:[],review:[]}
+  }))
+  const agy=(hookEventName,overrides={})=>antigravity({
+    hookEventName,conversationId:'agy-v14',cwd:root,
+    lastUserInput:'@[plugin:sld] design Demo',
+    transcriptPath,artifactDirectoryPath:artifactDir,...overrides
+  },env)
+
+  // @[plugin:sld] routes PRD cleanly and normalizes @mention
+  const prdCtx=agy('PreInvocation',{invocationNum:0,lastUserInput:'@[plugin:sld] 需求原型'}).injectSteps[0].systemMessage.systemMessage
+  assert.match(prdCtx,/source prd/)
+  const session=prdCtx.match(/--session=[a-z0-9-]+/)?.[0]
+  assert.ok(session)
+  const run=(...args)=>cli([...args,session],env,root,()=>({root:book,id:'a'.repeat(40),public:true}))
+  assert.match(run('route'),/source prd/)
+  run('route','design')
+
+  const startMsg=run('start','extend','Demo','TEST','--pin=public:'+'a'.repeat(40))
+  run('read',startMsg.match(/read ([0-9a-f]{10})/)[1])
+  run('plan','Demo','Only 1:1','[structure] [extremes] [tokens] [exclude]')
+  run('targets','1:1')
+
+  // mcp_tool baseline read with NO event.result still establishes baseline
+  const baselineCall={name:'mcp_tool',id:'b1',args:{
+    ServerName:'figma_figma',ToolName:'use_figma',
+    Arguments:{fileKey:'TEST',description:'[SLD:read] check 1:1',code:"return await figma.getNodeByIdAsync('1:1')"}
+  }}
+  assert.deepEqual(agy('PreToolUse',{toolCall:baselineCall}),{})
+  assert.deepEqual(agy('PostToolUse',{toolCall:baselineCall}),{})
+
+  const c=card('1:1')
+  run('scope',JSON.stringify([c.spec]))
+
+  // mcp_tool write with NO event.result clears pending and emits notice via PostInvocation
+  const writeCall={name:'mcp_tool',id:'w1',args:{
+    ServerName:'figma_figma',ToolName:'use_figma',
+    Arguments:JSON.stringify(sample)
+  }}
+  assert.deepEqual(agy('PreToolUse',{toolCall:writeCall}),{})
+  assert.deepEqual(agy('PostToolUse',{toolCall:writeCall}),{})
+  const writeNotice=agy('PostInvocation').injectSteps[0].systemMessage.systemMessage
+  assert.match(writeNotice,/v1/)
+  assert.doesNotMatch(run('status'),/待核实/)
+
+  run('add','review')
+
+  // probe hydrated from transcript_full.jsonl via PostInvocation
+  const probeCode=run('probe','1:1')
+  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor
+  const probeData=await new AsyncFunction('figma',probeCode)({getNodeByIdAsync:async id=>id===c.tree.id?c.tree:null})
+  const probeCall={name:'mcp_tool',id:'p1',args:{
+    ServerName:'figma_figma',ToolName:'use_figma',
+    Arguments:{fileKey:'TEST',description:'[SLD:read] probe',code:probeCode}
+  }}
+  assert.deepEqual(agy('PreToolUse',{toolCall:probeCall}),{})
+  // Transcript not flushed yet on PostToolUse -> deferred until PostInvocation
+  assert.deepEqual(agy('PostToolUse',{toolCall:probeCall,stepIdx:10}),{})
+  fs.appendFileSync(fullTranscriptPath,JSON.stringify({
+    step_index:10,status:'DONE',
+    content:'Created At: 2026-12-22T17:00:00+08:00\nCompleted At: 2026-12-22T17:00:01+08:00\n'+JSON.stringify(probeData)
+  })+'\n')
+  const probeMsg=agy('PostInvocation').injectSteps[0].systemMessage.systemMessage
+  assert.match(probeMsg,/已登记的结构项通过/)
+
+  // Downscaled screenshot rejected (< 50% of original_width > 1600)
+  const downCall={name:'mcp_tool',id:'s0',args:{
+    ServerName:'figma_figma',ToolName:'get_screenshot',
+    Arguments:{fileKey:'TEST',nodeId:'1:1'}
+  }}
+  assert.deepEqual(agy('PreToolUse',{toolCall:downCall}),{})
+  fs.appendFileSync(fullTranscriptPath,JSON.stringify({
+    step_index:11,status:'DONE',
+    content:'Created At: 2026-12-22T17:00:02+08:00\nCompleted At: 2026-12-22T17:00:03+08:00\n'+JSON.stringify({
+      image_url:'https://example.com/down.png',width:800,height:600,original_width:4000,original_height:3000
+    })+'\nThe screenshot is hosted at the URL above.'
+  })+'\n')
+  assert.deepEqual(agy('PostToolUse',{toolCall:downCall,stepIdx:11}),{})
+  const downMsg=agy('PostInvocation').injectSteps[0].systemMessage.systemMessage
+  assert.match(downMsg,/缩放过小/)
+
+  // Valid resolution screenshot waits until read_file reads a matching real PNG header
+  const shotCall={name:'mcp_tool',id:'s1',args:{
+    ServerName:'figma_figma',ToolName:'get_screenshot',
+    Arguments:{fileKey:'TEST',nodeId:'1:1'}
+  }}
+  assert.deepEqual(agy('PreToolUse',{toolCall:shotCall}),{})
+  fs.appendFileSync(fullTranscriptPath,JSON.stringify({
+    step_index:12,status:'DONE',
+    content:'Created At: 2026-12-22T17:00:04+08:00\nCompleted At: 2026-12-22T17:00:05+08:00\n'+JSON.stringify({
+      image_url:'https://example.com/full.png',width:400,height:300,original_width:400,original_height:300
+    })+'\nThe screenshot is hosted at the URL above.'
+  })+'\n')
+  assert.deepEqual(agy('PostToolUse',{toolCall:shotCall,stepIdx:12}),{})
+  const waitMsg=agy('PostInvocation').injectSteps[0].systemMessage.systemMessage
+  assert.match(waitMsg,/待真看图/)
+
+  // Before read_file, finish 通过 must fail
+  assert.throws(()=>run('visual','1:1','通过','未看图尝试'),/先取当前目标截图/)
+  assert.throws(()=>run('finish','通过','未看图尝试'),/未验证/)
+
+  // Create minimal valid 24-byte PNG header (400x300)
+  const pngFile=path.join(root,'shot.png')
+  const pngBuf=Buffer.alloc(24)
+  Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]).copy(pngBuf,0)
+  pngBuf.writeUInt32BE(13,8)
+  pngBuf.write('IHDR',12,'ascii')
+  pngBuf.writeUInt32BE(400,16)
+  pngBuf.writeUInt32BE(300,20)
+  fs.writeFileSync(pngFile,pngBuf)
+
+  assert.deepEqual(agy('PostToolUse',{toolCall:{name:'read_file',id:'r1',args:{Path:pngFile}}}),{})
+  const seenMsg=agy('PostInvocation').injectSteps[0].systemMessage.systemMessage
+  assert.match(seenMsg,/已核实真看图/)
+  assert.match(seenMsg,/sld-reviewer/)
+
+  run('visual','1:1','通过','独立核验通过')
+  run('handoff','skip','测试')
+  assert.match(run('finish','通过','全部核验通过'),/本次记录为通过/)
 })
 
 function harness(t){
