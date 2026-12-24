@@ -73,7 +73,7 @@ test('native installer is repeatable, refuses edited content and installs no kno
   const separate=install('dsh-skill',path.join(root,'skills'))
   assert.deepEqual(fs.readdirSync(separate.target).sort(),['.sld-install.json','LICENSE','SKILL.md','learn.md','memory.md','prd.md','runtime.md','scripts','workflow.md'])
   for(const manifest of [path.join(project,'package.json'),path.join(project,'plugins/sld/plugin.json'),path.join(dir,'plugin.json')]){
-    assert.equal(json(manifest).license,'GPL-3.0-only')
+    assert.equal(json(manifest).license,'PolyForm-Noncommercial-1.0.0')
   }
   const license=fs.readFileSync(path.join(project,'LICENSE'),'utf8')
   for(const pkg of [path.join(project,'plugins/sld'),dir,separate.target]){

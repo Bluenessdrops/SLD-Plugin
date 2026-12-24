@@ -213,6 +213,13 @@ test('plugin checks read a pinned manifest and never execute an update',()=>{
   assert.match(checkUpdate(null,remote('0.14.0')),/未核实/)
   assert.throws(()=>checkUpdate('0.14.0',remote('invalid')),/清单/)
   assert.throws(()=>checkUpdate('0.14.0',()=>''),/提交/)
+  const privateRemote=(bin,args)=>{
+    if(bin==='curl')throw Error('404')
+    if(args.includes('ls-remote'))return head+'\trefs/heads/main'
+    if(args.includes('show'))return JSON.stringify({name:'sld',version:'0.17.1'})
+    return ''
+  }
+  assert.match(checkUpdate('0.17.0',privateRemote),/GitHub 0\.17\.1[\s\S]*有新版本/)
 })
 
 test('ambiguous and forced prompts guard both libraries before any fetch',t=>{

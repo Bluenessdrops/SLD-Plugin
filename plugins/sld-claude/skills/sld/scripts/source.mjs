@@ -74,6 +74,13 @@ function git(cwd,args,input,anonymous=false){
   }
   return r.stdout
 }
+function gitRemote(cwd,args,input,fallbackAnonymous=false){
+  try{return git(cwd,args,input,false)}
+  catch(err){
+    if(!fallbackAnonymous||err.code!=='SLD_ACCESS')throw err
+    return git(cwd,args,input,true)
+  }
+}
 export function safePath(n){
   assert(typeof n==='string'&&n.length>0&&!/[\\:\x00-\x1f]/.test(n)&&
     n.split('/').every(s=>s&&!s.startsWith('.')&&!/[. ]$/.test(s)&&!/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s)),'资料路径不兼容。')
@@ -162,8 +169,8 @@ function fetchDocs(dir,url,id,p){
   // Keep GIT_DIR relative to the cache cwd even with long Windows workspace names.
   const db='objects.git'
   if(!fs.existsSync(path.join(dir,db,'HEAD')))git(dir,['init','--bare',db])
-  const cmd=(args,input)=>git(dir,['--git-dir='+db,...args],input,isPublic(p))
-  cmd(['fetch','--no-tags','--no-write-fetch-head','--depth=1','--no-recurse-submodules',url,id])
+  const cmd=(args,input)=>git(dir,['--git-dir='+db,...args],input,false)
+  gitRemote(dir,['--git-dir='+db,'fetch','--no-tags','--no-write-fetch-head','--depth=1','--no-recurse-submodules',url,id],undefined,isPublic(p))
   const listing=cmd(['ls-tree','-rz','-l',id]).toString('utf8')
   const items=[],names=new Set()
   let total=0
@@ -208,7 +215,7 @@ function refresh(env,p,pin){
   if(fs.existsSync(lock)&&Date.now()-fs.statSync(lock).mtimeMs>120000)fs.unlinkSync(lock)
   const fd=fs.openSync(lock,'wx',0o600)
   try{
-    const head=git(dir,['ls-remote','--exit-code',url,'HEAD'],undefined,isPublic(p)).toString('utf8').trim().split(/\s+/)[0]
+    const head=gitRemote(dir,['ls-remote','--exit-code',url,'HEAD'],undefined,isPublic(p)).toString('utf8').trim().split(/\s+/)[0]
     assert(sha.test(head),'未取得默认分支提交号。')
     const id=pin||head
     assert(sha.test(id),'无效版本。')

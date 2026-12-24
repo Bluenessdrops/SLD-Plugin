@@ -1,7 +1,7 @@
 // Explicit check only. Never install, mutate a checkout, or send task data.
 import fs from 'node:fs'
 import path from 'node:path'
-import {homedir} from 'node:os'
+import {homedir,tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 
@@ -41,12 +41,35 @@ function command(bin,args){
   if(r.status!==0||r.error)throw Error('未能核实 GitHub 插件版本，请检查网络、Git 和 curl。未执行安装。')
   return r.stdout.trim()
 }
+function fetchManifestViaGit(head,run){
+  const dir=fs.mkdtempSync(path.join(tmpdir(),'sld-upd-'))
+  try{
+    run('git',['-C',dir,'init','--bare','-q'])
+    run('git',['-C',dir,'-c','credential.interactive=false','fetch','--no-tags','--no-write-fetch-head','--depth=1','--filter=blob:none',
+      'https://github.com/'+repo+'.git',head])
+    return run('git',['-C',dir,'show',head+':plugins/sld/plugin.json'])
+  }finally{
+    fs.rmSync(dir,{recursive:true,force:true})
+  }
+}
 export function checkUpdate(local=localVersion(),run=command){
-  const head=run('git',['-c','credential.helper=','-c','http.extraHeader=','ls-remote','--exit-code',
-    'https://github.com/'+repo+'.git','refs/heads/main']).split(/\s+/)[0]
+  let lsOut
+  try{
+    lsOut=run('git',['-c','credential.interactive=false','ls-remote','--exit-code',
+      'https://github.com/'+repo+'.git','refs/heads/main'])
+  }catch{
+    lsOut=run('git',['-c','credential.helper=','-c','http.extraHeader=','ls-remote','--exit-code',
+      'https://github.com/'+repo+'.git','refs/heads/main'])
+  }
+  const head=lsOut.split(/\s+/)[0]
   if(!sha.test(head))throw Error('未能核实插件 main 提交。')
-  const manifest=run('curl',['-q','--fail','--silent','--max-time','12',
-    'https://raw.githubusercontent.com/'+repo+'/'+head+'/plugins/sld/plugin.json'])
+  let manifest
+  try{
+    manifest=run('curl',['-q','--fail','--silent','--max-time','12',
+      'https://raw.githubusercontent.com/'+repo+'/'+head+'/plugins/sld/plugin.json'])
+  }catch{
+    manifest=fetchManifestViaGit(head,run)
+  }
   let upstream
   try{upstream=JSON.parse(manifest)}catch{}
   if(upstream?.name!=='sld'||!version.test(upstream.version))throw Error('无法核实插件清单。')

@@ -1,6 +1,6 @@
 # SelfLearningDesign · SLD
 
-[简体中文](README.md) · **English** · [GPL-3.0-only](LICENSE)
+[简体中文](README.md) · **English** · [PolyForm-Noncommercial-1.0.0](LICENSE)
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
@@ -469,8 +469,8 @@ Version 0.9.0 tests private sync with a simulated GitHub API, including conflict
 
 ## License
 
-The plugin code, installers, skills, and documentation in this repository are licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
+The plugin code, installers, skills, and documentation in this repository are licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) (`PolyForm-Noncommercial-1.0.0`).
 
-- Running the plugin, privately modifying it, or using it within your organization does not by itself require publishing your source code.
-- When distributing a modified work covered by the GPL, license it under GPLv3, retain the applicable notices, identify the changes and their dates, and include the license. When distributing object code, provide recipients with the corresponding source or a compliant way to obtain it under Section 6.
-- Independent designs do not automatically fall under the GPL just because you used SLD. Connected libraries and third-party assets retain their own licenses.
+- Permitted strictly for personal study, research, and other **noncommercial purposes**; **any commercial use is prohibited** (including internal use by commercial organizations or businesses).
+- Any noncommercial redistribution or modification must retain the copyright notice and a copy of the [LICENSE](LICENSE).
+- Independent designs created by permitted users remain their own, while connected knowledge libraries and third-party assets retain their respective licenses.

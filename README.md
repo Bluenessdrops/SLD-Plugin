@@ -1,6 +1,6 @@
 # SelfLearningDesign · SLD
 
-**简体中文** · [English](README.en.md) · [GPL-3.0-only](LICENSE)
+**简体中文** · [English](README.en.md) · [PolyForm-Noncommercial-1.0.0](LICENSE)
 
 用一个 SLD 入口做需求原型或正式 UI。支持 Codex、Antigravity、DeepSeek Harness、Claude Code、Cursor、Gemini CLI 和[豆包](#豆包)，另有 [8 种独立 Skill 安装方式](#其他客户端的-skill-安装)。默认使用[公开 PRD 库](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public)和[公开设计库](https://github.com/Bluenessdrops/SelfLearningDesign-Public)，无需 GitHub 账号。
 
@@ -473,10 +473,10 @@ PRD 库按 `SKILL.md` 指引选读，可在库根目录的 `sld-plan.json` 里�
 
 0.9.0 用模拟 GitHub 接口验证双端同步、冲突、访问限制和丢失回执。另有豆包个人工程、分流脚本和更新保护测试。用 dbx 1.0.4 核对了本地工程类型，未登录豆包账号上传或进行真机验证。
 
-## 开源许可
+## 许可协议
 
-本仓库的插件代码、安装脚本、技能和文档采用 [GNU 通用公共许可证第 3 版（仅此版本）](LICENSE)，标识为 `GPL-3.0-only`。
+本仓库的插件代码、安装脚本、技能和文档采用 [PolyForm Noncommercial License 1.0.0](LICENSE) 非商业使用许可协议，标识为 `PolyForm-Noncommercial-1.0.0`。
 
-- 可以运行插件、私下修改或在组织内部使用，无需因此向公众发布源码。
-- 向他人分发受 GPL 覆盖的修改版时，须按 GPLv3 授权，保留相关声明，标明修改及日期，并附上许可证。分发目标代码时，还须按第 6 条向接收者提供相应源码或合规的获取方式。
-- 使用插件生成的独立设计稿不会仅因使用 SLD 而自动适用 GPL。所连接的知识库和第三方素材各自适用其许可。
+- 仅限个人学习、研究、非营利等**非商业目的**使用、修改和分发；**严禁任何商业用途**（包括但不限于商业公司或商业机构在内部业务、商业项目及营利性服务中使用）。
+- 在非商业范围内复制、修改或分发本软件时，须保留原作者版权声明及 [LICENSE](LICENSE) 许可全文。
+- 使用插件生成的独立设计稿本身归创作者所有（前提是使用行为符合非商业许可或已获作者另行书面授权）。所连接的知识库和第三方素材各自适用其许可。
