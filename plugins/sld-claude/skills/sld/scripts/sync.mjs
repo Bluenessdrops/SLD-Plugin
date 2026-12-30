@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
+import {validateFiles,manifest,compareFiles} from './references.mjs'
 import {home} from './source.mjs'
 import {github,verify,repository} from './memory.mjs'
 
@@ -160,8 +161,13 @@ export function relay(level,data){
   }
   const required=Object.keys(fields).slice(0,level==='full'?7:5)
   check(required.every(k=>typeof data[k]==='string'&&data[k].trim())&&
-    Object.entries(data).every(([k,v])=>(required.includes(k)||level==='full'&&k==='quotes')&&typeof v==='string'&&v.length<=12000),
+    Object.entries(data).every(([k,v])=>k==='files'?validateFiles(v):(required.includes(k)||level==='full'&&k==='quotes')&&typeof v==='string'&&v.length<=12000),
     '交接字段不完整、超长或含未允许字段，请核对 runtime.md')
+  // Legacy readers validate the text fields strictly. Store metadata next to them.
+  if(data.files){
+    const {files,...text}=data
+    return {level,data:text,files}
+  }
   return {level,data}
 }
 // Read only the explicit checklist from this task. No link following or project-name matching.
@@ -181,6 +187,13 @@ function checklist(text=''){
 }
 export function inheritTasks(previous,pack){
   if(!previous)return pack
+  if(previous.files){
+    const current=pack.files||[]
+    check(!current.some(f=>previous.files.some(old=>old.path===f.path&&f.role!==old.role)),'同一引用不可改换核对类别。')
+    const files=previous.files.map(old=>current.find(x=>x.path===old.path)||old)
+    files.push(...current.filter(f=>!previous.files.some(old=>old.path===f.path)))
+    pack=relay(pack.level,{...pack.data,files})
+  }
   const next=pack.data.next,known=checklist(next),keep=[],promote=new Set()
   for(const [label,{open,pinned}] of checklist(previous.data.next)){
     if(!open)continue
@@ -192,7 +205,7 @@ export function inheritTasks(previous,pack){
   const marked=next.replace(/^([ \t]*[-*][ \t]+\[ \][ \t]+)(.+?)[ \t]*$/gm,
     (line,prefix,label)=>promote.has(label)?prefix+'🔴 '+label:line)
   const merged=[marked,...keep].join('\n')
-  return relay(pack.level,{...pack.data,next:merged})
+  return relay(pack.level,{...pack.data,next:merged,...(pack.files?{files:pack.files}:{})})
 }
 const display=text=>String(text).replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,' ').trim()
 export function reminders(s,brief=false){
@@ -203,6 +216,7 @@ export function reminders(s,brief=false){
   for(const [key,v] of Object.entries(s.decisions||{})){
     if(['open','deferred'].includes(v.status))tasks.add(key+' '+v.detail)
   }
+  for(const gap of compareFiles(s).gaps)tasks.add('引用未验证 · '+gap)
   const priority=tasks.size
   if(s.pending)tasks.add('上次写入结果待核实')
   if(s.waiting)tasks.add('等待 '+s.waiting)
@@ -224,10 +238,14 @@ export function reminders(s,brief=false){
 export function relayText(pack){
   if(!pack)return ''
   const {level,data}=relay(pack.level,pack.data)
-  return ['## '+(level==='full'?'完整':'标准')+'交接快照',...Object.entries(fields).filter(([k])=>data[k]).map(([k,v])=>'### '+v+'\n'+data[k])].join('\n\n')
+  return ['## '+(level==='full'?'完整':'标准')+'交接快照',...Object.entries(fields).filter(([k])=>data[k]).map(([k,v])=>'### '+v+'\n'+data[k]),manifest(pack.files)].filter(Boolean).join('\n\n')
 }
 function validate(r,m){
-  if(r.relay!==undefined)relay(r.relay?.level,r.relay?.data)
+  if(r.relay!==undefined){
+    check(r.relay?.data?.files===undefined,'引用清单位置不符')
+    relay(r.relay?.level,r.relay?.data)
+    if(r.relay?.files!==undefined)validateFiles(r.relay.files)
+  }
   const {id,...body}=r
   check((m==='general'?r.kind==='general'&&r.relay&&r.source==='':
     ['extend','asset','concept','prd'].includes(r.kind)&&(r.kind==='prd')===(m==='prd')&&/^[a-f0-9]{40}$/.test(r.source))&&typeof r.at==='string'&&new Date(r.at).toISOString()===r.at&&

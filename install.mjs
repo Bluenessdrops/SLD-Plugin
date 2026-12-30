@@ -13,7 +13,7 @@ const read=p=>fs.readFileSync(p,'utf8')
 const plugin=JSON.parse(read(path.join(source,'plugin.json')))
 const marker='.sld-install.json'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
-const docs=['SKILL.md','prd.md','workflow.md','memory.md','learn.md','runtime.md','scripts/commands.mjs','scripts/community.mjs','scripts/learn-canvas.mjs','scripts/learn.mjs','scripts/notes.mjs','scripts/memory.mjs','scripts/source.mjs','scripts/sld.mjs','scripts/router.mjs','scripts/update.mjs','scripts/review.mjs','scripts/review-card.mjs','scripts/usage.mjs','scripts/sync.mjs','scripts/ui-check.mjs','scripts/stress.mjs','scripts/acceptance.mjs']
+const docs=['SKILL.md','prd.md','workflow.md','memory.md','learn.md','runtime.md','scripts/commands.mjs','scripts/community.mjs','scripts/learn-canvas.mjs','scripts/learn.mjs','scripts/notes.mjs','scripts/memory.mjs','scripts/source.mjs','scripts/sld.mjs','scripts/router.mjs','scripts/update.mjs','scripts/review.mjs','scripts/review-card.mjs','scripts/usage.mjs','scripts/sync.mjs','scripts/ui-check.mjs','scripts/stress.mjs','scripts/references.mjs','scripts/acceptance.mjs']
 const fail=message=>{throw new Error(message)}
 
 export function destinations(home=os.homedir(),env=process.env){

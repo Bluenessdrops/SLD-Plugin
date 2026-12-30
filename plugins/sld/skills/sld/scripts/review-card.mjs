@@ -24,6 +24,23 @@ function directory(root,product,file){
   ensure(path.isAbsolute(root)&&!['new','local'].includes(file),'请先确认本地目录和实际 Figma 文件。')
   return path.join(root,'review-cards',digest([string(product,160).toLowerCase(),string(file,160)]))
 }
+// Named issues and automatic checks keep their own IDs. Only a verified fix followed
+// by a reopen is evidence of recurrence. Edits to an open row never add incidents.
+function issueAlerts(card){
+  const lines=[]
+  for(const item of card.issues){
+    const count=item.history.filter((v,i,h)=>v.status==='已重开'&&
+      h[i-1]?.status==='已解决'&&h[i-1].verification).length
+    if(count)lines.push('🔴 严重警示 · 问题 '+item.id+' · '+item.ref+' · '+item.title+' · 修复后复发 '+count+' 次 · '+item.status)
+  }
+  return lines
+}
+function banner(card,checks){
+  return [...new Set([...issueAlerts(card),...checks])].sort((a,b)=>rank(a)-rank(b))
+}
+function rank(text){
+  return text.startsWith('🔴')?0:text.startsWith('🟠')?1:2
+}
 function visible(card){
   const counts=Object.fromEntries(states.map(s=>[s,0]))
   const issues=card.issues.map(({history,...i})=>{
@@ -31,13 +48,13 @@ function visible(card){
     return {...i,row:card.rows[i.id]||null}
   })
   return {section:card.section,requirement:card.requirement,version:card.version,closed:card.closed,
-    node:card.node,summary:card.summary,counts,issues,synced:!!card.node&&card.synced===card.version}
+    node:card.node,alerts:card.alerts||[],summary:card.summary,counts,issues,synced:!!card.node&&card.synced===card.version}
 }
 function lookup(card,number){
   ensure(/^\d+$/.test(number)&&Number(number)>0,'需要问题编号。')
   const issue=card.issues.find(i=>i.id===idFor(Number(number)))
   ensure(issue,'没有这个问题编号，请核对需求或稿件号。')
-  return {section:card.section,requirement:card.requirement,node:card.node,row:card.rows[issue.id]||null,issue}
+  return {section:card.section,requirement:card.requirement,alerts:card.alerts||[],node:card.node,row:card.rows[issue.id]||null,issue}
 }
 // Never guess among several requirements in the same file.
 export function reviewIndex(root,product,file,number){
@@ -121,9 +138,9 @@ function change(card,delta,adopting,seen,file){
 // Existing cards are adopted once using their actual numbers. A missing field or
 // a missing record in an incoming delta never removes an issue or its history.
 const changedAfter=(issue,version)=>issue.history.at(-1).version>version||issue.linkVersion>version
-function apply(card,input,file){
+function apply(card,input,file,checks){
   fields(input,['base','summary','closed','issues','observed'])
-  const fingerprint=digest(input)
+  const fingerprint=checks.length?digest([input,checks]):digest(input)
   if(card.last===fingerprint)return false
   ensure(input.base===card.version,'复盘已更新，请先 show 核对当前版本。')
   ensure(card.version||input.observed!==undefined,'首次复盘先核对原卡。确认空位用 observed=null，已有卡提供节点 ID。')
@@ -143,14 +160,20 @@ function apply(card,input,file){
   const prior=card.revisions.at(-1)
   const issueChanged=card.issues.some(i=>i.history.at(-1).version>card.version)
   card.closed=input.closed??(issueChanged?false:card.closed)
-  if(!affected.length&&prior?.summary===card.summary&&prior.closed===card.closed)return false
+  const alerts=banner(card,checks)
+  if(!affected.length&&prior?.summary===card.summary&&prior.closed===card.closed&&digest(card.alerts||[])===digest(alerts))return false
+  card.alerts=alerts
+  card.checks=checks
   card.version++
   card.last=fingerprint
-  card.revisions.push({version:card.version,at:new Date().toISOString(),summary:card.summary,closed:card.closed,affected})
+  card.revisions.push({version:card.version,at:new Date().toISOString(),summary:card.summary,closed:card.closed,affected,alerts})
   return true
 }
-function receipt(card,input){
-  fields(input,['base','node','rows','links'])
+function receipt(card,input,checks){
+  fields(input,['base','node','rows','links','alerts'])
+  ensure(digest(checks)===digest(card.checks||[]),'验收状态已变化，请重新 apply 并核对卡片顶部。')
+  if(card.alerts?.length||card.revisions[card.synced-1]?.alerts?.length||input.alerts!==undefined)
+    ensure(Array.isArray(input.alerts)&&digest(input.alerts)===digest(card.alerts||[]),'卡片顶部警示回读缺失或不一致。')
   ensure(card.version&&input.base===card.version,'请核对当前复盘版本。')
   ensure(figmaId(input.node)&&input.node!==card.section&&(!card.node||card.node===input.node),'不得改绑到其他复盘卡。')
   fields(input.rows,card.issues.map(i=>i.id))
@@ -172,7 +195,7 @@ function receipt(card,input){
   card.synced=card.version
   return true
 }
-export function reviewCard(root,product,file,args,stdin=()=>fs.readFileSync(0,'utf8')){
+export function reviewCard(root,product,file,args,stdin=()=>fs.readFileSync(0,'utf8'),context){
   const [op,section,key,param]=args
   ensure(['show','apply','receipt'].includes(op)&&figmaId(section)&&args.length<=4,'review show|apply|receipt 原始SectionID 需求标识 [问题号或 -]')
   const requirement=string(key,160)
@@ -190,7 +213,16 @@ export function reviewCard(root,product,file,args,stdin=()=>fs.readFileSync(0,'u
   const fd=fs.openSync(lock,'wx',0o600)
   try{
     const card=load()
-    const changed=op==='apply'?apply(card,input,file):receipt(card,input)
+    const source=context&&digest([context.lineage,product,file])
+    const checks=context?.warnings||[]
+    // Keep task-level findings on one explicitly selected requirement, not every card in the file.
+    const elsewhere=checks.length>0&&fs.readdirSync(dir).filter(f=>f.endsWith('.json')&&path.join(dir,f)!==dest)
+      .some(f=>Object.hasOwn(read(path.join(dir,f)).byTask||{},source))
+    const byTask=card.byTask||{}
+    if(source&&!elsewhere&&(checks.length||Object.hasOwn(byTask,source)))byTask[source]=checks
+    const current=Object.values(byTask).flat()
+    const changed=op==='apply'?apply(card,input,file,current):receipt(card,input,current)
+    if(changed&&op==='apply')card.byTask=byTask
     if(changed){
       if(card.node){
         const occupied=reviewIndex(root,product,file).cards.some(c=>c.node===card.node&&
@@ -206,7 +238,8 @@ export function reviewCard(root,product,file,args,stdin=()=>fs.readFileSync(0,'u
     // without a receipt must rediscover the original even when its ID is unknown.
     const operation=view.synced?'none':card.node&&input.observed===card.node?'update':
       changed&&card.version===1&&input.observed===null?'create':'locate'
-    return {...view,operation,changed,affected:card.issues.filter(i=>changedAfter(i,card.synced)).map(i=>i.id)}
+    const alertsChanged=digest(card.alerts||[])!==digest(card.revisions[card.synced-1]?.alerts||[])
+    return {...view,operation,changed,alertsChanged,...(elsewhere?{checksElsewhere:true}:{}),affected:card.issues.filter(i=>changedAfter(i,card.synced)).map(i=>i.id)}
   }finally{fs.closeSync(fd);fs.unlinkSync(lock)}
 }
 

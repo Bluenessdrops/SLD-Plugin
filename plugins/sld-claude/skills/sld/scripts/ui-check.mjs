@@ -65,6 +65,7 @@ export function setScope(s,input){
   check(targets.some(t=>t.sample!==false),'至少指定一个代表稿。')
   if(s.targets)check(s.targets.allow.every(n=>roots.has(n)||targets.some(t=>t.layout.some(l=>l.id===n)||t.icons.includes(n))),
     '请将直接写入入口纳入 scope 的根、布局或图标检查。')
+  clearCheck(s,'task','scope')
   if(validScope(s)&&JSON.stringify(s.ui.targets)===JSON.stringify(targets))return
   resetUI(s,true)
   for(const t of targets){
@@ -260,6 +261,7 @@ export function begin(s,kind,root,call){
   // A pending, failed or out-of-order refresh must not recycle old observations.
   for(const k of kind==='trial'?['trial']:kind==='inspect'?['structure','image','visual','renderCall','trial','trialCall']:['image','visual'])delete r[k]
   const part=kind==='inspect'?'structure':kind
+  if(kind==='inspect')clearCheck(s,'task','scope')
   missingCheck(s,root,part,root+' '+part+' 待取得有效回执')
   if(kind==='inspect'&&s.ui.targets.find(t=>t.root===root).behavior)missingCheck(s,root,'trial',root+' 自适应场景待验证')
   if(kind!=='trial')missingCheck(s,root,'visual',root+' 截图与目检待验证')
@@ -274,9 +276,15 @@ export function observeUI(s,kind,root,call,response,ok){
   if(r[kind+'Call']!==call)return '过期回执，未采用。'
   delete r[kind+'Call']
   const elapsedMs=Math.max(0,Date.now()-r[kind+'Start'])
-  if(!ok)return '工具失败，该项未验证。'
+  const incomplete=why=>{
+    const part=kind==='inspect'?'structure':kind
+    const reason=root+' '+part+' '+why+(kind==='trial'?'，先核查副本清理及场景回执':'')
+    missingCheck(s,root,part,reason)
+    return '未验证 · '+reason
+  }
+  if(!ok)return incomplete('工具失败')
   if(kind==='render'){
-    if(!response.content?.some(c=>c.type==='image'&&typeof c.data==='string'&&c.data.length))return '缺少截图，未验证。'
+    if(!response.content?.some(c=>c.type==='image'&&typeof c.data==='string'&&c.data.length))return incomplete('缺少截图')
     clearCheck(s,root,'render')
     r.image=call
     return '已取图 '+root+'，请目检后登记 visual。'
@@ -299,7 +307,11 @@ export function observeUI(s,kind,root,call,response,ok){
     if(kind==='trial')return [...errors.map(e=>'不通过 '+e.message),...gaps.map(g=>'未验证 '+g)].join(' / ')||root+' 已登记自适应场景通过。'
     const failures=[...errors.map(e=>'不通过 '+e),...gaps.map(g=>'未验证 '+g)]
     return failures.length?failures.join(' / '):'目标 '+root+' 已登记的结构项通过，仍需截图与目检。'
-  }catch(e){return '未验证，检查工具返回的结构及版本。'+(e instanceof SyntaxError?'':e.message)}
+  }catch(e){
+    // Persist only fixed descriptions, never exception text or raw design data.
+    const reason=e.message==='版本不符。'?'版本不符':e instanceof SyntaxError?'回执无法解析':'回执不完整'
+    return incomplete(reason)
+  }
 }
 export function visual(s,root,status,detail){
   const r=s.audit?.results[root]

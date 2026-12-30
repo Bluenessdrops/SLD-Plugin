@@ -79,7 +79,7 @@ export function reviewData(s){
      s.audit?.rev===s.rev&&s.audit.nonce===s.ui.nonce){
     for(const {root} of s.ui.targets){
       const proof=s.audit.results[root]?.structure
-      if(!proof?.call||!Array.isArray(proof.errors))continue
+      if(!proof?.call||!Array.isArray(proof.errors)||proof.gaps?.length)continue
       checked++
       if(proof.errors.length)failed++
     }

@@ -100,7 +100,7 @@ export function repair(s,id,method,prevention,sample){
   return id+' 已登记返工，需重新验收。用量为整轮观测值，不作单项消耗。'
 }
 export function advice(row){
-  return label(row)+' '+row.id+' '+ruleTitle[row.rule]+' · '+row.node+' · '+row.occurrences+' 次，返工 '+row.repairs+' 次，失败 '+row.failedRepairs+' 次。'+
+  return label(row)+' '+row.id+' '+ruleTitle[row.rule]+' · '+row.node+' · '+row.occurrences+' 次'+(row.occurrences>1?'，修复后复发 '+(row.occurrences-1)+' 次':'')+'，返工 '+row.repairs+' 次，失败 '+row.failedRepairs+' 次。'+
     (hint[row.rule]||'对照上次通过与本次失败的版本和需求变化。')+(row.level===3?' 对比最后通过与本次失败之间的改动，检查同类实例。':'')
 }
 export function priorities(s){

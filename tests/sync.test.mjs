@@ -383,3 +383,117 @@ test('ordinary uncertain items stay pinned across handoffs and reject multiline 
   assert.match(a.run('res'),/check-8/)
   assert.throws(()=>a.run('hf','standard',JSON.stringify({...data,uncertain:['test\n- [x] check-8']})))
 })
+
+const attached=()=>({...JSON.parse(brief('- [ ] 🔴 keep')),files:[
+  {path:'需求.md',role:'requirement',purpose:'Q01 需求变更'},
+  {path:'output.bin',role:'artifact',purpose:'交付版本'}]})
+function resources(t){
+  const f=fixture(t)
+  const put=(name,content)=>fs.writeFileSync(path.join(f.root,name),content)
+  const full='original\n'+'页'.repeat(7000)+'\nlast-correction'
+  put('需求.md',full)
+  put('output.bin',Buffer.from([0,1,2,3]))
+  return {...f,full,put}
+}
+function drain(run,msg=run('read')){
+  let results=msg,count=0
+  while(msg.includes('【尾码】')){
+    assert(++count<30)
+    msg=run('read',msg.match(/read ([a-f0-9]{10})/)[1])
+    results+=msg
+  }
+  return results
+}
+test('requirement content and artifact digests must match on the new machine including final chunk',t=>{
+  const {a,b,cloud,root,put,full}=resources(t)
+  for(const m of [a,b])m.run('sync','set','prd','folder',cloud)
+  a.start()
+  const msg=a.run('relay','standard',JSON.stringify(attached()))
+  const id=ver(msg)
+  const md=b.run('resume','prd',id)
+  assert(md.includes('R1')&&md.includes('R2')&&!md.includes('last-correction'))
+  assert(!md.includes(root))
+  const initial=drain(b.run,b.start('--from='+id))
+  assert(!initial.includes('last-correction'))
+  assert.throws(()=>b.run('recovered','read'),/引用未验证/)
+  assert.match(b.run('verify','R1','missing.md'),/缺失或未同步/)
+  put('copy.md',full.replaceAll('\n','\r\n'))
+  b.run('verify','R1','copy.md')
+  put('output.bin',Buffer.from([0,1,2,4]))
+  assert.match(b.run('verify','R2','output.bin'),/版本不符/)
+  assert.throws(()=>b.run('recovered','done'),/版本不符/)
+  put('output.bin',Buffer.from([0,1,2,3]))
+  const start=b.run('read')
+  assert(start.includes('original')&&!start.includes('last-correction'))
+  assert.throws(()=>b.run('recovered','all read'),/尚未读完/)
+  const ack=start.match(/read ([a-f0-9]{10})/)[1]
+  put('copy.md','changed')
+  assert.throws(()=>b.run('read',ack),/已变/)
+  put('copy.md',full)
+  assert.match(drain(b.run),/last-correction/)
+  put('output.bin','changed')
+  assert.throws(()=>b.run('recovered','all read'),/版本不符/)
+  put('output.bin',Buffer.from([0,1,2,3]))
+  b.run('recovered','confirmed')
+  b.run('plan','sources','scope','verify')
+  put('copy.md','new version')
+  assert.throws(()=>b.run('change','update'),/版本不符/)
+  assert(!b.run('sync','show','prd',b.state().portable.id).includes('copy.md'))
+  assert(!b.run('sync','show','prd',b.state().portable.id).includes('last-correction'))
+})
+test('general bind and coverage are specific to a selected version and local session',t=>{
+  const {a,b,cloud,put}=resources(t)
+  for(const m of [a,b])m.run('sync','set','general','folder',cloud)
+  const v1=ver(a.run('relay','standard',JSON.stringify(attached())))
+  const v2=ver(a.run('relay','standard',brief('next'),'--from='+v1))
+  const verify=(...args)=>b.run('verify','--from='+v2,...args)
+  assert.match(verify(),/R1/)
+  verify('R1','需求.md')
+  verify('R2','output.bin')
+  const log=drain(verify)
+  assert.match(log,/last-correction/)
+  assert.match(log,/登记引用核对完毕/)
+  assert.match(verify(),/尚缺 0 段/)
+  assert.match(verify('--session=other'),/待用 verify/)
+  assert.throws(()=>b.run('verify','--from='+v1),/版本已变化/)
+  put('需求.md','late')
+  assert.match(verify(),/版本不符/)
+})
+test('no inbound links are followed and unsafe files cannot be used for binding or declaration',t=>{
+  const {a,root}=resources(t)
+  fs.symlinkSync(path.join(root,'需求.md'),path.join(root,'link.md'))
+  for(const name of ['../other','/tmp/bad','C:\\bad','https://example.com','link.md','.env','a//b','CON']){
+    const data=attached()
+    data.files[0].path=name
+    assert.throws(()=>a.run('relay','standard',JSON.stringify(data)))
+  }
+  const data=attached()
+  data.files[0].sha256='0'.repeat(64)
+  assert.throws(()=>a.run('relay','standard',JSON.stringify(data)))
+  const id=ver(a.run('hf','standard',JSON.stringify(attached())))
+  assert.match(a.run('verify','--from='+id,'R1','link.md'),/符号链接/)
+  assert.throws(()=>a.run('verify','--from='+id,'R1','../private'))
+})
+
+test('metadata stays outside legacy text fields and inherited IDs and required roles remain stable',t=>{
+  const {a,root}=resources(t)
+  const id=ver(a.run('hf','standard',JSON.stringify(attached())))
+  const original=lookup(a.env,'general',id)
+  assert.equal(original.relay.files.length,2)
+  assert(Object.values(original.relay.data).every(x=>typeof x==='string'))
+  const subset=attached()
+  subset.files.shift()
+  subset.next='new plan'
+  const newer=ver(a.run('hf','standard',JSON.stringify(subset),'--from='+id))
+  const current=lookup(a.env,'general',newer)
+  assert.deepEqual(current.relay.files,original.relay.files)
+  assert.equal(current.task,original.task)
+  const downgrade=attached()
+  downgrade.files[0].role='artifact'
+  assert.throws(()=>a.run('hf','standard',JSON.stringify(downgrade),'--from='+newer),/类别/)
+})
+test('legacy reference text cannot be mistaken for validated material',t=>{
+  const {a}=fixture(t)
+  const id=ver(a.run('relay','standard',brief('next')))
+  assert.match(drain((...args)=>a.run('verify','--from='+id,...args)),/外部引用未验证/)
+})

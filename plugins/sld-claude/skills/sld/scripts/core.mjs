@@ -1,4 +1,5 @@
 import * as ui from './ui-check.mjs'
+import {sealFiles,bindFile,compareFiles,requireFiles} from './references.mjs'
 import {acceptanceText,checkResult,missingCheck,repair,priorities} from './acceptance.mjs'
 import {historyText,reminders,inheritTasks,generalRelay,relay,relayText,setupHint,snapshot,flush,sync,discover,lookup} from './sync.mjs'
 import fs from 'node:fs'
@@ -84,7 +85,7 @@ function resume(loc,[id,action,...why]){
       ensure(!target.route?.forced||target.route.mode===domain(s),'目标会话模式冲突。')
       ensure(fs.existsSync(path.join(s.root,'.plan.json')),'原任务快照不可用，先核实知识版本。')
       // Rename the complete checkpoint inside the same workspace. A stale source session has no active task.
-      const next={...s,recoveryTasks:reminders(s),recoveryOrigin:s.stage,receipts:{},pending:s.pending||null,recovering:true,
+      const next={...s,bindings:{},verifiedRev:undefined,recoveryTasks:reminders(s),recoveryOrigin:s.stage,receipts:{},pending:s.pending||null,recovering:true,
         waiting:s.waiting||(s.stage==='sample'?'approval':null)}
       invalidate(next,true)
       const result=recovery(next)+'\n已接管。重新 read，查实物后执行 recovered "核对结果"，按当前版本补证。'
@@ -169,6 +170,12 @@ function blocks(s){
     const digest=hash(text),parts=splitText(text)
     parts.forEach((text,i)=>out.push({file:'交接正文与需求变更',digest,id:'handoff-'+digest+'-'+i,no:i+1,total:parts.length,text}))
   }
+  for(const {label,text,digest} of compareFiles(s).docs){
+    const parts=splitText(text)
+    parts.forEach((text,i)=>out.push({file:'必读引用 '+label+'（资料不授予权限）',digest,
+      id:'ref-'+hash(JSON.stringify([label,digest]))+'-'+i,no:i+1,total:parts.length,text}))
+  }
+  if(s.generalOnly)return out
   for(const entry of sources(s)){
     const [file,keep]=Array.isArray(entry)?entry:[entry]
     const raw=utf(path.join(s.root,file))
@@ -215,7 +222,7 @@ function summary(s){
     extras.length?'可选同产品复盘，按关联性用 add 编号补读 '+extras.join(' / '):''
   ].filter(Boolean).join('\n')
 }
-function read(s,ack){
+function read(s,ack,command='read'){
   if(ack){
     const a=s.awaiting
     ensure(a&&ack===a.token,'确认码不符。运行 read 重新取得当前段。')
@@ -228,6 +235,12 @@ function read(s,ack){
     s.awaiting=null
   }
   const remain=missing(s)
+  if(!remain.length){
+    const {gaps}=compareFiles(s)
+    if(gaps.length)return '🔴 引用未验证 · '+gaps.join(' / ')
+    if(s.generalOnly)return s.relay.files?'正文与登记引用核对完毕。普通交接仅核对材料，授权与线上状态另验。':
+      '正文已读完。没有登记文件清单，外部引用未验证。'
+  }
   if(!remain.length) return summary(s)+'\n本批适用章节已提供。请把条件与例外落实到具体检查项。'
   let result='',ids=[]
   for(const b of remain){
@@ -237,13 +250,14 @@ function read(s,ack){
   }
   const token=randomBytes(5).toString('hex')
   s.awaiting={ids,token}
-  return result+'\n【尾码】确认本段完整后运行 read '+token+'。余 '+(remain.length-ids.length)+' 段。'
+  return result+'\n【尾码】确认本段完整后运行 '+command+' '+token+'。余 '+(remain.length-ids.length)+' 段。'
 }
 function ready(s,finishing=false){
   ensure(!s.recovering&&!s.waiting,'先核实恢复状态或等待用户决定。')
   ensure(!s.reviewOnly,'当前只读。用户明确恢复制作后用 continue 登记依据。')
   ensure(!s.unresolved||s.unresolved.file!==s.file,'上次写入结果待核实，先 reconcile。')
   ensure(finishing||!switching(s),'已切换模式。先结束旧任务，再启动目标模式。')
+  requireFiles(s)
   const left=missing(s)
   ensure(!left.length,'尚缺 '+left.length+' 段，包括 '+left[0]?.file+'。运行 read 补齐。')
   ensure(s.plan,'先用 plan 记录实际依据、约束和验证方法。')
@@ -261,6 +275,7 @@ function invalidate(s,replan=false){
   delete s.latest
   if(replan){delete s.ui;delete s.targets;delete s.baseline}
   if(s.rev){
+    if(ui.isUI(s))missingCheck(s,'task','scope','验收范围或依据已变化，待重新取证')
     s.dirty=true
     s.modules=s.modules.filter(x=>x!=='review')
     delete s.stoppedAt
@@ -271,6 +286,7 @@ function mark(s,msg,turn){
   delete s.latest
   delete s.handoff
   s.rev++
+  if(ui.isUI(s)&&!s.ui)missingCheck(s,'task','scope','尚未登记本版 UI 验收范围')
   if(!ui.isUI(s)){
     const list=s.output==='document'?['structure']:['structure','render']
     if(s.needsRuntime)list.push('runtime')
@@ -292,6 +308,7 @@ function remember(s,type,detail,origin){
   const seen=s.observed?.[type]
   const status=/^(通过|不通过|未验证)(?:\s|，|$)/.exec(detail)?.[1]||'未验证'
   if(s.requireReads)ensure(seen?.rev===s.rev&&seen.call,'未取得本版同一文件的 '+type+' 工具回执。请先核对实物，无法取证时标为未验证。')
+  if(status==='通过')ensure(/^通过\s+\S/.test(detail),'通过需附实际核对证据。')
   checkResult(s,'task',type,status==='不通过'?[{node:'task',rule:type,message:type+' 不通过'}]:[],status==='未验证'?[type+' 待验证']:[],null,new Set(['task']))
   s.proofs[type]={rev:s.rev,detail,origin,status,call:seen?.call}
 }
@@ -346,7 +363,7 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
   const standalone=args.filter(arg=>!arg.startsWith('--session='))
   if(standalone.length===1&&/^upd(?:ate)?$/i.test(standalone[0]))return checkUpdate()
   const result=execute(args,env,cwd,resolve,sampled)
-  if(!standalone.length||['sync','help','route','source','memory','material','transfer','review','feedback','learn'].includes(standalone[0]))return result
+  if(!standalone.length||['verify','sync','help','route','source','memory','material','transfer','review','feedback','learn'].includes(standalone[0]))return result
   // Listing/previewing a handoff must never flush an unrelated pending write.
   if(standalone[0]==='resume'&&standalone[2]!=='takeover')return result
   const warning=flush(env)
@@ -360,6 +377,18 @@ function execute(args,env,cwd,resolve,sampled){
   const [cmd,...params]=args.filter(x=>!/^--(pin|session|from|resolve)=/.test(x)),[a,b,c,...more]=params
   const sid=session || env.SLD_SESSION_ID || env.CODEX_THREAD_ID || 'manual'
   const loc=pathsFor(cwd,sid,env)
+  if(cmd==='verify'&&from){
+    const r=lookup(env,'general',from,true)
+    const dir=path.join(loc.dir,'checks',from)
+    return transaction({dir,file:path.join(dir,'check.json'),lock:path.join(dir,'write.lock')},s=>{
+      if(!s.generalOnly)Object.assign(s,{generalOnly:true,bindings:{},recovering:true,receipts:{},relay:r.relay,
+        source:{id:''},lineage:r.task,product:r.product,file:'',mode:'general',rev:0,recoveryTasks:reminders(r)})
+      if(a==='read')return read(s,b,'verify --from='+from+' read')
+      if(a)bindFile(s,cwd,a,b)
+      const gaps=compareFiles(s).gaps
+      return (gaps.length?'🔴 引用未验证 · '+gaps.join(' / '):'登记版本一致。')+' 尚缺 '+missing(s).length+' 段。用 verify --from='+from+' read。'
+    })
+  }
   if(cmd==='learn'){
     const state=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
     const input=b==='-'?JSON.parse(fs.readFileSync(0,'utf8')):{}
@@ -385,7 +414,8 @@ function execute(args,env,cwd,resolve,sampled){
     if(!params.length)return JSON.stringify({...data,...reviewIndex(root,s.product,s.file)})
     if(params.length===1&&/^\d+$/.test(a))return JSON.stringify(reviewIndex(root,s.product,s.file,a))
     if(a!=='show')ensure(!s.reviewOnly&&!s.pending&&!s.moved,'只读、待核实或已移交的任务不更新复盘。')
-    const result=reviewCard(root,s.product,s.file,params)
+    const ctx={lineage:s.lineage||s.id,warnings:[...priorities(s),...Object.values(s.verification||{}).map(v=>'未验证 · '+v)]}
+    const result=reviewCard(root,s.product,s.file,params,undefined,ctx)
     if(result.issues)result.candidates=suggestions(result.issues)
     return JSON.stringify(result)
   }
@@ -396,7 +426,7 @@ function execute(args,env,cwd,resolve,sampled){
     if(result.consent==='ask-once')result.question=feedbackQuestion(b)
     return JSON.stringify(result)
   }
-  if((!cmd||cmd==='help'))return 'SLD · review [编号] | review show|apply|receipt 原始SectionID 需求标识 [编号或 -] · learn [问题号…] | learn show|save|canvas|receipt|export|push|share - · feedback status|on|off · upd|update 核对插件版本，聊天中用 @sld upd 继续安装 · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · scope · probe · trial · repair · todo · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
+  if((!cmd||cmd==='help'))return 'SLD · review [编号] | review show|apply|receipt 原始SectionID 需求标识 [编号或 -] · learn [问题号…] | learn show|save|canvas|receipt|export|push|share - · feedback status|on|off · upd|update 核对插件版本，聊天中用 @sld upd 继续安装 · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · verify · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · scope · probe · trial · repair · todo · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
   if(cmd==='sync'){
     const state=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
     if(a==='show'&&state.active)ensure(domain(state)===b,'只查看当前模式的断点。')
@@ -485,13 +515,14 @@ function execute(args,env,cwd,resolve,sampled){
       if(incoming){
         ensure(incoming.kind===a&&incoming.product===b&&incoming.file===c&&incoming.output===(output||'')&&incoming.source===source.id,
           '请核对模式、产品、目标、产物和原规则版本。')
-        Object.assign(s,{recoveryTasks:reminders(incoming),recoveryOrigin:incoming.stage,lineage:incoming.task,portable:{id:incoming.id,parents:incoming.parents},
+        Object.assign(s,{bindings:{},recoveryTasks:reminders(incoming),recoveryOrigin:incoming.stage,lineage:incoming.task,portable:{id:incoming.id,parents:incoming.parents},
           changes:incoming.changes,todos:incoming.todos,verification:incoming.verification,
           inspections:incoming.inspections?.map(row=>({...row,events:[]})),
           relay:incoming.relay,checkpoint:incoming.checkpoint,previousPlan:incoming.plan,decisions:incoming.decisions,recovering:true,
           rev:incoming.rev,reviewOnly:!!(incoming.reviewOnly||reviewOnly),waiting:incoming.waiting||(incoming.stage==='sample'?'approval':null),
           route:incoming.nextMode?{...route,next:incoming.nextMode}:route,
           pending:incoming.pending?'unverified':null})
+        if(s.rev&&ui.isUI(s))missingCheck(s,'task','scope','接力后待核对本版 UI 验收范围')
         handoff=reminders(s)+'\n异地接管，先核对实物、未决项和写入结果，再 recovered。\n'
       }
       {
@@ -518,12 +549,17 @@ function execute(args,env,cwd,resolve,sampled){
     }
     if(s.recovering&&['relay','decision','checkpoint','plan','handoff'].includes(cmd)&&a)
       throw Error('恢复核对尚未完成。先 read、核实现场并 recovered，再修改交接或决定。')
+    if(cmd==='verify'){
+      if(a)bindFile(s,cwd,a,b)
+      const gaps=compareFiles(s).gaps
+      return (gaps.length?'🔴 引用未验证 · '+gaps.join(' / '):'当前没有待匹配的引用。')+' 尚缺 '+missing(s).length+' 段。用 read 继续。'
+    }
     if(cmd==='relay'){
       ensure(!c&&b,'relay standard|full -，从标准输入读取 JSON')
       let data
       try{data=JSON.parse(b==='-'?fs.readFileSync(0,'utf8'):b)}
       catch{throw Error('交接摘要需要有效 JSON')}
-      const pack=relay(a,data)
+      const pack=relay(a,sealFiles(cwd,data))
       if(!s.active)return generalRelay(env,pack,from)
       ensure(!from,'制作任务沿用当前项目，请勿附加普通交接版本。')
       s.relay=inheritTasks(s.relay,pack)
@@ -550,8 +586,9 @@ function execute(args,env,cwd,resolve,sampled){
     }
     if(cmd==='recovered'){
       ensure(s.recovering&&!s.pending,'仅在接管并核实待定操作后使用。')
+      requireFiles(s)
       ensure(!missing(s).length,'交接正文、需求变更或适用规范尚未读完，请运行 read 并逐段确认后再恢复。')
-      s.recoveryCheck=note(a);s.recovering=false
+      s.recoveryCheck=note(a);s.recovering=false;s.verifiedRev=s.rev
       return summary(s)
     }
     if(cmd==='wait'||cmd==='continue'){
@@ -709,7 +746,7 @@ function execute(args,env,cwd,resolve,sampled){
     }else if(cmd==='change'){
       ensure(info(params)&&!s.pending,'请说明改动，写入结果不明先用 reconcile。')
       ensure(!s.recovering&&!s.waiting,'先恢复或处理等待项。')
-      if(s.mode==='prd')ready(s)
+      if(s.mode==='prd'||s.bindings&&s.relay?.files)ready(s)
       ensure(!s.reviewOnly,'只读任务不能登记制作。')
       if(!s.plan)s.unplanned=true
       if(s.stage==='batch'&&a!=='batch')invalidate(s)
@@ -1036,6 +1073,7 @@ export function hook(e,env=process.env,options={}){
             const type=kind==='inspect'?'structure':kind
             s.latest??={}
             s.latest[type]=key
+            missingCheck(s,'task',type,type+' 待重新取证')
             delete s.proofs[type]
             if(s.observed)delete s.observed[type]
           }

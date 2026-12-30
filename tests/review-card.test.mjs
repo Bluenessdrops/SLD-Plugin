@@ -60,7 +60,7 @@ test('one card from initial work through close, retirement, reopen, second close
   assert.equal(end.issues[1].reason,'新版取消此入口')
   assert.equal(show('2').issue.history.length,2)
   assert.equal(show('01').issue.history.length,4)
-  assert.equal(ack({...receipt,base:5,rows:{...rows,'03':'11:4'}}).synced,true)
+  assert.equal(ack({...receipt,base:5,alerts:end.alerts,rows:{...rows,'03':'11:4'}}).synced,true)
 })
 test('rollback invalid patches, stale writes, row replacement and ID reuse',t=>{
   const {apply,show,ack}=temp(t)
@@ -182,4 +182,63 @@ test('binding links to a closed legacy card does not reopen it or add an issue e
   ack({...receipt,base:2,links:{'01':['20:1']}})
   assert.equal(apply({base:2,observed:receipt.node,issues:[link]}).operation,'none')
   assert.equal(show().version,2)
+})
+
+test('manual recurrence needs a verified prior repair and exact banner receipt, not repeated edits',t=>{
+  const {apply,show,ack}=temp(t)
+  apply(first);ack(receipt)
+  apply({base:1,issues:[{id:'01',status:'已解决',verification:'复验已通过'},{id:'02',status:'已失效',reason:'取消'}]})
+  const repeated=apply({base:2,issues:['01','02'].map(id=>({id,status:'已重开',reason:'新反馈'}))})
+  assert.equal(repeated.alerts.length,1)
+  assert.match(repeated.alerts[0],/严重警示.*01.*复发 1 次/)
+  assert.throws(()=>ack({...receipt,base:3}),/警示回读/)
+  assert.throws(()=>ack({...receipt,base:3,alerts:['wrong']}),/警示回读/)
+  assert(!show().synced)
+  assert(ack({...receipt,base:3,alerts:repeated.alerts}).synced)
+  const edit=apply({base:3,observed:receipt.node,issues:[{id:'01',reason:'补充反馈'}]})
+  assert.deepEqual(edit.alerts,repeated.alerts)
+  assert.equal(edit.alertsChanged,false)
+})
+test('acceptance-only changes advance the card once and clearing a header requires evidence',t=>{
+  const {root}=temp(t)
+  const ctx={lineage:'x',warnings:['未验证 · 目检','🔴 严重警示 · A001']}
+  const run=(op,input)=>reviewCard(root,'App','FILE',[op,'10:1','pet','-'],()=>JSON.stringify(input),ctx)
+  const card=run('apply',first)
+  assert.equal(card.alerts[0],ctx.warnings[1])
+  assert(run('receipt',{...receipt,alerts:card.alerts}).synced)
+  assert.equal(run('apply',first).operation,'none')
+  ctx.warnings=[]
+  assert.throws(()=>run('receipt',{...receipt,alerts:card.alerts}),/重新 apply/)
+  const update=run('apply',{base:1,observed:receipt.node})
+  assert.equal(update.operation,'update')
+  assert(update.alertsChanged)
+  assert.deepEqual(update.affected,[])
+  assert.throws(()=>run('receipt',{...receipt,base:2}),/警示回读/)
+  assert(run('receipt',{...receipt,base:2,alerts:[]}).synced)
+})
+
+test('one task does not copy its own findings to a second unrelated card',t=>{
+  const {root}=temp(t)
+  const ctx={lineage:'id-1',warnings:['🟠 重点警示 · A001']}
+  const run=(key,options)=>reviewCard(root,'App','FILE',['apply','10:1',key,'-'],()=>JSON.stringify(first),options)
+  assert.deepEqual(run('one',ctx).alerts,ctx.warnings)
+  const unrelated=run('two',ctx)
+  assert(unrelated.checksElsewhere)
+  assert.deepEqual(unrelated.alerts,[])
+})
+test('CLI forwards actual verification warnings without copying repair notes into the canvas plan',t=>{
+  const {root,env,cwd}=temp(t)
+  const loc=pathsFor(cwd,'demo',env)
+  const state={id:'task-1',product:'App',file:'FILE',mode:'extend',active:true,route:{mode:'design'},
+    verification:{gap:'1:2 缺少截图'},inspections:[{id:'A001',level:3,rule:'width',node:'1:4',
+    status:'open',occurrences:2,repairs:1,failedRepairs:0,events:[{kind:'repair',method:'local notes only'}]}]}
+  fs.mkdirSync(loc.dir,{recursive:true})
+  fs.writeFileSync(loc.file,JSON.stringify(state))
+  const result=spawnSync(process.execPath,[script,'review','apply','10:1','pet','-','--session=demo'],
+    {cwd,encoding:'utf8',env:{...process.env,SLD_HOME:root,SLD_REVIEW_HOME:root},input:JSON.stringify(first)})
+  assert.equal(result.status,0,result.stderr)
+  const card=JSON.parse(result.stdout)
+  assert.match(card.alerts[0],/严重警示.*修复后复发 1 次/)
+  assert.match(card.alerts[1],/缺少截图/)
+  assert(!result.stdout.includes('local notes only'))
 })
