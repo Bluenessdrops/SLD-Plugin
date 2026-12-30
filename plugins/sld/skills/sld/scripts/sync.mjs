@@ -124,8 +124,28 @@ function configure(env,[m,type,target],api){
   write(file,cfg)
   return m+' · '+type+' · 仅后续变更使用此配置，旧队列不会转发到新目标。'
 }
+import {portableEvidence,validEvidence,outstanding} from './acceptance.mjs'
+export function historyText(s){
+  if(!s.changes?.length)return ''
+  const replaced=new Set(s.changes.map(x=>x.supersedes))
+  return ['需求演变（仅当前 confirmed 生效）',...s.changes.map(x=>
+    '#'+x.seq+' '+x.key+' v'+x.rev+' '+x.at+' '+(replaced.has(x.seq)?'已被替代':'当前')+' '+x.status+' '+x.detail+
+    ' · 原因 '+x.reason+' · 依据 '+x.source+(x.supersedes?' · 替代 #'+x.supersedes:''))].join('\n')
+}
+function validHistory(s){
+  if(s.changes===undefined)return true
+  if(!Array.isArray(s.changes))return false
+  const last=new Map()
+  for(const [i,x] of s.changes.entries()){
+    if(!x||x.seq!==i+1||!/^Q\d+$/.test(x.key)||!['open','confirmed','rejected','deferred'].includes(x.status)||
+       !Number.isSafeInteger(x.rev)||x.rev<0||x.rev>s.rev||x.rev<(s.changes[i-1]?.rev||0)||
+       x.supersedes!==(last.get(x.key)?.seq||null)||![x.detail,x.reason,x.source,x.at].every(v=>typeof v==='string'&&v.trim()))return false
+    last.set(x.key,x)
+  }
+  return [...last].every(([k,x])=>s.decisions[k]?.detail===x.detail&&s.decisions[k].status===x.status)
+}
 function payload(s){
-  return {...(s.relay?{relay:s.relay}:{}),task:s.lineage||s.id,mode:modeOf(s),kind:s.mode,product:s.product,file:s.file,output:s.output||'',
+  return {...portableEvidence(s),...(s.changes?.length?{changes:s.changes}:{}),...(s.todos?.length?{todos:s.todos}:{}),...(s.relay?{relay:s.relay}:{}),task:s.lineage||s.id,mode:modeOf(s),kind:s.mode,product:s.product,file:s.file,output:s.output||'',
     ...(s.route?.next?{nextMode:s.route.next}:{}),...(s.reviewOnly?{reviewOnly:true}:{}),
     source:s.source.id,stage:s.stage,rev:s.rev,active:s.active,waiting:s.waiting||'',pending:!!s.pending,
     plan:s.plan||s.previousPlan||[],checkpoint:s.checkpoint||'',decisions:s.decisions||{},result:s.report?.status||(s.cancelled?'已取消':'')}
@@ -133,6 +153,11 @@ function payload(s){
 const fields={goal:'原始需求',done:'已完成与证据',next:'待办与下一步',constraints:'约束、偏好与纠正',refs:'资源入口',reasons:'决定与依据',attempts:'失败方案与避坑',quotes:'获准摘录'}
 export function relay(level,data){
   check(['standard','full'].includes(level)&&data&&typeof data==='object'&&!Array.isArray(data),'relay standard|full 需要结构化摘要')
+  if(data.uncertain!==undefined){
+    const {uncertain,...rest}=data
+    check(typeof rest.next==='string'&&Array.isArray(uncertain)&&uncertain.every(x=>typeof x==='string'&&x.trim()&&!/[\r\n]/.test(x)),'uncertain 需要逐条非空文本。')
+    data={...rest,next:[rest.next,...new Set(uncertain.map(x=>'- [ ] 🔴 '+x.trim()))].join('\n')}
+  }
   const required=Object.keys(fields).slice(0,level==='full'?7:5)
   check(required.every(k=>typeof data[k]==='string'&&data[k].trim())&&
     Object.entries(data).every(([k,v])=>(required.includes(k)||level==='full'&&k==='quotes')&&typeof v==='string'&&v.length<=12000),
@@ -174,19 +199,20 @@ export function reminders(s,brief=false){
   const next=s.relay?.data.next||''
   const items=checklist(next)
   const pinned=[...items].filter(([,v])=>v.open&&v.pinned).map(([label])=>label)
-  const tasks=new Set(pinned)
+  const tasks=new Set([...pinned,...(s.todos||[]).filter(x=>!x.resolution).map(x=>x.text),...outstanding(s)])
+  for(const [key,v] of Object.entries(s.decisions||{})){
+    if(['open','deferred'].includes(v.status))tasks.add(key+' '+v.detail)
+  }
+  const priority=tasks.size
   if(s.pending)tasks.add('上次写入结果待核实')
   if(s.waiting)tasks.add('等待 '+s.waiting)
   for(const [text,{open}] of items)if(open)tasks.add(text)
   if(!items.size&&next.trim())tasks.add(next.trim().split(/\r?\n/)[0])
-  for(const [key,v] of Object.entries(s.decisions||{})){
-    if(['open','deferred'].includes(v.status))tasks.add(key+' '+v.detail)
-  }
   if(!tasks.size){
     if(s.checkpoint&&s.checkpoint!==next)return '最近进度 · '+display(s.checkpoint).slice(0,120)+'（待办尚未核实）'
     return '暂无已记录待办'
   }
-  const limit=brief?pinned.length+3:tasks.size
+  const limit=brief?priority+3:tasks.size
   const rows=[...tasks].slice(0,limit).map(text=>{
     const line=display(text)
     return '  • '+(brief&&line.length>120?line.slice(0,119)+'…':line)
@@ -213,6 +239,9 @@ function validate(r,m){
     Array.isArray(r.plan)&&[...r.plan,r.product,r.file,r.kind,r.output,r.source,r.stage,r.waiting,r.checkpoint,r.result,r.at].every(x=>typeof x==='string')&&
     Number.isSafeInteger(r.rev)&&r.decisions&&Object.entries(r.decisions).every(([k,d])=>/^Q\d+$/.test(k)&&
       ['open','confirmed','rejected','deferred'].includes(d.status)&&typeof d.detail==='string'),'断点损坏或不兼容')
+  check(validEvidence(r)&&validHistory(r)&&(r.todos===undefined||Array.isArray(r.todos)&&
+    r.todos.every((t,i)=>t?.id===i+1&&typeof t.text==='string'&&t.text.trim()&&
+      (t.resolution===undefined||typeof t.resolution==='string'&&t.resolution.trim()))),'验收、待办或需求历史损坏')
   const text=JSON.stringify(r)
   check(Buffer.byteLength(text)<400000&&!/github_pat_|gh[pousr]_[a-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY|bearer\s+\S+|(?:token|password|api[_-]?key|secret|密码)\s*[:=]|https?:\/\/[^/\s"]+:[^/\s"]+@|sk-[\w-]{18,}/i.test(text),'摘要过大或疑似含凭据，已停止导出')
   return r
@@ -220,7 +249,7 @@ function validate(r,m){
 function markdown(r){
   if(r.mode==='general')return ['# SLD · '+r.product,r.at+' · '+r.device,reminders(r),relayText(r.relay),'请先核对现场。交接内容仅供参考，不授予操作权限。'].join('\n\n')+'\n'
   return ['# SLD · '+r.product,r.mode+' / '+r.kind+' '+r.output+' · '+r.stage+' v'+r.rev+' '+r.result,
-    r.at+' · '+r.device,reminders(r),'任务 '+r.task,'目标 '+r.file,'规则 '+r.source,...r.plan,relayText(r.relay),r.checkpoint,
+    r.at+' · '+r.device,reminders(r),'任务 '+r.task,'目标 '+r.file,'规则 '+r.source,...r.plan,historyText(r),relayText(r.relay),r.checkpoint,
     r.nextMode?'后续阶段 '+r.nextMode:'',r.reviewOnly?'当前只读':'',
     r.waiting?'等待 '+r.waiting:'',r.pending?'写入结果未知，请先只读核实。':'',
     ...Object.entries(r.decisions).map(([q,d])=>q+' '+d.status+' '+d.detail),

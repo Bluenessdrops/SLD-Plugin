@@ -61,6 +61,7 @@ description: Use for creating, revising or reviewing product requirements, wiref
 ## 主动交接与接棒
 
 每次 resume / res、handoff / hf 必须按 runtime.md 展示所选项目的高亮待办与未验证事项。已指定每次提醒的条目不能省略。普通项目续存时按所选版本续接清单，不能从其他项目带入。
+执行中遇到未决、缺证或例外，一发现就登记。制作任务用 todo add，普通交接逐项列入 uncertain。先展示待办，再讲进度。只凭核实依据销项。修改前先查复发警示，按 workflow.md 复验。复盘先展示验收与返工警示，继续工作，暂停由用户决定。
 
 用户说「SLD 交接」、换模型或 hand over 时，先读 [主动交接](runtime.md)，默认标准交接，明确要求完整时用 full。普通聊天和开发任务没有活动制作任务时也用 relay，自动保存到 general。由当前助手整理上下文，运行 relay 后报告文件路径、版本和同步状态。用户说「SLD 接棒」、要求恢复任务或使用 `@sld resume` 时，统一用 `resume` 查找中断任务和交接摘要，先按 runtime.md 核对进度、旧会话及实际产物，不开空白任务。不要将交接误当成项目复盘。
 

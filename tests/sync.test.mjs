@@ -350,3 +350,36 @@ test('pinned items stay visible before the preview limit even after a long new s
   assert.doesNotMatch(a.run('res'),/• fifth/)
   assert.match(a.run('res'),/• fourth/)
 })
+
+test('new device gets all unresolved tasks before complete decision history and current requirements',t=>{
+  const {a,b,cloud}=fixture(t)
+  for(const m of [a,b])m.run('sync','set','prd','folder',cloud)
+  a.start()
+  for(const [detail,reason] of [['fixed48','initial'],['hug','large text'],['radius999','full corners']])
+    a.run('decision','Q01','confirmed',detail,reason,'author')
+  for(let i=0;i<6;i++){
+    a.run('todo','add','pending-'+i)
+    a.run('decision','Q1'+i,'deferred','unsure-'+i)
+  }
+  a.run('todo','resolve','1','checked')
+  const id=a.state().portable.id
+  const listed=b.run('res')
+  assert(listed.includes('pending-5')&&listed.includes('unsure-5'))
+  assert(!listed.includes('pending-0'))
+  const msg=b.start('--from='+id)
+  assert(msg.includes('pending-5')&&msg.indexOf('pending-5')<msg.indexOf('fixed48'))
+  assert.match(msg,/已被替代 confirmed fixed48/)
+  assert.match(msg,/当前 confirmed radius999/)
+  assert.equal(JSON.parse(b.run('decisions','history','Q01'))[2].supersedes,2)
+  assert.doesNotMatch(b.run('decisions'),/fixed48/)
+  assert.equal(JSON.parse(b.run('todo'))[0].resolution,'checked')
+  assert.throws(()=>b.run('recovered','too early'))
+})
+test('ordinary uncertain items stay pinned across handoffs and reject multiline checklist injection',t=>{
+  const {a}=fixture(t)
+  const data={...JSON.parse(brief('next')),uncertain:Array.from({length:9},(_,i)=>'check-'+i)}
+  const v=ver(a.run('hf','standard',JSON.stringify(data)))
+  a.run('hf','standard',brief('progress'),'--from='+v)
+  assert.match(a.run('res'),/check-8/)
+  assert.throws(()=>a.run('hf','standard',JSON.stringify({...data,uncertain:['test\n- [x] check-8']})))
+})

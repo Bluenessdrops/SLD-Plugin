@@ -489,3 +489,73 @@ test('coverage checks vertical sizing and ignores hidden and absolute children',
   c.label.layoutPositioning='ABSOLUTE'
   assert.match(await structure(c),/结构项通过/)
 })
+
+test('trial hooks reject changes, stale receipts and missing proof, accept a matching new probe',async t=>{
+  const c=card()
+  c.spec.behavior={basis:'Q01 fixed action',widths:[320,430],icons:['1:3']}
+  const f=uiTask(t,[c]),code=f.run('trial','1:1')
+  const input={description:'[SLD:trial]',code}
+  const rejected=diff=>assert.throws(()=>f.send('use_figma',{...input,...diff}),/副本测试/)
+  rejected({})
+  await f.structure(c)
+  rejected({code:code+' '});rejected({fileKey:'wrong'})
+  f.image(c)
+  assert.throws(f.pass,/自适应场景未验证/)
+  const submit=body=>f.send('use_figma',input)({structuredContent:body})
+  const stamp=code.match(/"([a-f0-9-]+\/1)"/)[1]
+  const data={stamp,cleaned:true,results:[353,320,430].map((w,i)=>({scenario:i?'w'+w:'base',
+    nodes:{'1:1':{w,h:40},'1:3':{w:26,h:40,outside:false,overlap:[]}}}))}
+  assert.match(submit({...data,stamp:'outdated'}),/未验证/)
+  assert.throws(f.pass,/未验证/)
+  assert.match(submit(data),/场景通过/)
+  assert.match(f.pass(),/记录为通过/)
+})
+
+test('design changes preserve decision provenance and priority tasks until explicitly resolved',t=>{
+  const {run}=setup(t)
+  run('decision','Q01','confirmed','fixed','first','brief')
+  run('decision','Q01','confirmed','hug','font grows','user')
+  assert.match(run('decisions','history','Q01'),/font grows/)
+  assert.doesNotMatch(run('decisions'),/fixed/)
+  run('todo','add','真机未验证')
+  run('todo','add','真机未验证')
+  assert.equal(JSON.parse(run('todo')).length,1)
+  assert.match(run('status'),/真机未验证.*|未验证/)
+  assert.throws(()=>run('todo','resolve','1'))
+  assert.doesNotMatch(run('todo','resolve','1','proof'),/真机未验证/)
+})
+
+test('repair and recurrence flow through real hook results, scope, review and handoff without pausing',async t=>{
+  const {run,c,structure,ack,pass,image}=uiTask(t)
+  c.tree.layoutSizingHorizontal='FIXED'
+  await structure(c);await structure(c)
+  assert.throws(()=>run('repair','A001','method','hint'))
+  run('change','fix');run('repair','A001','调整内层','保护受力轴')
+  ack(run('add','review'))
+  c.tree.layoutSizingHorizontal='FILL'
+  await structure(c)
+  assert.equal(JSON.parse(run('review')).acceptance.issues[0].status,'verified')
+  run('change','later')
+  c.tree.layoutSizingHorizontal='FIXED'
+  await structure(c)
+  const summary=JSON.parse(run('review')).acceptance
+  assert.equal(summary.issues[0].occurrences,2)
+  assert.match(summary.warnings[0],/严重警示/)
+  assert(summary.measurements[0].elapsedMs>=0)
+  assert.match(run('checkpoint','recurrence'),/严重警示/)
+  assert.match(run('change','keep going'),/严重警示/)
+  ack(run('add','review'))
+  run('handoff','skip','fixture')
+  await structure(c);image(c)
+  assert.throws(pass,/实测 FIXED/)
+})
+
+test('handoff and missing proof surface without recording a defect',t=>{
+  const f=uiTask(t)
+  const report=JSON.parse(f.run('review')).acceptance
+  assert.equal(report.issues.length,0)
+  assert.match(f.run('checkpoint','check'),/结构待复验/)
+  f.run('todo','add','Independent decision')
+  assert.match(f.run('handoff','status','-'),/Independent decision/)
+  assert.match(f.run('memory','show','P'),/Independent decision/)
+})

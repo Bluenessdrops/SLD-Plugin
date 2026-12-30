@@ -61,6 +61,7 @@ export function sampleRuntime(s,snapshot,phase){
 export function environments(rows){
   return Array.isArray(rows)?rows.filter(r=>r&&typeof r==='object').map(clean):[]
 }
+import {priorities} from './acceptance.mjs'
 export function reviewData(s){
   if(!s.id||(!s.active&&!s.report)||s.route?.mode&&s.route.mode!==(s.mode==='prd'?'prd':'design'))return {status:'no-task'}
   const workflow=s.mode==='prd'?'prd':'design'
@@ -83,7 +84,16 @@ export function reviewData(s){
       if(proof.errors.length)failed++
     }
   }
-  return {workflow,environment:rows,groups:[...groups.values()],structure:{checked,failed}}
+  const measurements=[]
+  if(!s.pending&&s.ui&&s.audit?.rev===s.rev&&s.audit.nonce===s.ui.nonce)
+    for(const [root,r] of Object.entries(s.audit.results)){
+      for(const part of ['structure','trial'])if(r[part]?.call)
+        measurements.push({root,part,elapsedMs:r[part].elapsedMs??null,samples:r[part].samples,
+          failures:r[part].errors?.length,gaps:r[part].gaps?.length})
+    }
+  const extra=s.inspections?.length||Object.keys(s.verification||{}).length||measurements.some(x=>x.part==='trial')?
+    {acceptance:{measurements,warnings:priorities(s),issues:s.inspections||[],unverified:s.verification||{}}}:{}
+  return {...extra,workflow,environment:rows,groups:[...groups.values()],structure:{checked,failed}}
 }
 
 // No GitHub token, project identity or user text goes to the public receiver.

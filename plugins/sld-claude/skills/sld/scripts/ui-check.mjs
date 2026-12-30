@@ -1,4 +1,7 @@
 // Only observations from the designated read-only probe can satisfy structural rules.
+import {validateTrial,trialCode,judge} from './stress.mjs'
+import {missingCheck,clearCheck,checkResult,outstanding} from './acceptance.mjs'
+export {trialCode}
 import {randomUUID} from 'node:crypto'
 const check=(ok,why)=>{if(!ok)throw Error(why)}
 export const isUI=s=>s.file!=='local'&&['extend','concept'].includes(s.mode)
@@ -15,6 +18,13 @@ const validScope=s=>s.ui&&s.ui.file===s.file&&s.ui.version===s.source.id
 export function resetUI(s,replan=false){
   if(!isUI(s))return
   delete s.audit
+  for(const t of s.ui?.targets||[]){
+    if(t.behavior)missingCheck(s,t.root,'trial',t.root+' 自适应场景待复验')
+    if(!replan){
+      missingCheck(s,t.root,'structure',t.root+' 结构待复验')
+      missingCheck(s,t.root,'visual',t.root+' 截图与目检待复验')
+    }
+  }
   s.reads={}
   if(!replan)return
   delete s.ui
@@ -32,9 +42,11 @@ export function setScope(s,input){
   check(list(targets,50)&&targets.length,'请登记 1–50 个目标。')
   const roots=new Set()
   for(const t of targets){
-    check(keys(t,['root','icons','layout','gaps','pads','sample','copy','overlap'])&&id(t.root)&&!roots.has(t.root),'目标缺失、重复或含未知字段。')
+    check(keys(t,['root','icons','layout','gaps','pads','sample','copy','overlap','behavior'])&&id(t.root)&&!roots.has(t.root),'目标缺失、重复或含未知字段。')
     check(t.sample===undefined||typeof t.sample==='boolean','sample 须为布尔值。')
     roots.add(t.root)
+    validateTrial(t,id)
+    if(/^Q\d+$/.test(t.behavior?.basis||''))check(s.decisions?.[t.behavior.basis]?.status==='confirmed','先确认自适应要求的决策依据。')
     check(!s.targets?.exclude.includes(t.root),'排除的根不能纳入写入验收。')
     t.copy??=[]
     t.overlap??=[]
@@ -55,6 +67,13 @@ export function setScope(s,input){
     '请将直接写入入口纳入 scope 的根、布局或图标检查。')
   if(validScope(s)&&JSON.stringify(s.ui.targets)===JSON.stringify(targets))return
   resetUI(s,true)
+  for(const t of targets){
+    if(t.behavior)missingCheck(s,t.root,'trial',t.root+' 自适应场景待验证')
+    if(s.rev){
+      missingCheck(s,t.root,'structure',t.root+' 结构待验证')
+      missingCheck(s,t.root,'visual',t.root+' 截图与目检待验证')
+    }
+  }
   s.ui={file:s.file,version:s.source.id,nonce:randomUUID(),targets}
 }
 
@@ -206,7 +225,10 @@ function inspect(t,tree){
     const [x,,w]=box(t.root),[a,,b]=box(p.id)
     compare(p.id,'距根右侧',x+w-a-b,p.px)
   }
-  return {errors,gaps:checkCoverage(t,tree,covered)}
+  const gaps=checkCoverage(t,tree,covered)
+  const marks=new Set([...tracked,...covered,...t.copy,...t.gaps.flatMap(x=>[x.left,x.right]),...t.pads.map(x=>x.id),t.root])
+  for(const n of map.values())if(n.visible&&(n.type==='TEXT'||geometry.includes(n.type)||usable(n)))marks.add(n.id)
+  return {errors,gaps,marks}
 }
 
 function record(s,root){
@@ -223,6 +245,11 @@ function result(r){
 // Bind both sides of a hook to the same request, file, revision, root and contract.
 export function request(s,kind,input){
   if(!isUI(s)||!validScope(s)||input.fileKey!==s.file||!s.rev||s.pending)return
+  if(kind==='trial'){
+    const root=s.ui.targets.find(t=>t.behavior&&trialCode(s,t.root)===input.code)?.root
+    if(root)return {nonce:s.ui.nonce,rev:s.rev,root,kind}
+    return
+  }
   const root=kind==='inspect'?s.ui.targets.find(t=>probe(s,t.root)===input.code)?.root:input.nodeId
   if(!s.ui.targets.some(t=>t.root===root))return
   if(kind==='inspect'&&input.code===probe(s,root)||kind==='render')
@@ -231,7 +258,12 @@ export function request(s,kind,input){
 export function begin(s,kind,root,call){
   const r=record(s,root)
   // A pending, failed or out-of-order refresh must not recycle old observations.
-  for(const k of kind==='inspect'?['structure','image','visual','renderCall']:['image','visual'])delete r[k]
+  for(const k of kind==='trial'?['trial']:kind==='inspect'?['structure','image','visual','renderCall','trial','trialCall']:['image','visual'])delete r[k]
+  const part=kind==='inspect'?'structure':kind
+  missingCheck(s,root,part,root+' '+part+' 待取得有效回执')
+  if(kind==='inspect'&&s.ui.targets.find(t=>t.root===root).behavior)missingCheck(s,root,'trial',root+' 自适应场景待验证')
+  if(kind!=='trial')missingCheck(s,root,'visual',root+' 截图与目检待验证')
+  r[kind+'Start']=Date.now()
   r[kind+'Call']=call
   if(s.stage==='sample'){
     s.stage='draft';s.sample=null;s.dirty=true;s.waiting||='approval'
@@ -241,17 +273,30 @@ export function observeUI(s,kind,root,call,response,ok){
   const r=record(s,root)
   if(r[kind+'Call']!==call)return '过期回执，未采用。'
   delete r[kind+'Call']
+  const elapsedMs=Math.max(0,Date.now()-r[kind+'Start'])
   if(!ok)return '工具失败，该项未验证。'
   if(kind==='render'){
     if(!response.content?.some(c=>c.type==='image'&&typeof c.data==='string'&&c.data.length))return '缺少截图，未验证。'
+    clearCheck(s,root,'render')
     r.image=call
     return '已取图 '+root+'，请目检后登记 visual。'
   }
   try{
     const data=result(response)
     check(data?.stamp===s.ui.nonce+'/'+s.rev,'版本不符。')
-    const {errors,gaps}=inspect(s.ui.targets.find(t=>t.root===root),data.tree)
-    r.structure={call,errors,gaps}
+    const t=s.ui.targets.find(t=>t.root===root)
+    const part=kind==='trial'?'trial':'structure'
+    const {errors,gaps,samples,marks}=kind==='trial'?judge(t,data):inspect(t,data.tree)
+    const covered=row=>{
+      if(!row.node.split('→').every(k=>marks.has(k)))return false
+      if(part==='structure')return row.rule!=='size'||t.layout.some(l=>l.id===row.node)
+      const group={width:'stretch',icon:'icons',grow:'grow',radius:'pills'}[row.rule]
+      if(group)return t.behavior[group].includes(row.node)
+      return row.rule!=='clip'||[...t.behavior.wrap,...t.behavior.ellipsis].includes(row.node)
+    }
+    checkResult(s,root,part,errors,gaps,elapsedMs,covered)
+    r[part]={call,errors,gaps,elapsedMs,samples}
+    if(kind==='trial')return [...errors.map(e=>'不通过 '+e.message),...gaps.map(g=>'未验证 '+g)].join(' / ')||root+' 已登记自适应场景通过。'
     const failures=[...errors.map(e=>'不通过 '+e),...gaps.map(g=>'未验证 '+g)]
     return failures.length?failures.join(' / '):'目标 '+root+' 已登记的结构项通过，仍需截图与目检。'
   }catch(e){return '未验证，检查工具返回的结构及版本。'+(e instanceof SyntaxError?'':e.message)}
@@ -261,11 +306,12 @@ export function visual(s,root,status,detail){
   check(validScope(s)&&r?.image&&['通过','不通过','未验证'].includes(status)&&detail,'请先取当前目标截图，再 visual 节点 通过|不通过|未验证 "目检说明"。')
   check(!r.visual,'目检已登记，更改结论需重新取图。')
   r.visual={status,detail}
+  checkResult(s,root,'visual',status==='不通过'?[{node:root,rule:'visual',message:'目检未通过'}]:[],status==='未验证'?[root+' 目检待验证']:[],null,new Set([root]))
 }
 export function reportUI(s,sampleOnly=false){
   if(!validScope(s))return [empty]
   const out=[]
-  for(const {root,sample} of s.ui.targets){
+  for(const {root,sample,behavior} of s.ui.targets){
     if(sampleOnly&&sample===false)continue
     const r=s.audit?.nonce===s.ui.nonce&&s.audit.rev===s.rev?s.audit.results[root]:null
     if(!r?.structure)out.push(root+' 结构未验证')
@@ -274,6 +320,10 @@ export function reportUI(s,sampleOnly=false){
       if(!r.structure.gaps)out.push(root+' 旧版结构证据缺少内层检查，请重新 probe')
       else for(const g of r.structure.gaps)out.push(root+' 未验证 '+g)
     }
+    if(behavior){
+      if(!r?.trial)out.push(root+' 自适应场景未验证')
+      else out.push(...r.trial.errors.map(e=>'不通过 '+e.message),...r.trial.gaps.map(g=>'未验证 '+g))
+    }
     if(!r?.image||!r.visual)out.push(root+' 截图或目检未验证')
     else if(r.visual.status!=='通过')out.push(root+' 目检'+r.visual.status)
   }
@@ -281,5 +331,6 @@ export function reportUI(s,sampleOnly=false){
 }
 export function requireUI(s,finishing){
   const issues=reportUI(s,!finishing)
+  if(finishing)issues.push(...outstanding(s))
   check(!issues.length,issues.join(' / '))
 }
