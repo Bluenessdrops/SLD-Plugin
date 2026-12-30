@@ -1,9 +1,11 @@
-// Explicit check only. Never install, mutate a checkout, or send task data.
+// Manual checks verify a pinned release. Automatic discovery is read-only.
+import {home} from './source.mjs'
+import {hash,save} from './notes.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {homedir,tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
-import {spawnSync} from 'node:child_process'
+import {spawnSync,spawn} from 'node:child_process'
 
 const repo='Bluenessdrops/SLD-Plugin'
 const here=path.dirname(fileURLToPath(import.meta.url))
@@ -90,6 +92,79 @@ export function checkUpdate(local=localVersion(),run=command){
   return 'SLD · 本地 '+(known?local:'未知')+' · GitHub '+latest+' · main '+head+
     (revision?'\n本机市场 '+revision:'')+'\n'+status+'仅检查，未安装。'
 }
+// Git-marketplace installations only. No client data is sent. The worker has
+// no install capability and cannot activate plugins, change trust or restart Codex.
+export function codexInstall(root=path.resolve(here,'../../..'),base=codex){
+  try{
+    const info=read(path.join(root,'plugin.json'))
+    const official='https://github.com/'+repo
+    if(info.name!=='sld'||info.repository!==official||!version.test(info.version)||
+      root!==path.join(base,'plugins/cache/selflearning-design/sld',info.version))return
+    const dir=path.join(base,'.tmp/marketplaces/selflearning-design')
+    const origin=read(path.join(dir,'.codex-marketplace-install.json'))
+    if(origin.source!==official+'.git'||!sha.test(origin.revision))return
+    return {info,revision:origin.revision,matching:read(path.join(dir,'plugins/sld/plugin.json')).version===info.version,
+      root,key:path.resolve(base)}
+  }catch{}
+}
+function statePath(env,install,name){
+  const folder=path.join(home(env),'updates','codex-'+hash(install.key))
+  fs.mkdirSync(folder,{recursive:true,mode:0o700})
+  return path.join(folder,name+'.json')
+}
+export function receiptFor(env,install=codexInstall()){
+  if(!install||!install.matching)return
+  try{
+    const r=read(statePath(env,install,'installed'))
+    if(r.version===install.info.version&&r.revision===install.revision&&Number.isSafeInteger(r.at))return r
+  }catch{}
+}
+// The installer calls this only after byte comparison against the pinned package
+// and a fresh native plugin listing. A query or first use never invents a date.
+export function recordInstall(env,revision,install=codexInstall()){
+  if(!install?.matching||install.revision!==revision)throw Error('Unverified SLD installation')
+  const file=statePath(env,install,'installed')
+  const receipt={at:Date.now(),revision,version:install.info.version,summary:install.info.release?.summary}
+  save(file,receipt)
+  return receipt
+}
+export function noteManualCheck(env,latest,install=codexInstall()){
+  if(!install)return
+  try{save(statePath(env,install,'checked'),{at:Date.now(),version:latest.version})}catch{}
+}
+export function backgroundCheck(env,install=codexInstall(),start=spawn,now=Date.now()){
+  if(!install||env.SLD_NO_UPDATE_CHECK==='1')return
+  let fd,lock
+  try{
+    const file=statePath(env,install,'checked')
+    const due=()=>{const t=read(file).at;return !Number.isSafeInteger(t)||now<t||now-t>=3600000}
+    if(!due())return
+    lock=file+'.lock'
+    fd=fs.openSync(lock,'wx',0o600)
+    if(!due())return
+    save(file,{at:now})
+    const child=start(process.execPath,[fileURLToPath(import.meta.url),'--discover',String(now)],{
+      cwd:install.root,stdio:'ignore',windowsHide:true,detached:true,
+      env:{HOME:env.HOME,USERPROFILE:env.USERPROFILE,SystemRoot:env.SystemRoot,SLD_HOME:home(env),
+        CODEX_HOME:install.key,PATH:process.platform==='win32'?env.PATH:'/usr/bin:/bin'}})
+    child.on('error',()=>{})
+    child.unref()
+  }catch{/* Optional discovery cannot affect user work. */}
+  finally{if(fd!==undefined){fs.closeSync(fd);try{fs.unlinkSync(lock)}catch{}}}
+}
+export function discoverPublic(env,at,install=codexInstall(),run=command){
+  if(!install||!Number.isSafeInteger(at))return
+  const file=statePath(env,install,'checked')
+  if(read(file).at!==at)return
+  const url='https://raw.githubusercontent.com/'+repo+'/main/plugins/sld/plugin.json'
+  const data=JSON.parse(run('curl',['-q','--fail','--silent','--max-time','6',url]))
+  if(data.name!=='sld'||data.repository!=='https://github.com/'+repo||!version.test(data.version))return
+  if(read(file).at===at)save(file,{at,version:data.version})
+}
+
 if(process.argv[1]&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
+  if(process.argv[2]==='--discover'){
+    try{discoverPublic(process.env,Number(process.argv[3]))}catch{}
+  }else
   try{console.log(checkUpdate())}catch(e){console.error('SLD · '+e.message);process.exitCode=1}
 }

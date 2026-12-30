@@ -269,3 +269,52 @@ test('manual request stays queued while editing; a subsequent activation never o
   assert.equal(live.installed.version,'0.7.4')
   assert(!cfg.calls.includes('restore'))
 })
+
+test('official marketplace discovery is detached, does not receive project or auth data, and respects 60 minutes',async t=>{
+  const {backgroundCheck,discoverPublic,noteManualCheck}=await import('../plugins/sld/skills/sld/scripts/update.mjs')
+  const {env,root}=setup(t)
+  const info={name:'sld',repository:'https://github.com/Bluenessdrops/SLD-Plugin',version:'0.18.0'}
+  const install={root,key:'codex',info}
+  const calls=[],start=(bin,args,options)=>{calls.push({args,options});return {on(){},unref(){}}}
+  const run=at=>backgroundCheck({...env,MY_PRIVATE_SETTING:'do-not-pass'},install,start,at)
+  run(1000);run(1000+59*60000)
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].options.stdio,'ignore')
+  assert.equal(calls[0].options.detached,true)
+  assert(!JSON.stringify(calls).includes('do-not-pass'))
+  discoverPublic(env,1000,install,(cmd,args)=>{
+    assert.equal(cmd,'curl')
+    assert.equal(args.at(-1),'https://raw.githubusercontent.com/Bluenessdrops/SLD-Plugin/main/plugins/sld/plugin.json')
+    return JSON.stringify(info)
+  })
+  run(1000+hour)
+  assert.equal(calls.length,2)
+  noteManualCheck(env,info,install)
+  run(Date.now())
+  assert.equal(calls.length,2)
+  backgroundCheck({...env,SLD_NO_UPDATE_CHECK:'1'},install,start,Date.now()+hour)
+  assert.equal(calls.length,2)
+})
+test('installation time comes only from the verified matching package, never first use or another source',async t=>{
+  const path=await import('node:path')
+  const {codexInstall,receiptFor,recordInstall}=await import('../plugins/sld/skills/sld/scripts/update.mjs')
+  const {env,root}=setup(t)
+  const place=path.join(root,'.tmp/marketplaces/selflearning-design')
+  const pkg=path.join(root,'plugins/cache/selflearning-design/sld/0.18.0')
+  const info={name:'sld',version:'0.18.0',repository:'https://github.com/Bluenessdrops/SLD-Plugin'}
+  for(const name of [pkg,path.join(place,'plugins/sld')]){
+    fs.mkdirSync(name,{recursive:true})
+    fs.writeFileSync(path.join(name,'plugin.json'),JSON.stringify(info))
+  }
+  const revision='e'.repeat(40)
+  const meta=path.join(place,'.codex-marketplace-install.json')
+  fs.writeFileSync(meta,JSON.stringify({source:'unknown',revision}))
+  assert(!codexInstall(pkg,root))
+  fs.writeFileSync(meta,JSON.stringify({source:info.repository+'.git',revision}))
+  const install=codexInstall(pkg,root)
+  assert.equal(receiptFor(env,install),undefined)
+  assert.throws(()=>recordInstall(env,'f'.repeat(40),install))
+  recordInstall(env,revision,install)
+  assert.equal(receiptFor(env,install).version,info.version)
+  assert(!receiptFor(env,{...install,revision:'a'.repeat(40)}))
+})

@@ -16,6 +16,7 @@ import {external,resourceIntent} from './resources.mjs'
 import {feedbackQuestion,privateFeedback,afterDelivery} from './sharing.mjs'
 import {memory,configureMemory,material,personalRoot,partitioned} from './memory.mjs'
 import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
+import {backgroundCheck} from './update.mjs'
 import {updater,queryVersion} from './releases.mjs'
 import {guideCopy,asText,promptPanel,guide,currentPanel,choosePanel,usedFeature,dismiss} from './guide.mjs'
 import {languageOf,localeOf,message} from './locale.mjs'
@@ -410,9 +411,9 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
     const locale=standalone.find(a=>a.startsWith('--locale='))?.slice(9)||localeOf(host)
     const only=standalone.includes('--only')
     if(host?.updates)return updater(env,{...host.updates,locale:languageOf(host.updates)||locale}).check({manual:true,only})
-    return queryVersion(locale,only,undefined,host?.lookupRelease)
+    return queryVersion(locale,only,undefined,host?.lookupRelease,env)
   }
-  if(standalone[0]==='start'&&host?.updates&&!host.readOnly)queueUpdate(env,host.updates)
+  if(standalone[0]==='start'&&!host?.readOnly)queueUpdate(env,host?.updates)
   const result=execute(args,env,cwd,resolve,sampled,host)
   notifyDelivery(host,env,cwd,args,result)
   if(!standalone.length||['archive','list','verify','sync','help','route','source','memory','material','transfer','review','feedback','learn','external','guide','language'].includes(standalone[0]))return result
@@ -1140,7 +1141,7 @@ function panelHint(card,sid){
 }
 
 function queueUpdate(env,host){
-  if(!host)return
+  if(!host)return backgroundCheck(env)
   try{updater(env,host).schedule()}catch{ /* Never interfere with the requested action. */ }
 }
 export function hook(e,env=process.env,options={}){
@@ -1161,7 +1162,7 @@ export function hook(e,env=process.env,options={}){
     }catch{return context(event,message('unavailable',locale,options.translate))}
   }
   let method
-  if(userTurn&&options.updates&&!options.readOnly&&!pluginCheck(e.prompt||'')&&!readOnlyIntent(e.prompt||'')&&
+  if(userTurn&&(options.updates||options.client==='codex')&&!options.readOnly&&!pluginCheck(e.prompt||'')&&!readOnlyIntent(e.prompt||'')&&
     (tail!==undefined||naturalRequest(e.prompt||'')||current.active))queueUpdate(env,options.updates)
   if(tail===''&&!current.active)return offer('start')
   if(/^(?:配置同步|配置跨设备恢复|configure sync)$/.test(tail||''))return offer('storage')

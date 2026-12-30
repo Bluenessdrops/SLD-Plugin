@@ -4,24 +4,19 @@
 
 用一个 SLD 入口做需求原型或正式 UI。支持 Codex、Antigravity、DeepSeek Harness、Claude Code、Cursor、Gemini CLI 和[豆包](#豆包)，另有 [8 种独立 Skill 安装方式](#其他客户端的-skill-安装)。默认使用[公开 PRD 库](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public)和[公开设计库](https://github.com/Bluenessdrops/SelfLearningDesign-Public)，无需 GitHub 账号。
 
-## `@sld help` 查看指令
+## 0.18.0 · 从这里开始
 
-安装后，在对话框单独发送下面这条指令，随时查看[全部指令和用途](#指令与用途)。
+单独输入 `@sld`，选 **A 做设计**、**B 做需求**、**C 查看帮助**，也可以直接描述任务。已有明确目标时直接说要做什么，例如「把这张原型延展为设置页，先检查长文本和窄屏」。
 
-```text
-@sld help
-```
-
-只想查一条？输入 `@sld help learn` 或 `@sld help prd upd`。查询帮助不会执行指令，也不会中断手头的任务。
-
-| 想做什么 | 在对话中输入 |
+| 常用操作 | 输入 |
 | --- | --- |
-| 整理需求、画原型或出正式 UI | `@sld prd` 或 `@sld design` |
-| 修改已有原型或设计稿 | `@sld prd upd` 或 `@sld design upd` |
-| 更新复盘卡、查看问题或提炼经验 | `@sld review`、`@sld review 03`、`@sld learn 03 06` |
-| 交接或接着上次做 | `@sld handoff` 或 `@sld resume` |
-| 查看、开启或关闭自愿分享 | `@sld feedback status`、`@sld feedback on`、`@sld feedback off` |
-| **更新 SLD 插件** | **`@sld upd`**，有新版时在当前客户端确认安装。也可单独输入 `upd` 或 `update` |
+| 查看版本、本机更新时间和摘要 | `@sld update` 或 `@sld upd` |
+| 查看[全部指令](#指令与用途)或单项说明 | `@sld help` 或 `@sld help learn` |
+| 保存进度、下次接续 | `@sld hf`、`@sld resume` |
+| 复盘、从指定问题提炼经验 | `@sld rev`、`@sld learn 03 06` |
+| 查看反馈状态 | `@sld feedback status` |
+
+首次安装或从旧仓库迁移，请看 [Codex 安装与换源](#codex)。[英文版](README.en.md)提供相同的操作路径。
 
 ## 快速上手
 
@@ -31,30 +26,21 @@
 
 | 想做什么 | 可以这样说 |
 | --- | --- |
-| 梳理需求 | 用 SLD Grill Me 追问会员聊天的关键规则，每次问一个问题，先不要出稿。 |
+| 梳理需求 | 用 SLD 追问会员聊天的关键规则，每次问一个问题，先不要出稿。 |
 | 写 PRD | 用 SLD 把确认过的规则写成 PRD，列出异常、埋点和验收用例。 |
 | 画需求原型 | 用 SLD 画支付流程需求板，把成功、失败和重试规则连到对应控件。 |
 | 做正式 UI | 用 SLD 根据原型先做一张代表稿，等我确认后再延展其他页面。 |
 | 评审或局部修订 | 用 SLD 检查这份设计稿，先列影响上线的问题和修改建议，暂时不要改图。 |
 | 接着上次做 | SLD resume，列出未完成任务和最近进度，先核对上次写入是否成功。 |
 
-**同步完全可选。** 首次制作只提示一次，列出本机检测到的 iCloud Drive、OneDrive、Google Drive 或 Dropbox 候选目录。可选 GitHub 私有库或自定义路径。忽略或选择「暂不配置」即可继续本地保存，随时说「SLD 配置同步」。检测目录不会登录账号，也不能证明云端已同步。多个目录由你选择。
+**同步完全可选。** 首次制作可选择检测到的 iCloud Drive 或 OneDrive。Google Drive、Dropbox 和其他位置可使用自定义目录。选择跳过会先保存在本机。随时可说「SLD 配置同步」。检测到目录不能证明另一端已经收到。
 
-**v0.17.0 指令更新与经验保存**　`@sld upd` 在当前客户端检查并引导安装新版。`review` 和 `learn` 共用一次可选授权。个人副本独立保存。交接后统一用 `resume` 接续。Codex 的 Interrupt 超时调整为 3 秒。
+### 0.18.0 有哪些变化
 
-**v0.16.0 指令用途与免登录投稿**　发送 `@sld help` 查看每条指令的用途。社区投稿默认关闭，首次同意后无需登录 GitHub。本人复盘仍走私有流程。
-
-**v0.15.0 自然语言与单卡复盘**　可直接描述需求，或用 `prd upd` 和 `design upd` 修改已有稿件。用 `@sld review 03` 查看问题历史，点击右侧稿号定位画框。
-
-**v0.14.0 写入范围与验收**　只讨论时暂停制作，接手时保留等待状态。改变计划或关键需求后重验代表稿。已有 Figma 文件需先登记节点并查实物。正式 UI 用结构回读和逐目标目检验收，原型独立按绘制与验收章节复查。更新后请新开会话，按[设计流程](plugins/sld/skills/sld/workflow.md)或[原型流程](plugins/sld/skills/sld/prd.md)操作。检查覆盖明确的入口和已登记的结构，无法判断任意脚本的全部副作用。无钩子或缺少回执时列明未验证项。
-
-**v0.13.1 普通交接**　普通聊天或开发时说「SLD 交接」，也会按已配置的唯一或共同目标保存到 SLD/general/history。若没有配置或目标不同，先保存在本机。可用 `sync set general local` 仅存本机，`sync set general inherit` 恢复继承。另一端配置同一存储后说「SLD 接棒」。仅主动交接时保存摘要。
-
-**v0.13.0 主动交接**　额度快用完时说「SLD 交接，准备换 Gemini」。默认整理目标、进度、约束、资源和下一步。「SLD 完整交接」还会记录决策依据和失败方案，原话摘录需另行授权。接收端说「SLD 接棒」。两端需共享同步目标，或手动附上生成的 handoff.md。默认仅本地保存，不自动备份聊天全文。
-
-**v0.12.0 新增跨设备恢复。** 支持运行插件脚本的客户端默认在本机保存进度。同机换对话时回到原项目目录说 `SLD resume`。换电脑前，在两端说「SLD 配置跨设备恢复」，为 PRD 或设计选择同一个 iCloud Drive、OneDrive、自定义同步目录或本人 GitHub 私有库。也可以说「SLD 导出接力文件」，手动传递 Markdown。
-
-同步的明文摘要包含任务目标、计划、进度和已登记的决定。原始聊天、项目文件和操作权限不会随摘要转移。接管前请确认旧会话已停止，并核对新设备看到的保存时间。
+- **交接**　断点保留已完成工作、需求变化、决策依据、未解决问题与文件引用。接力先看高亮待办，读完交接并核对实际文件。旧版本缺少的证据仍标记为未验证。
+- **设计**　按组件用途测量宽窄变化和长文本表现，检查内层固定尺寸、截断、图标比例和全圆角变量。重复问题会进入复盘，修复后再发生的错误单独警示。自动检查不能替代实际画布复核。
+- **需求**　先搭出可讨论的原型，在确认一轮改动后集中更新。区分待定、占位和已确认状态。
+- **复盘和归档**　同一需求增量更新。`review` 整理发生了什么，`learn` 提炼候选经验。确认收尾后 `archive` 汇总可找到的项目记录，生成本地总复盘。`list archives` 中可选取归档继续，归档项目从活动列表隐藏。归档索引保留在本机，不能代替原稿备份。
 
 ## SLD 如何运转
 
@@ -92,45 +78,67 @@
 
 ### 指令与用途
 
-单独发送 `@sld` 或 `@sld help` 查看全部指令。用 `@sld help prd upd` 或 `@sld prd upd --help` 单查一条。查询只显示用途，保留当前任务。指令保持英文。指令帮助和首次反馈授权提供简体中文和英语。优先采用客户端界面语言，未提供时跟随对话语言。中文界面显示简体中文，其他界面显示英语。
+使用 `@sld help` 查全部指令，或用 `@sld help rev 03` 查单项说明。帮助只读。旧的 `design upd` 和 `prd upd` 仍可识别，修改已有成果直接说需要改动的内容即可。需求流程默认追问关键遗漏，随时可以停止。
+
+### 常用入口
 
 | 指令 | 用途 |
 | --- | --- |
-| `@sld prd` | 梳理需求，编写 PRD 或绘制原型 |
-| `@sld prd upd` / `@sld prd update` | 更新已有需求或原型，也可按 UI 反推 |
-| `@sld design` | 制作正式 UI，或基于现有设计延展新页面 |
-| `@sld design upd` / `@sld design update` | 修改已有设计稿，也可按 PRD 调整 |
-| `@sld review` | 汇总本次交付，同一需求持续更新一张复盘卡 |
-| `@sld review 03` | 查询问题 03 的原因、改法和状态变化 |
-| `@sld upd` / `@sld update` | 检查并更新当前客户端的 SLD 插件，有新版时确认安装 |
-| `@sld grill me` | 通过逐项提问澄清需求和边界 |
-| `@sld handoff` | 整理当前进度、决定和后续工作，供交接 |
-| `@sld resume` | 查找中断任务或交接摘要，核对进度后接着做 |
-| `@sld memory` | 查看项目已有的交接摘要 |
-| `@sld material` | 从已绑定的私有库读取指定参考资料 |
-| `@sld transfer` | 查看或迁移旧版项目断点 |
-| `@sld learn` | 提炼并保存经验，可追加一个或多个复盘问题号 |
-| `@sld feedback status` | 查看复盘统计与脱敏经验的公开分享偏好 |
-| `@sld feedback on` | 一并开启复盘统计与脱敏经验的公开分享 |
-| `@sld feedback off` | 停止两类公开分享，保留个人副本 |
+| `@sld update` / `@sld upd` | 查看当前版本、本机更新时间和摘要，有新版时选择是否更新 |
 | `@sld help` | 列出指令用途，或加指令名查看单条说明 |
 
-例如，`@sld prd upd from UI` 按设计稿更新原型，`@sld design upd from PRD` 按需求或原型调整设计稿。
+### 设计
 
-`@sld review 03` 中的 `03` 可换成其他问题号。点击复盘卡右侧的稿号可定位到对应主题的 Figma 画框。失效问题保留编号和记录。
+| 指令 | 用途 |
+| --- | --- |
+| `@sld design` / `@sld des` | 新建设计、修改或延展 UI，也可从断点继续 |
 
-使用 `@sld learn` 提炼本次经验，或用 `@sld learn 03 06` 提炼指定问题。复盘和经验首先保存在你的原平台。Figma 同需求原位更新，无法写入平台时先生成 Markdown 再让你选择保存位置，下次沿用。
+### 需求与原型
 
-指令忽略大小写。更新稿件用 `prd upd` 或 `design upd`，后缀也可写 `update`。参考来源和修改范围可以自由描述。支持直接输入的客户端可省略前缀，其他客户端使用各自入口，如 `$sld:sld`、`/sld:sld` 或 `/sld`。插件更新保留已有设置。若客户端要求重启或重新信任钩子，请按提示操作。
+| 指令 | 用途 |
+| --- | --- |
+| `@sld prd` | 梳理或更新需求，编写 PRD 或绘制原型，可从断点继续 |
 
-#### 你的反馈如何帮助改进 SLD
+### 断点与接力
 
-SLD 不会擅自读取私人资料。反馈中不含原稿、项目名、账号、链接、对话、用量或私有记录。首次主动使用 `review` 或 `learn` 时，支持社区投稿的客户端会提供一次选择，无需登录 GitHub。
+| 指令 | 用途 |
+| --- | --- |
+| `@sld handoff` / `@sld hf` | 整理当前进度、决定和后续工作，供交接 |
+| `@sld resume` / `@sld res` | 查找中断任务或交接摘要，核对进度后接着做 |
+| 设置保存位置 | 直接说「SLD 配置同步」 |
+| `@sld memory` | 查看项目已有的交接摘要 |
+| `@sld transfer` | 查看或迁移旧版项目断点 |
 
-- **仅自己保留**（默认）　个人副本照常保存。拒绝或跳过后，SLD 不会反复询问。
-- **同意帮助改进SLD**　从本次起，主动使用这两条指令时，分享客户端、模型和 SLD 版本等运行信息，以及复盘结构检查统计或脱敏改写的通用经验。反馈帮助维护者发现常见问题。通过[接收服务](https://sld-feedback-intake.tastybush64.chatgpt.site)校验后，机器人会将反馈发布到 [GitHub 公开反馈库](https://github.com/Bluenessdrops/SelfLearningDesign-Feedback)。你和其他人都能查看。
+### 复盘、学习与归档
 
-同一设备、身份、目标和范围共用一次选择，切换语言不用重新授权。旧版仅同意统计的用户不会自动分享经验。用 `@sld feedback status` 查看偏好，`@sld feedback on` 开启两项，`@sld feedback off` 停止后续分享。已发布内容会保留。维护者按工作流使用私有库，私有写入失败时保留本地副本。社区投稿经维护者复核、采纳并发布为规则后才影响出图。
+| 指令 | 用途 |
+| --- | --- |
+| `@sld review` / `@sld rev` | 汇总本次交付，同一需求持续更新一张复盘卡 |
+| `@sld review 03` / `@sld rev 03` | 查询问题 03 的原因、改法和状态变化 |
+| `@sld learn` | 提炼并保存经验，可追加一个或多个复盘问题号 |
+| `@sld archive` / `@sld arc` | 封存当前项目并生成项目总复盘 |
+| `@sld list archives` / `@sld list arc` | 查看归档，在列表中选择版本或继续工作 |
+
+### 外部资源
+
+| 指令 | 用途 |
+| --- | --- |
+| 收藏、学习或推荐 | 贴链接说「收藏这个 Skill」「学习这个项目」或「推荐给 SLD」 |
+| `@sld material` | 从已绑定的私有库读取指定参考资料 |
+
+### 反馈设置
+
+| 指令 | 用途 |
+| --- | --- |
+| `@sld feedback status` | 查看私有反馈的授权和接收状态 |
+| `@sld feedback on` | 查看并确认复盘、经验、归档与验收的分享范围 |
+| `@sld feedback off` | 停止后续分享，保留个人副本 |
+
+### 反馈、语言与外部资源
+
+**本版默认保留个人结果。** 私有反馈接收和社区推荐仅通过离线模拟验证，发行包未启用真实上传。`feedback on` 不能让不可用的服务自动接收数据。授权与推荐独立，推荐公开资源不会打开长期分享。可在本机收藏公开链接、记录学习进度，候选经验须经审核才能进入公用规范。
+
+操作入口内置简体中文与英文。其他语言由支持该能力的助手按当前面板翻译，校验失败回退英文。动作、编号、账号路径、链接和项目内容不交给翻译接口。自然语言识别目前测试中文和英文。
 
 ## 复制到当前客户端
 
@@ -152,7 +160,7 @@ https://github.com/Bluenessdrops/SLD-Plugin
 
 ```text
 请为当前客户端安装或更新 SelfLearningDesign（SLD），仓库是 https://github.com/Bluenessdrops/SLD-Plugin 。先核实当前客户端、Git 和 Node.js 18+，阅读仓库 main 分支 README 的对应安装步骤，只处理本客户端，保留已有知识库配置和其他插件。
-• Codex 用官方插件市场命令安装 sld@selflearning-design，已有市场则先刷新。
+• Codex 用官方插件市场命令安装 sld@selflearning-design，已有市场先核对来源，旧地址先备份再换源。
 • Google Antigravity 用干净的仓库副本执行 node install.mjs agy。
 • DeepSeek Harness 优先通过内置插件管理器安装这个 GitHub 仓库的原生插件。若只能使用桌面端外部命令，请给出我退出应用后可直接粘贴的一条命令，不要替我退出。不要自动退回仅技能版。
 • Claude Code 使用仓库的 Claude 插件市场，Cursor 执行 node install.mjs cursor，Gemini CLI 使用扩展安装命令。
@@ -180,21 +188,25 @@ https://github.com/Bluenessdrops/SLD-Plugin
 
 ### Codex
 
-在终端运行以下命令。已添加市场的用户跳到下一组。
+首次安装使用 Git 市场。先保存正在进行的工作。已安装时运行 `codex plugin list -m selflearning-design --json` 核对来源和版本。
 
 ```sh
 codex plugin marketplace add Bluenessdrops/SLD-Plugin
 codex plugin add sld@selflearning-design
 ```
 
-从旧版升级时刷新市场并安装新版。
+**旧地址换源**　如果来源仍为 `Bluenessdrops/SelfLearningDesign-Plugin`，请先备份原插件和本地修改，确认该市场只含 SLD。执行 `codex plugin marketplace remove selflearning-design` 移除旧市场，再运行上面的两条安装命令。只刷新旧市场无法换源。
+
+**已使用新地址**　查询 `@sld upd` 后确认需要升级，等当前工作结束并保留可恢复的旧版，再执行以下命令。
 
 ```sh
 codex plugin marketplace upgrade selflearning-design
 codex plugin add sld@selflearning-design
 ```
 
-在 [Hooks 设置或 CLI 的 /hooks](https://learn.chatgpt.com/docs/hooks) 中审阅 SLD 的 8 个钩子，再决定是否信任。升级后检查有无待确认项。旧版 `sld-local` 与新版只启用一个。新建会话后再选择技能。
+新开会话后核对版本。若 Codex 标记 SLD 钩子待审阅，在 Hooks 设置或 CLI 的 `/hooks` 中逐项核对这 8 个钩子，信任由你决定。不要同时启用旧版 `sld-local`。
+
+官方 Git 市场安装的 Codex 版在使用时可后台查询公开版本，每小时至多一次。可用 `SLD_NO_UPDATE_CHECK=1` 关闭。手动查询不受该间隔限制，缺少安装记录会显示“暂无记录”。自动切换和回滚仍需宿主提供安全的空闲时段与可验证的恢复能力。本版 Codex 安装使用上述原生流程。如需回退，在隔离目录先验证留存的原版市场，再从它重装。不要覆盖个人资料目录。
 
 ### Google Antigravity（AGY）
 
@@ -387,7 +399,9 @@ node scripts/sld.mjs material design projects/Example/reference.png
 
 <a id="recovery"></a>
 
-## 跨设备断点 · 0.12.0
+## 跨设备断点
+
+在首次制作时按可用情况选择 iCloud、OneDrive、其他云盘或自定义目录、本机存储，也可跳过。跳过后先留在本机，满 7 天、1 个月、3 个月后在工作停顿时提醒，逾期合并。明确选本机后停止提醒。要更改时说「SLD 配置同步」。已有记录不会自动迁移。
 
 用户可以说「SLD 配置跨设备恢复」「SLD 导出接力文件」「SLD resume」。未选择外部存储时仅保存在本机。首次制作简短说明可选项，不等待配置。用户要求配置时运行 `sync detect` 和 `sync status`，列出可用路径并说明明文同步范围。只有用户明确选定后才执行 `sync set`。在每台设备分别设置，以下以 prd 为例，设计换为 design。
 
@@ -419,7 +433,7 @@ node scripts/sld.mjs material design projects/Example/reference.png
        本机任务断点 → 核实旧会话停止 → 接管并检查待核写入
 ```
 
-可以直接说「用 SLD 先给我两张代表稿，确认前不要建组件或变量」「用 SLD grill me 梳理新需求」或「用 SLD resume 列出当前目录的中断任务」。只评审时直接给发现。PRD 问询由新版需求库内置。小改直接执行，已有明确授权不重复问。
+可以直接说「用 SLD 先给我两张代表稿，确认前不要建组件或变量」「用 SLD 梳理新需求」或「用 SLD resume 列出当前目录的中断任务」。只评审时直接给发现。PRD 问询由新版需求库内置。小改直接执行，已有明确授权不重复问。
 
 [断点说明](plugins/sld/skills/sld/runtime.md)包括同机接管、等待、决策和异地同步。原会话用 status。新会话在相同工作目录和 SLD_HOME 下用 resume ID 查看，旧任务已停止且用户要求接力后再 takeover。跨设备按用户选择同步断点摘要，不复制会话、授权或回执。无脚本的客户端手动交接。已识别的 Figma 操作可拦截，无法覆盖任意脚本、手工操作或判断用户是否真实授权。
 

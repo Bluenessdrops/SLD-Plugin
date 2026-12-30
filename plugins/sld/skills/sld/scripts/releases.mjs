@@ -5,7 +5,7 @@ import path from 'node:path'
 import {hash,read,save} from './notes.mjs'
 import {home} from './source.mjs'
 import {displayLocale} from './locale.mjs'
-import {localVersion,readRelease} from './update.mjs'
+import {localVersion,readRelease,receiptFor,noteManualCheck} from './update.mjs'
 
 const repo='Bluenessdrops/SLD-Plugin'
 const hour=3600000
@@ -52,10 +52,10 @@ export function formatVersion(view){
 }
 // The standalone command cannot infer installation time, permissions or a loaded
 // session from a manifest. The native client owns installation and confirmation.
-export function queryVersion(locale,only=false,local=localVersion(),lookup=readRelease){
+export function queryVersion(locale,only=false,local=localVersion(),lookup=readRelease,env=process.env){
   let latest
-  try{latest=release(lookup())}catch{}
-  return formatVersion(versionView({loaded:local,installed:local,latest,offline:!latest,locale,only}))
+  try{latest=release(lookup());noteManualCheck(env,latest)}catch{}
+  return formatVersion(versionView({loaded:local,installed:local,receipt:receiptFor(env),latest,offline:!latest,locale,only}))
 }
 function allowed(host,live){
   return host.client==='codex'&&live?.official===true&&valid(live.installed)&&live.modified===false&&

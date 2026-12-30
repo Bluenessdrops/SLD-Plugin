@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sld",
-  "version": "0.17.2",
+  "version": "0.18.0",
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "SelfLearningDesign · 输入 @sld help 查看指令。直接描述需求，或用 prd、design、review、learn 和 resume。",
   "author": {
@@ -14,7 +14,7 @@
       "interface": {
         "displayName": "SLD · SelfLearningDesign",
         "shortDescription": "需求原型与 UI 设计 · @sld help 查看指令",
-        "longDescription": "@sld help 查看全部指令和用途，@sld help learn 单查一条。\n\n可直接描述需求，也可输入指令。\n@sld prd 整理需求、画原型，@sld design 出正式 UI。加 upd 修改已有稿件。\n@sld review 更新复盘，@sld review 03 查问题，@sld learn 03 提炼经验。\n@sld handoff 交接，@sld resume 接续任务。\n@sld feedback status 查看分享设置，on 开启，off 关闭。\n@sld upd 更新当前客户端的 SLD 插件。",
+        "longDescription": "输入 @sld 选择 @sld design 做设计或 @sld prd 做需求，也可直接描述目标。@sld help 查看分组帮助。\n@sld handoff 保存进度，@sld resume 接力，@sld review 复盘，@sld learn 提炼经验，@sld archive 归档。\n@sld feedback status 查看反馈状态。@sld update 查询版本。",
         "developerName": "Bluenessdrops",
         "category": "Design",
         "capabilities": [
@@ -28,6 +28,13 @@
           "检查这个需求原型的状态和异常分支。"
         ]
       }
+    }
+  },
+  "release": {
+    "important": true,
+    "summary": {
+      "zh-CN": "新增断点待办追踪、布局适配检查和项目归档。首次使用可直接选择设计或需求。",
+      "en": "Track open handoff items, check responsive layouts and archive projects. Choose design or requirements when you start."
     }
   }
 }
