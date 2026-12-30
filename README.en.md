@@ -138,7 +138,7 @@ Copy the following prompt into the client you want to use. Clients with shell ac
 
 ```text
 Please install this plugin for me.
-https://github.com/Bluenessdrops/SelfLearningDesign-Plugin
+https://github.com/Bluenessdrops/SLD-Plugin
 
 Detect my current client and install only its version from the README. Preserve my settings.
 For Doubao, build the personal plugin locally and check the two public revisions. Leave login and upload to me.
@@ -152,7 +152,7 @@ Keep passwords and access tokens out of chat. Review permission and trust prompt
 
 ```text
 Install or update SelfLearningDesign (SLD) for the current client only.
-https://github.com/Bluenessdrops/SelfLearningDesign-Plugin
+https://github.com/Bluenessdrops/SLD-Plugin
 
 Check the client, Git, and Node.js 18+ first. Follow the English README on the main branch. Preserve my knowledge base configuration and other plugins.
 • For Codex, use the official marketplace commands to install sld@selflearning-design. Refresh the marketplace first if it already exists.
@@ -186,7 +186,7 @@ Except for Doubao, local workflows require Git, Node.js 18 or later, HTTPS acces
 Run these commands in a terminal. If you already added the marketplace, use the upgrade commands below.
 
 ```sh
-codex plugin marketplace add Bluenessdrops/SelfLearningDesign-Plugin
+codex plugin marketplace add Bluenessdrops/SLD-Plugin
 codex plugin add sld@selflearning-design
 ```
 
@@ -204,8 +204,8 @@ Review the eight SLD hooks in [Hooks settings or the CLI’s /hooks menu](https:
 Run these commands in an empty directory. The installer writes the skill and native hooks to your [personal plugins directory](https://antigravity.google/docs/plugins/) at `~/.gemini/config/plugins/sld`. The standalone agy CLI is optional.
 
 ```sh
-git clone --depth 1 https://github.com/Bluenessdrops/SelfLearningDesign-Plugin.git
-node SelfLearningDesign-Plugin/install.mjs agy
+git clone --depth 1 https://github.com/Bluenessdrops/SLD-Plugin.git
+node SLD-Plugin/install.mjs agy
 ```
 
 Check SLD and its hooks under **Customizations → Installed**. Reopen your workspace and start a new chat. Make sure AGY can run `node`. To update, rerun the installer from a clean, up-to-date checkout. It skips identical installs and keeps a backup when upgrading. It stops if it finds an unmanaged directory with the same name, local file edits, or symbolic links.
@@ -215,22 +215,22 @@ Check SLD and its hooks under **Customizations → Installed**. Reopen your work
 If the built-in plugin manager accepts GitHub packages, paste the address below into its install field. Review the package, install it, and restart the app. The repository root contains a native DSH package with the skill and tool checks. No Codex bridge is required.
 
 ```text
-github:Bluenessdrops/SelfLearningDesign-Plugin#main
+github:Bluenessdrops/SLD-Plugin#main
 ```
 
 You can also use the command line. For [Desktop](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.md#bundled-command-runtime), open the app at least once and quit it fully before using the bundled `dsh` command. Avoid editing its profile while the app is running.
 
 ```sh
-dsh plugin --profile desktop add github:Bluenessdrops/SelfLearningDesign-Plugin#main
+dsh plugin --profile desktop add github:Bluenessdrops/SLD-Plugin#main
 ```
 
 On Windows, if `dsh` is unavailable in the terminal and you installed Desktop in its default location, paste this line into PowerShell.
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add "github:Bluenessdrops/SelfLearningDesign-Plugin#main"
+& "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add "github:Bluenessdrops/SLD-Plugin#main"
 ```
 
-For the [CLI](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md), replace `desktop` with your active profile, such as `web` or `headless`. If the download fails, clone the repository to a permanent location and replace the package address with the local path `./SelfLearningDesign-Plugin`. Keep the checkout in place. Respect runtime compatibility checks.
+For the [CLI](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md), replace `desktop` with your active profile, such as `web` or `headless`. If the download fails, clone the repository to a permanent location and replace the package address with the local path `./SLD-Plugin`. Keep the checkout in place. Respect runtime compatibility checks.
 
 <details>
 <summary>Skill-only installation without automatic checks</summary>
@@ -250,13 +250,13 @@ dsh plugin --profile desktop update dsh-selflearning-design
 In a Claude Code terminal session, use the following command on [version 2.1.275 or later](https://code.claude.com/docs/en/plugins/install). The marketplace points to the [self-contained Claude plugin](plugins/sld-claude). Do not load the repository root as a Claude plugin.
 
 ```
-/plugin install sld --marketplace Bluenessdrops/SelfLearningDesign-Plugin
+/plugin install sld --marketplace Bluenessdrops/SLD-Plugin
 ```
 
 Alternatively, use these two shell commands. Skip the first line if you already added the marketplace.
 
 ```sh
-claude plugin marketplace add Bluenessdrops/SelfLearningDesign-Plugin
+claude plugin marketplace add Bluenessdrops/SLD-Plugin
 claude plugin install sld@selflearning-design
 ```
 
@@ -267,15 +267,15 @@ claude plugin marketplace update selflearning-design
 claude plugin update sld@selflearning-design
 ```
 
-**Claude Chat and Cowork** users with access to [Customize → Plugins → Add marketplace](https://support.claude.com/en/articles/13837440-use-plugins-in-claude) can add `Bluenessdrops/SelfLearningDesign-Plugin` there, install SLD and select it from the skills menu. Web and desktop Chat cannot run hooks. Use them for advice based on accessible public material only. Verify Node.js, Git, source access and hooks separately inside Cowork. A local terminal install does not add a plugin to your chat account.
+**Claude Chat and Cowork** users with access to [Customize → Plugins → Add marketplace](https://support.claude.com/en/articles/13837440-use-plugins-in-claude) can add `Bluenessdrops/SLD-Plugin` there, install SLD and select it from the skills menu. Web and desktop Chat cannot run hooks. Use them for advice based on accessible public material only. Verify Node.js, Git, source access and hooks separately inside Cowork. A local terminal install does not add a plugin to your chat account.
 
 ### Cursor
 
 From an empty directory, install a [local Cursor plugin](https://github.com/cursor/plugins/blob/main/create-plugin/skills/create-plugin-scaffold/SKILL.md) under `~/.cursor/plugins/local/sld`.
 
 ```sh
-git clone --depth 1 https://github.com/Bluenessdrops/SelfLearningDesign-Plugin.git
-node SelfLearningDesign-Plugin/install.mjs cursor
+git clone --depth 1 https://github.com/Bluenessdrops/SLD-Plugin.git
+node SLD-Plugin/install.mjs cursor
 ```
 
 Reload the window. Check the plugin and its six [hooks](https://cursor.com/docs/hooks). Open a single-root workspace and start a new Agent conversation with `Use SLD to review this image`. Run skill commands from the first workspace root. The installer resolves absolute paths, so reinstall after moving the plugin. To update, rerun the installer from a fresh checkout.
@@ -285,7 +285,7 @@ Reload the window. Check the plugin and its six [hooks](https://cursor.com/docs/
 Use the [extension installer](https://geminicli.com/docs/extensions/reference/) in your shell and review access requests. In a new session, check `/extensions list`, `/skills list` and `/hooks panel` for the extension, the skill and five hooks. Try `/sld Review this screen`. The extension includes the skill.
 
 ```sh
-gemini extensions install https://github.com/Bluenessdrops/SelfLearningDesign-Plugin
+gemini extensions install https://github.com/Bluenessdrops/SLD-Plugin
 ```
 
 Update with `gemini extensions update sld` and restart the CLI. [Google is transitioning Gemini CLI to Antigravity](https://geminicli.com/). Use the extension where Gemini CLI is still available. Antigravity users should follow the AGY instructions above.
@@ -297,8 +297,8 @@ SLD uses the [standard personal plugin format](https://open.doubao.com/document/
 **1. Build from GitHub** in an empty directory. The exporter fetches both public libraries anonymously and ignores local SLD settings. It creates a separate `sld-doubao` project outside the repository.
 
 ```sh
-git clone --depth 1 https://github.com/Bluenessdrops/SelfLearningDesign-Plugin.git
-node SelfLearningDesign-Plugin/install.mjs doubao --output .
+git clone --depth 1 https://github.com/Bluenessdrops/SLD-Plugin.git
+node SLD-Plugin/install.mjs doubao --output .
 cd sld-doubao
 ```
 
@@ -326,11 +326,11 @@ Use SLD prd to write requirements from this mockup.
 
 **Capabilities and updates.** The single skill can use the shared routing script when Node.js is available, or follow the written routing rules. Doubao reads relevant sections of bundled public snapshots. Private profiles, live GitHub refresh and enforced hooks are unavailable. File access, image generation and Figma depend on the tools and permissions in the actual session.
 
-Keep your original project and `project.json`. Run the following from the parent of `SelfLearningDesign-Plugin` and `sld-doubao`. The exporter preserves local binding and sync records and stops on unrecognized edits. Check the same account and project ID before running `dbx upload` again from the project folder. Keep bound projects private.
+Keep your original project and `project.json`. Run the following from the parent of `SLD-Plugin` and `sld-doubao`. The exporter preserves local binding and sync records and stops on unrecognized edits. Check the same account and project ID before running `dbx upload` again from the project folder. Keep bound projects private.
 
 ```sh
-git -C SelfLearningDesign-Plugin pull --ff-only
-node SelfLearningDesign-Plugin/install.mjs doubao --output .
+git -C SLD-Plugin pull --ff-only
+node SLD-Plugin/install.mjs doubao --output .
 cd sld-doubao
 dbx config list
 ```
@@ -340,8 +340,8 @@ dbx config list
 These packages include the skill and local scripts. **No automatic tool blocking.** The client needs Node.js and Git access. Follow the [PRD workflow](plugins/sld/skills/sld/prd.md) or [design workflow](plugins/sld/skills/sld/workflow.md). This example installs the GitHub Copilot version. For another client replace `copilot` at the end of the second line with one target below.
 
 ```sh
-git clone --depth 1 https://github.com/Bluenessdrops/SelfLearningDesign-Plugin.git
-node SelfLearningDesign-Plugin/install.mjs copilot
+git clone --depth 1 https://github.com/Bluenessdrops/SLD-Plugin.git
+node SLD-Plugin/install.mjs copilot
 ```
 
 | Client | Installer argument | Default skill location |

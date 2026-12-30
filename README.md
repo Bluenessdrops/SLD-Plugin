@@ -138,7 +138,7 @@ SLD 不会擅自读取私人资料。反馈中不含原稿、项目名、账号�
 
 ```text
 请帮我安装 SelfLearningDesign（SLD）。
-https://github.com/Bluenessdrops/SelfLearningDesign-Plugin
+https://github.com/Bluenessdrops/SLD-Plugin
 
 识别当前客户端，只按 README 安装对应版本，保留已有配置。
 如果是豆包，只在本地生成个人插件工程，核对两个公开库的版本。登录和上传由我完成。
@@ -151,7 +151,7 @@ https://github.com/Bluenessdrops/SelfLearningDesign-Plugin
 <summary>展开查看详细安装提示词（适合升级或保留已有配置）</summary>
 
 ```text
-请为当前客户端安装或更新 SelfLearningDesign（SLD），仓库是 https://github.com/Bluenessdrops/SelfLearningDesign-Plugin 。先核实当前客户端、Git 和 Node.js 18+，阅读仓库 main 分支 README 的对应安装步骤，只处理本客户端，保留已有知识库配置和其他插件。
+请为当前客户端安装或更新 SelfLearningDesign（SLD），仓库是 https://github.com/Bluenessdrops/SLD-Plugin 。先核实当前客户端、Git 和 Node.js 18+，阅读仓库 main 分支 README 的对应安装步骤，只处理本客户端，保留已有知识库配置和其他插件。
 • Codex 用官方插件市场命令安装 sld@selflearning-design，已有市场则先刷新。
 • Google Antigravity 用干净的仓库副本执行 node install.mjs agy。
 • DeepSeek Harness 优先通过内置插件管理器安装这个 GitHub 仓库的原生插件。若只能使用桌面端外部命令，请给出我退出应用后可直接粘贴的一条命令，不要替我退出。不要自动退回仅技能版。
@@ -183,7 +183,7 @@ https://github.com/Bluenessdrops/SelfLearningDesign-Plugin
 在终端运行以下命令。已添加市场的用户跳到下一组。
 
 ```sh
-codex plugin marketplace add Bluenessdrops/SelfLearningDesign-Plugin
+codex plugin marketplace add Bluenessdrops/SLD-Plugin
 codex plugin add sld@selflearning-design
 ```
 
@@ -201,8 +201,8 @@ codex plugin add sld@selflearning-design
 在一个空目录中执行以下命令。安装器把技能与原生钩子放到 [个人插件目录](https://antigravity.google/docs/plugins/) `~/.gemini/config/plugins/sld`。无需单独安装 agy CLI。
 
 ```sh
-git clone --depth 1 https://github.com/Bluenessdrops/SelfLearningDesign-Plugin.git
-node SelfLearningDesign-Plugin/install.mjs agy
+git clone --depth 1 https://github.com/Bluenessdrops/SLD-Plugin.git
+node SLD-Plugin/install.mjs agy
 ```
 
 在 Customizations 的 Installed 中检查 SLD 和钩子，重新打开工作区并新建会话。确保 AGY 能调用 `node`。更新时在干净的最新副本中重跑安装器。相同版本可重复执行，更新前会保留上次安装的备份。遇到已有同名目录、手动改动或符号链接时停止，不会覆盖旧文件。
@@ -212,22 +212,22 @@ node SelfLearningDesign-Plugin/install.mjs agy
 优先使用内置插件管理器，把下面的包地址粘贴到支持 GitHub 来源的安装框，审阅后安装并重启对应应用。仓库根目录提供原生 DSH 插件包，包含技能和工具检查，不需要另装 Codex 桥接插件。
 
 ```text
-github:Bluenessdrops/SelfLearningDesign-Plugin#main
+github:Bluenessdrops/SLD-Plugin#main
 ```
 
 也可使用命令行。[桌面端要求](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.md#bundled-command-runtime)先启动过应用并完全退出，再用桌面版自带的 `dsh` 执行。桌面应用开着时请勿直接写入它的配置。
 
 ```sh
-dsh plugin --profile desktop add github:Bluenessdrops/SelfLearningDesign-Plugin#main
+dsh plugin --profile desktop add github:Bluenessdrops/SLD-Plugin#main
 ```
 
 Windows 默认安装位置下，若终端找不到 `dsh`，可直接在 PowerShell 运行这一行。
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add "github:Bluenessdrops/SelfLearningDesign-Plugin#main"
+& "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add "github:Bluenessdrops/SLD-Plugin#main"
 ```
 
-[CLI 用户](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md)把 `desktop` 替换为实际使用的配置名，例如 `web` 或 `headless`。若包下载失败，可在固定位置克隆仓库，把命令最后的地址改为本地目录 `./SelfLearningDesign-Plugin`，保留该目录。不要使用不兼容版本的强制安装选项。
+[CLI 用户](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md)把 `desktop` 替换为实际使用的配置名，例如 `web` 或 `headless`。若包下载失败，可在固定位置克隆仓库，把命令最后的地址改为本地目录 `./SLD-Plugin`，保留该目录。不要使用不兼容版本的强制安装选项。
 
 <details>
 <summary>只能安装普通 Skill 时（无自动拦截）</summary>
@@ -247,13 +247,13 @@ dsh plugin --profile desktop update dsh-selflearning-design
 在 Claude Code 终端会话里粘贴下一行。单行安装需要 [2.1.275 或更高版本](https://code.claude.com/docs/en/plugins/install)。仓库中的 Claude 市场只指向 [独立插件目录](plugins/sld-claude)，不要把仓库根目录作为 Claude 插件加载。
 
 ```text
-/plugin install sld --marketplace Bluenessdrops/SelfLearningDesign-Plugin
+/plugin install sld --marketplace Bluenessdrops/SLD-Plugin
 ```
 
 也可以在系统终端按两步安装。已添加市场时可跳过第一行。
 
 ```sh
-claude plugin marketplace add Bluenessdrops/SelfLearningDesign-Plugin
+claude plugin marketplace add Bluenessdrops/SLD-Plugin
 claude plugin install sld@selflearning-design
 ```
 
@@ -264,15 +264,15 @@ claude plugin marketplace update selflearning-design
 claude plugin update sld@selflearning-design
 ```
 
-**Claude Chat 和 Cowork** 可在有权限时通过 [Customize → Plugins → Add marketplace](https://support.claude.com/en/articles/13837440-use-plugins-in-claude) 添加 `Bluenessdrops/SelfLearningDesign-Plugin`，安装 SLD 后在技能菜单选用。网页版和桌面 Chat 不运行钩子，仅在能访问公开资料时做轻量咨询。Cowork 需要在其执行环境中另验 Node.js、Git、资料访问权限及钩子。终端本地安装不会自动给聊天账号添加插件。
+**Claude Chat 和 Cowork** 可在有权限时通过 [Customize → Plugins → Add marketplace](https://support.claude.com/en/articles/13837440-use-plugins-in-claude) 添加 `Bluenessdrops/SLD-Plugin`，安装 SLD 后在技能菜单选用。网页版和桌面 Chat 不运行钩子，仅在能访问公开资料时做轻量咨询。Cowork 需要在其执行环境中另验 Node.js、Git、资料访问权限及钩子。终端本地安装不会自动给聊天账号添加插件。
 
 ### Cursor
 
 用 [Cursor 本地插件](https://github.com/cursor/plugins/blob/main/create-plugin/skills/create-plugin-scaffold/SKILL.md) 安装到 `~/.cursor/plugins/local/sld`。在空目录里运行以下命令。
 
 ```sh
-git clone --depth 1 https://github.com/Bluenessdrops/SelfLearningDesign-Plugin.git
-node SelfLearningDesign-Plugin/install.mjs cursor
+git clone --depth 1 https://github.com/Bluenessdrops/SLD-Plugin.git
+node SLD-Plugin/install.mjs cursor
 ```
 
 重载窗口，在插件与 [Hooks](https://cursor.com/docs/hooks) 中检查 SLD 和 6 个钩子。在已打开的单根工作区里新建 Agent 对话，输入 `请用 SLD 评审这张图`。在首个工作区根目录运行技能命令。安装器使用绝对路径，移动插件后需要在目标位置重新安装。更新时在最新干净副本中重跑安装器。
@@ -282,7 +282,7 @@ node SelfLearningDesign-Plugin/install.mjs cursor
 在系统终端运行 [扩展安装命令](https://geminicli.com/docs/extensions/reference/)。检查来源与权限，在新会话里用 `/extensions list`、`/skills list` 和 `/hooks panel` 确认扩展、技能与 5 个钩子，输入 `/sld 评审这个页面`。只安装扩展一次，无需单独安装技能。
 
 ```sh
-gemini extensions install https://github.com/Bluenessdrops/SelfLearningDesign-Plugin
+gemini extensions install https://github.com/Bluenessdrops/SLD-Plugin
 ```
 
 更新使用 `gemini extensions update sld`，随后重启 CLI。[Google 正在将 Gemini CLI 迁往 Antigravity](https://geminicli.com/)。此入口供仍可用的 Gemini CLI 环境使用，AGY 用户请按上方 AGY 步骤安装。
@@ -294,8 +294,8 @@ gemini extensions install https://github.com/Bluenessdrops/SelfLearningDesign-Pl
 **1. 从 GitHub 生成个人工程**。在空目录中执行。命令仅匿名获取两个公开库，忽略本机的 SLD 配置，在仓库外生成 `sld-doubao`。
 
 ```sh
-git clone --depth 1 https://github.com/Bluenessdrops/SelfLearningDesign-Plugin.git
-node SelfLearningDesign-Plugin/install.mjs doubao --output .
+git clone --depth 1 https://github.com/Bluenessdrops/SLD-Plugin.git
+node SLD-Plugin/install.mjs doubao --output .
 cd sld-doubao
 ```
 
@@ -323,11 +323,11 @@ dbx upload
 
 **能力与更新**　只注册一个技能。能运行 Node.js 时可使用共享分流脚本，否则按技能说明判断。两套公开资料随包携带，按需读取。没有私库连接、每轮 GitHub 刷新或 Hooks 强制拦截。生图、附件读取和 Figma 操作取决于当前会话提供的工具与权限。
 
-保留原工程和 `project.json`。在包含 `SelfLearningDesign-Plugin` 和 `sld-doubao` 的父目录运行以下命令。生成器保留个人工程绑定和本地同步记录，检测到手动改动会停止。核对原账号与工程 ID 后再在工程目录执行 `dbx upload`。不要把已绑定的工程发给别人。
+保留原工程和 `project.json`。在包含 `SLD-Plugin` 和 `sld-doubao` 的父目录运行以下命令。生成器保留个人工程绑定和本地同步记录，检测到手动改动会停止。核对原账号与工程 ID 后再在工程目录执行 `dbx upload`。不要把已绑定的工程发给别人。
 
 ```sh
-git -C SelfLearningDesign-Plugin pull --ff-only
-node SelfLearningDesign-Plugin/install.mjs doubao --output .
+git -C SLD-Plugin pull --ff-only
+node SLD-Plugin/install.mjs doubao --output .
 cd sld-doubao
 dbx config list
 ```
@@ -337,8 +337,8 @@ dbx config list
 此表提供独立技能和本地脚本。**没有自动拦截**，需要客户端能运行 Node.js 与 Git，并按照[需求流程](plugins/sld/skills/sld/prd.md)或[设计流程](plugins/sld/skills/sld/workflow.md) 手动检查。以下示例安装 GitHub Copilot 版。其他客户端只替换第二行末尾的 `copilot`，只装目标客户端。
 
 ```sh
-git clone --depth 1 https://github.com/Bluenessdrops/SelfLearningDesign-Plugin.git
-node SelfLearningDesign-Plugin/install.mjs copilot
+git clone --depth 1 https://github.com/Bluenessdrops/SLD-Plugin.git
+node SLD-Plugin/install.mjs copilot
 ```
 
 | 客户端 | 安装参数 | 默认技能位置 |
