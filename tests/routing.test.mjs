@@ -1,3 +1,4 @@
+import {approve,initial,revision,propose,seen} from './prd-fixture.mjs'
 import {baseline} from './ui-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -249,6 +250,9 @@ test('PRD boards read only their pack, require correct marks and verify the same
   ack(initial)
   assert(denied())
   run('plan','a','b','c')
+  assert(denied())
+  run('targets','1:1')
+  approve(run)
   baseline(run,env,{cwd,session_id:'test'},'X')
   assert.throws(()=>run('add','component'),/PRD/)
   assert.throws(()=>run('add','doc','../bad.md'),/路径/)
@@ -267,9 +271,11 @@ test('PRD boards read only their pack, require correct marks and verify the same
     assert.throws(()=>run('evidence',type,'not seen'),/回执/)
     const tool={tool_name:'figma_'+name,tool_input:{fileKey:'X'},tool_use_id:type}
     event('PreToolUse',tool)
-    event('PostToolUse',{...tool,tool_response:'ok'})
+    event('PostToolUse',{...tool,tool_response:type==='render'?{content:[{type:'image',data:'mock'}]}:'ok'})
     run('evidence',type,'通过','inspected')
   }
+  assert.throws(()=>run('finish','通过','ok'),/round check/)
+  run('round','check',seen())
   assert.match(run('finish','通过','ok'),/记录为通过/)
   assert.match(run('route'),/source design/)
   assert.deepEqual(calls,[['prd','prd:'+id]])

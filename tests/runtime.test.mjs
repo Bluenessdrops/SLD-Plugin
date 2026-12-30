@@ -1,3 +1,4 @@
+import {approve,initial,revision,propose,seen} from './prd-fixture.mjs'
 import {baseline} from './ui-fixture.mjs'
 import {card,mockTools} from './ui-fixture.mjs'
 import test from 'node:test'
@@ -18,7 +19,7 @@ function setup(t,mode='extend'){
   const run=(...args)=>runAs('old',...args)
   fs.writeFileSync(path.join(root,'entry.md'),'short entry')
   fs.writeFileSync(path.join(root,'review.md'),'check this revision')
-  fs.writeFileSync(path.join(root,'.plan.json'),JSON.stringify({base:['entry.md'],products:'products',records:[],notes:'notes',extras:{},packs:{extend:[],concept:[],component:[],ui:[],figma:[],board:[],review:['review.md']}}))
+  fs.writeFileSync(path.join(root,'.plan.json'),JSON.stringify({base:['entry.md'],products:'products',records:[],notes:'notes',extras:{},packs:{extend:[],concept:[],component:[],ui:[],figma:[],board:[],document:[],review:['review.md']}}))
   const payload={cwd:root,session_id:'old',turn_id:'turn'}
   const ack=(msg,who='old')=>{
     while(msg.includes('【尾码】'))msg=runAs(who,'read',msg.match(/read ([a-f0-9]{10})/)[1])
@@ -31,10 +32,12 @@ function setup(t,mode='extend'){
     tool_name:'figma_use_figma',tool_input:{description:'[SLD:'+tag+'] work',fileKey:'F',code:"const n=await figma.getNodeByIdAsync('1:1');"+code}},env)
   const denied=(...a)=>action(...a).hookSpecificOutput?.permissionDecision==='deny'
   const verify=()=>{
+    if(prd)approve(run)
     run('change','manual')
     ack(run('add','review'))
     run('evidence','structure','通过','new')
     run('evidence','render','通过','new')
+    if(prd)run('round','check',seen())
   }
   return {root,env,payload,run,runAs,ack,verify,denied}
 }
@@ -66,7 +69,7 @@ test('existing variable binding is allowed on a draft',t=>{
   assert(!setup(t).denied('draft','instance.setBoundVariable("width",v)'))
 })
 test('PRD flow has separate approval and unresolved Qs prevent an unqualified pass',t=>{
-  const {run,verify,denied}=setup(t,'prd')
+  const {run,verify,denied,env,payload}=setup(t,'prd')
   assert.equal(classify('/sld grill me').mode,'prd')
   assert(denied('prd-batch'))
   verify()
@@ -83,12 +86,15 @@ test('PRD flow has separate approval and unresolved Qs prevent an unqualified pa
   verify()
   run('sample','flow','new basis')
   run('expand','confirmed new decision')
+  assert(denied('prd-batch'))
+  approve(run);baseline(run,env,payload)
   assert(!denied('prd-batch'))
 })
 test('recovery preserves pending writes and decisions, invalidates evidence and prevents stale writes',t=>{
   const {root,env,run,runAs,denied,ack}=setup(t,'prd')
   run('decision','Q01','confirmed','choice')
   run('checkpoint','recheck page')
+  run('round','first',JSON.stringify(initial))
   assert(!denied('prd'))
   const next=(...args)=>runAs('new',...args)
   const id=next('resume').split(' ')[0]
@@ -102,6 +108,9 @@ test('recovery preserves pending writes and decisions, invalidates evidence and 
   ack(next('read'),'new')
   next('reconcile','exists')
   next('recovered','confirmed node')
+  baseline(next,env,{cwd:root,session_id:'new'})
+  assert(denied('prd','','new'))
+  approve(next)
   baseline(next,env,{cwd:root,session_id:'new'})
   assert(!denied('prd','','new'))
 })
@@ -395,6 +404,7 @@ test('reused call ID and failed refresh cannot recycle prior render evidence',t=
     tool_use_id,tool_response,tool_input:{fileKey:'F',nodeId:'1:1',description:'[SLD:prd] work'}},env)
   const pre=(tool,id)=>send('PreToolUse',tool,id)
   const post=(tool,id,answer)=>send('PostToolUse',tool,id,answer)
+  run('round','first',JSON.stringify(initial))
   assert.notEqual(pre('figma_use_figma','w').hookSpecificOutput?.permissionDecision,'deny')
   post('figma_use_figma','w','ok')
   ack(run('add','review'))
@@ -575,4 +585,230 @@ test('screenshot and tool failure reasons remain visible until fresh proof, with
   f.image(f.c)
   assert.doesNotMatch(f.run('status'),/缺少截图|工具失败/)
   assert.match(f.pass(),/记录为通过/)
+})
+
+const savedSlots=[
+  {id:'01.a',kind:'icon',label:'搜索'},
+  {id:'01.b',kind:'image',ratio:'4:3',label:'封面图'},
+  {id:'01.c',kind:'empty',result:'success',count:0,label:'暂无收藏'},
+  {id:'01.d',kind:'loading',label:'加载中'},
+  {id:'01.e',kind:'error',label:'连接中断',retry:'重新加载',tone:'#AD3525'},
+  {id:'01.f',kind:'restricted',label:'无查看权限',tone:'#AD6200'},
+  {id:'02',kind:'missing',q:'Q01',label:'详情图',when:'确认详情字段后补齐',tone:'#7046B6'},
+  {id:'01.g',kind:'rule',q:'Q02',label:'排序依据',when:'影响首条记录',tone:'#7046B6'}]
+function evidence(f){
+  f.ack(f.run('add','review'))
+  for(const part of ['structure','render'])f.run('evidence',part,'通过','按当前版图文核对')
+}
+test('first flow needs only intent, entry, action and visible outcome, supports a provisional sample',t=>{
+  const f=setup(t,'prd'),{run}=f
+  assert.throws(()=>run('round','first',JSON.stringify({...initial,result:''})),/可见结果/)
+  run('decision','Q01','open','详情字段')
+  run('decision','Q02','deferred','排序规则')
+  const r=JSON.parse(run('round','first',JSON.stringify({...initial,slots:savedSlots})))
+  assert.equal(r.approved,true)
+  assert.match(r.marks[6][2],/待确认 Q01/)
+  run('change','展示主路径')
+  assert.throws(()=>run('change','重复写入'),/旧确认/)
+  evidence(f)
+  assert.throws(()=>run('sample','flow','ok'),/round check/)
+  run('round','check',seen(savedSlots))
+  run('sample','flow','代表版')
+  assert.throws(()=>run('expand','approved'),/关键决策/)
+  assert.throws(()=>run('finish','通过','ready'),/首稿|关键决策/)
+  assert.match(run('checkpoint','暂定稿'),/Q01/)
+})
+test('a clean first flow requires actual sample approval before final submission',t=>{
+  const f=setup(t,'prd'),{run}=f
+  run('round','first',JSON.stringify(initial));run('change','first')
+  evidence(f);run('round','check',seen())
+  assert.throws(()=>run('finish','通过','ok'),/首稿/)
+  run('sample','flow','complete')
+  run('expand','approved by owner')
+  assert.match(run('finish','通过','verified'),/记录为通过/)
+})
+test('later conflicting observation invalidates an earlier successful slot check',t=>{
+  const f=setup(t,'prd'),{run}=f
+  approve(run,{...revision,slots:[savedSlots[2]]})
+  run('change','show empty')
+  evidence(f);run('round','check',seen([savedSlots[2]]))
+  const bad=JSON.parse(run('round','check',seen([{...savedSlots[2],kind:'loading'}])))
+  assert.equal(bad.matched,false)
+  assert.match(run('checkpoint','state'),/实际标记/)
+  assert.throws(()=>run('finish','通过','ok'),/实际标记/)
+  run('round','check',seen([savedSlots[2]]))
+  assert.match(run('finish','通过','ok'),/记录为通过/)
+})
+test('blocked placeholder combinations never grant a write ticket',t=>{
+  const {run,denied}=setup(t,'prd')
+  for(const slots of [[{...savedSlots[2],result:'failure'}],[{...savedSlots[2],count:3}],
+    [{...savedSlots[1],ratio:'0:0'}],[savedSlots[6]],[savedSlots[7]],
+    [savedSlots[4],{...savedSlots[5],tone:savedSlots[4].tone}],[savedSlots[0],savedSlots[0]],
+    [{...savedSlots[4],retry:savedSlots[4].label}],[{...savedSlots[3],label:'【待确认 Q01】'}]]){
+    assert.throws(()=>run('round','first',JSON.stringify({...initial,slots})))
+    assert(denied('prd'))
+  }
+})
+const pin={file:'F',thread:'thread1',comment:'reply1',anchor:'07/列表',version:'1',state:'open'}
+const notePin=(fields={})=>({...revision.changes[0],pin:{...pin,...fields}})
+test('chat and repeated replies are merged and a changed reply reopens only its own scope',t=>{
+  const {run}=setup(t,'prd')
+  const a=propose(run,{...revision,changes:[...revision.changes,notePin(),notePin()]})
+  assert.equal(a.draft.changes.length,1);assert.equal(a.draft.pins.length,1)
+  assert(!JSON.stringify(a).includes('reply1'))
+  assert.throws(()=>run('change','before approval'),/旧确认/)
+  run('round','confirm',a.signature,'本轮全部')
+  const dup=JSON.parse(run('round','add',JSON.stringify(notePin())))
+  assert.equal(dup.approved,true)
+  run('change','round1')
+  assert(propose(run,{...revision,changes:[notePin()]}).unchanged)
+  const next=propose(run,{...revision,changes:[notePin({version:'2'}),notePin({state:'reopened'}),notePin({comment:'reply2'})]})
+  assert.equal(next.draft.pins.length,3)
+  assert.equal(next.draft.changes.length,1)
+  assert.throws(()=>run('round','confirm',a.signature,'stale'),/变化/)
+})
+test('conflicting chat and pin feedback invalidates partial approval until resolved',t=>{
+  const {run}=setup(t,'prd')
+  const first=approve(run)
+  const cmd=JSON.stringify({...notePin(),text:'拒绝后停留'})
+  const changed=JSON.parse(run('round','add',cmd))
+  assert.equal(changed.approved,false)
+  assert.throws(()=>run('round','confirm',first.signature,'stale'),/变化/)
+  assert.throws(()=>run('round','confirm',changed.signature,'all'),/冲突/)
+  assert.match(run('checkpoint','pending'),/意见冲突/)
+  const merged=JSON.parse(run('round','resolve','reject','确认拒绝后回列表'))
+  run('round','confirm',merged.signature,'已确认整轮')
+  run('decision','Q01','confirmed','new decision')
+  assert.throws(()=>run('change','outdated'),/旧确认/)
+})
+test('a missing anchor or wrong file remains visible and can be deferred without touching comments',t=>{
+  const {run}=setup(t,'prd')
+  const proposal=propose(run,{...revision,changes:[...revision.changes,{...notePin({file:'other'}),key:'unknown'},notePin({anchor:''})]})
+  assert.equal(proposal.conflicts.length,2)
+  assert.throws(()=>run('round','confirm',proposal.signature,'all'),/冲突/)
+  run('round','defer','unknown','文件不符')
+  const final=JSON.parse(run('round','defer','reject','落点已失效'))
+  assert.match(run('status'),/待核对图钉/)
+  run('round','confirm',final.signature,'只改已明确的部分')
+  run('change','only approved')
+  assert.match(run('checkpoint','progress'),/落点已失效/)
+})
+test('updates require post-confirmation baseline and cannot spend the ticket twice',t=>{
+  const f=setup(t,'prd')
+  const {run,env,payload,denied}=f
+  approve(run)
+  assert(denied('prd'))
+  baseline(run,env,payload)
+  const {send}=mockTools(f)
+  const event={description:'[SLD:prd] changed area',code:"await figma.getNodeByIdAsync('1:1')"}
+  const answer=send('use_figma',event)
+  assert(denied('prd'))
+  assert.match(answer('ok'),/已记录/)
+  assert(denied('prd'))
+  assert.equal(JSON.parse(run('round')).last.rev,1)
+})
+test('unknown write outcome requires reconciliation and no-effect repair needs fresh confirmation',t=>{
+  const f=setup(t,'prd')
+  const {run,env,payload,denied}=f
+  const old=approve(run)
+  baseline(run,env,payload)
+  const answer=mockTools(f).send('use_figma',{description:'[SLD:prd]',code:"await figma.getNodeByIdAsync('1:1')"})
+  assert.match(answer({isError:true}),/不明/)
+  assert(denied('prd'))
+  run('reconcile','absent','核实目标与写入前一致')
+  const r=JSON.parse(run('round'))
+  assert.equal(r.approved,false)
+  assert.notEqual(r.signature,old.signature)
+  assert.throws(()=>run('change','retry'),/旧确认/)
+  run('round','confirm',r.signature,'原范围未变化')
+  run('change','retry')
+})
+test('first board can create and bind a file once before its single drawing call',t=>{
+  const {run,env,payload,ack}=setup(t,'prd')
+  run('cancel','new project')
+  ack(run('start','prd','P','new','board','--pin=prd:'+'a'.repeat(40)))
+  run('plan','brief','one flow','structure and render')
+  const evt={...payload,tool_name:'figma_create_new_file',tool_use_id:'new',tool_input:{}}
+  const create=()=>hook({...evt,hook_event_name:'PreToolUse'},env).hookSpecificOutput?.permissionDecision
+  assert.equal(create(),'deny')
+  run('round','first',JSON.stringify(initial))
+  assert.notEqual(create(),'deny')
+  hook({...evt,hook_event_name:'PostToolUse',tool_response:{structuredContent:{fileKey:'created-A'}}},env)
+  run('bind','created-A')
+  assert.equal(create(),'deny')
+  const e={...payload,tool_name:'figma_use_figma',tool_use_id:'draw',tool_input:{fileKey:'created-A',description:'[SLD:prd]',code:'figma.createFrame()'}}
+  assert.notEqual(hook({...e,hook_event_name:'PreToolUse'},env).hookSpecificOutput?.permissionDecision,'deny')
+})
+
+test('a second inspection with missing links or refreshed proof cancels the earlier check',t=>{
+  const f=setup(t,'prd'),{run}=f
+  approve(run);run('change','initial');evidence(f)
+  run('round','check',seen())
+  assert.equal(JSON.parse(run('round','check',JSON.stringify({...JSON.parse(seen()),links:''}))).matched,false)
+  assert.throws(()=>run('finish','通过','ok'),/缺少实际画面/)
+  run('round','check',seen())
+  run('evidence','structure','通过','刷新结构')
+  assert.throws(()=>run('finish','通过','ok'),/round check/)
+})
+test('new scope, new placeholders and discarded plans cannot reuse an earlier ticket',t=>{
+  const {run}=setup(t,'prd')
+  const first=approve(run)
+  const changed=JSON.parse(run('round','slots',JSON.stringify([savedSlots[0]])))
+  assert.equal(changed.approved,false)
+  assert.throws(()=>run('round','confirm',first.signature,'old'),/变化/)
+  run('round','discard','上游需求改变')
+  const repeat=propose(run)
+  assert.notEqual(first.signature,repeat.signature)
+  run('round','confirm',repeat.signature,'明确指令')
+  run('targets','1:1,2:2')
+  assert.throws(()=>run('change','stale'),/旧确认/)
+})
+test('a text-only screenshot response never verifies a board',t=>{
+  const f=setup(t,'prd'),{run}=f
+  run('round','first',JSON.stringify(initial))
+  const {send}=mockTools(f)
+  send('use_figma',{description:'[SLD:prd]',code:"await figma.getNodeByIdAsync('1:1')"})('ok')
+  assert.match(send('get_screenshot',{nodeId:'1:1'})('ok'),/截图未验证/)
+  assert.throws(()=>run('evidence','render','通过','看过'),/回执/)
+})
+test('failed write replay with same call ID and another script cannot consume the pending receipt',t=>{
+  const {run,env,payload}=setup(t,'prd')
+  run('round','first',JSON.stringify(initial))
+  const evt={...payload,tool_name:'figma_use_figma',tool_use_id:'round',tool_input:{fileKey:'F',description:'[SLD:prd]',code:"await figma.getNodeByIdAsync('1:1')"}}
+  hook({...evt,hook_event_name:'PreToolUse'},env)
+  const answer=hook({...evt,hook_event_name:'PostToolUse',tool_input:{...evt.tool_input,code:'other'},tool_response:'ok'},env)
+  assert.match(answer.hookSpecificOutput.additionalContext,/不一致/)
+  assert.match(run('status'),/写入结果待核实/)
+})
+test('marker evidence gaps stay separate from defects, reappearing defects warn on the same ID',t=>{
+  const f=setup(t,'prd'),{run}=f
+  const data={...revision,slots:[savedSlots[0]]}
+  const mismatch=()=>run('round','check',seen([{...savedSlots[0],kind:'image'}]))
+  const report=()=>JSON.parse(run('review')).acceptance
+  approve(run,data);run('change','edit');evidence(f)
+  run('round','check',seen())
+  assert.equal(report().issues.length,0)
+  mismatch();mismatch()
+  assert.equal(report().issues[0].occurrences,1)
+  run('round','check',seen(data.slots))
+  assert.equal(report().issues[0].status,'verified')
+  approve(run,data);run('change','edit2');evidence(f)
+  mismatch()
+  assert.match(report().warnings[0],/严重警示.*修复后复发 1 次/)
+  assert.equal(report().issues.length,1)
+  assert.throws(()=>run('finish','通过','ok'),/实际标记/)
+})
+test('public PRD reads default questioning, revision and legend guides only where applicable',t=>{
+  const {root,env,run}=setup(t,'prd')
+  run('cancel','切换')
+  const base=path.join(root,'references')
+  fs.mkdirSync(base)
+  for(const file of ['09-需求深度问询.md','08-需求执行效率与增量修订.md','10-需求板阅读与状态示例.md'])
+    fs.writeFileSync(path.join(base,file),'required '+file)
+  const source=()=>({id:'a'.repeat(40),root,prd:true,public:true})
+  const start=(output)=>cli(['start','prd','P',output==='board'?'F':'local',output,'--pin=prd:'+'a'.repeat(40),'--session='+output],env,root,source)
+  const board=start('board'),doc=start('document')
+  assert.match(board,/需求深度问询.*增量修订.*阅读与状态示例/s)
+  assert.match(doc,/需求深度问询/)
+  assert.doesNotMatch(doc,/增量修订|阅读与状态示例/)
 })

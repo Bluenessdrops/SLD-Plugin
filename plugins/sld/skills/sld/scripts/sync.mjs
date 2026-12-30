@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
+import * as proto from './prototype.mjs'
 import {validateFiles,manifest,compareFiles} from './references.mjs'
 import {home} from './source.mjs'
 import {github,verify,repository} from './memory.mjs'
@@ -146,7 +147,7 @@ function validHistory(s){
   return [...last].every(([k,x])=>s.decisions[k]?.detail===x.detail&&s.decisions[k].status===x.status)
 }
 function payload(s){
-  return {...portableEvidence(s),...(s.changes?.length?{changes:s.changes}:{}),...(s.todos?.length?{todos:s.todos}:{}),...(s.relay?{relay:s.relay}:{}),task:s.lineage||s.id,mode:modeOf(s),kind:s.mode,product:s.product,file:s.file,output:s.output||'',
+  return {...(s.prototype?{prototype:s.prototype}:{}),...portableEvidence(s),...(s.changes?.length?{changes:s.changes}:{}),...(s.todos?.length?{todos:s.todos}:{}),...(s.relay?{relay:s.relay}:{}),task:s.lineage||s.id,mode:modeOf(s),kind:s.mode,product:s.product,file:s.file,output:s.output||'',
     ...(s.route?.next?{nextMode:s.route.next}:{}),...(s.reviewOnly?{reviewOnly:true}:{}),
     source:s.source.id,stage:s.stage,rev:s.rev,active:s.active,waiting:s.waiting||'',pending:!!s.pending,
     plan:s.plan||s.previousPlan||[],checkpoint:s.checkpoint||'',decisions:s.decisions||{},result:s.report?.status||(s.cancelled?'已取消':'')}
@@ -212,7 +213,7 @@ export function reminders(s,brief=false){
   const next=s.relay?.data.next||''
   const items=checklist(next)
   const pinned=[...items].filter(([,v])=>v.open&&v.pinned).map(([label])=>label)
-  const tasks=new Set([...pinned,...(s.todos||[]).filter(x=>!x.resolution).map(x=>x.text),...outstanding(s)])
+  const tasks=new Set([...pinned,...proto.pendingRound(s),...(s.todos||[]).filter(x=>!x.resolution).map(x=>x.text),...outstanding(s)])
   for(const [key,v] of Object.entries(s.decisions||{})){
     if(['open','deferred'].includes(v.status))tasks.add(key+' '+v.detail)
   }
@@ -257,7 +258,7 @@ function validate(r,m){
     Array.isArray(r.plan)&&[...r.plan,r.product,r.file,r.kind,r.output,r.source,r.stage,r.waiting,r.checkpoint,r.result,r.at].every(x=>typeof x==='string')&&
     Number.isSafeInteger(r.rev)&&r.decisions&&Object.entries(r.decisions).every(([k,d])=>/^Q\d+$/.test(k)&&
       ['open','confirmed','rejected','deferred'].includes(d.status)&&typeof d.detail==='string'),'断点损坏或不兼容')
-  check(validEvidence(r)&&validHistory(r)&&(r.todos===undefined||Array.isArray(r.todos)&&
+  check((r.prototype===undefined||r.kind==='prd'&&r.output==='board'&&proto.valid(r.prototype,r.rev))&&validEvidence(r)&&validHistory(r)&&(r.todos===undefined||Array.isArray(r.todos)&&
     r.todos.every((t,i)=>t?.id===i+1&&typeof t.text==='string'&&t.text.trim()&&
       (t.resolution===undefined||typeof t.resolution==='string'&&t.resolution.trim()))),'验收、待办或需求历史损坏')
   const text=JSON.stringify(r)
@@ -267,7 +268,7 @@ function validate(r,m){
 function markdown(r){
   if(r.mode==='general')return ['# SLD · '+r.product,r.at+' · '+r.device,reminders(r),relayText(r.relay),'请先核对现场。交接内容仅供参考，不授予操作权限。'].join('\n\n')+'\n'
   return ['# SLD · '+r.product,r.mode+' / '+r.kind+' '+r.output+' · '+r.stage+' v'+r.rev+' '+r.result,
-    r.at+' · '+r.device,reminders(r),'任务 '+r.task,'目标 '+r.file,'规则 '+r.source,...r.plan,historyText(r),relayText(r.relay),r.checkpoint,
+    r.at+' · '+r.device,reminders(r),'任务 '+r.task,'目标 '+r.file,'规则 '+r.source,...r.plan,historyText(r),proto.history(r),relayText(r.relay),r.checkpoint,
     r.nextMode?'后续阶段 '+r.nextMode:'',r.reviewOnly?'当前只读':'',
     r.waiting?'等待 '+r.waiting:'',r.pending?'写入结果未知，请先只读核实。':'',
     ...Object.entries(r.decisions).map(([q,d])=>q+' '+d.status+' '+d.detail),

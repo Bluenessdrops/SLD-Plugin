@@ -2,10 +2,11 @@
 const ruleTitle={
   width:'宽度跟随',icon:'图标固定尺寸',radius:'全圆角变量',grow:'容器增高',overflow:'内容越界',
   overlap:'元素重叠',wrap:'长文换行',clip:'文本截断',size:'布局尺寸',align:'对齐与间距',
-  graphic:'图形与符号',visual:'目检',structure:'其他结构',runtime:'运行验证',render:'截图'
+  marker:'原型标记',graphic:'图形与符号',visual:'目检',structure:'其他结构',runtime:'运行验证',render:'截图'
 }
 const hint={
   width:'先查父级可用宽度、内层固定宽度及最大宽度。',icon:'检查图标槽固定规格和等比约束。',
+  marker:'对照图例、真实数据状态和 Q 编号，复查对应位置与说明。',
   radius:'核对全部四角的变量绑定及作用模式下的 999 值。',grow:'检查内容行高、内距和父层高度约束。',
   wrap:'检查剩余宽度、自动高度与最大行数。',clip:'核实省略规则及裁切容器。',
   overlap:'检查同排兄弟节点的空间分配和间距。',size:'对照已确认的轴向预期，排查内层约束。',

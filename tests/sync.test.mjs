@@ -1,3 +1,4 @@
+import {approve,initial,revision,propose,seen} from './prd-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -226,6 +227,7 @@ test('waiting, old plan and draft review survive cross-device recovery',t=>{
   b.run('plan','source','keep card B','inspect')
   assert.throws(()=>b.run('change','edit'),/等待/)
   b.run('continue','approval granted')
+  approve(b.run)
   assert.match(b.run('change','edit'),/v1/)
 })
 
@@ -496,4 +498,27 @@ test('legacy reference text cannot be mistaken for validated material',t=>{
   const {a}=fixture(t)
   const id=ver(a.run('relay','standard',brief('next')))
   assert.match(drain((...args)=>a.run('verify','--from='+id,...args)),/外部引用未验证/)
+})
+test('a board transfer preserves draft differences and pin identities but never write authority',t=>{
+  const {a,b,cloud}=fixture(t)
+  for(const m of [a,b])m.run('sync','set','prd','folder',cloud)
+  drain(a.run,a.start())
+  a.run('plan','requirement','scope','checks')
+  const pin={file:'F',thread:'thread-private',comment:'id-private',version:'ed1',anchor:'hidden-location',state:'open'}
+  const old=approve(a.run,{...revision,changes:[{...revision.changes[0],pin}]})
+  const id=a.state().portable.id
+  assert.match(b.run('resume'),/变更待确认/)
+  const record=JSON.stringify(lookup(b.env,'prd',id))
+  assert(!record.includes('thread-private')&&!record.includes('id-private')&&!record.includes(old.signature))
+  const output=drain(b.run,b.start('--from='+id))
+  assert.match(output,/拒绝后回列表/)
+  b.run('recovered','compared')
+  b.run('plan','requirement','scope','checks')
+  const r=JSON.parse(b.run('round'))
+  assert.equal(r.approved,false)
+  assert.equal(r.draft.pins.length,1)
+  assert.throws(()=>b.run('change','edit'),/旧确认/)
+  assert.throws(()=>b.run('round','confirm',old.signature,'stale'),/变化/)
+  b.run('round','confirm',r.signature,'本轮已核实')
+  b.run('change','write once')
 })
