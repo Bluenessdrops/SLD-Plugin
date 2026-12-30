@@ -8,7 +8,7 @@ const commands=[
   ['design upd','修改已有设计稿，也可按 PRD 调整','Revise existing UI designs, including changes from a PRD'],
   ['review','汇总本次交付，同一需求持续更新一张复盘卡','Summarize delivery and maintain one review card per requirement'],
   ['review 03','查询问题 03 的原因、改法和状态变化','Look up issue 03, including the cause, fix and status history'],
-  ['upd','检查并更新当前客户端的 SLD 插件，有新版时确认安装','Check for SLD updates and confirm installation in this client'],
+  ['upd','查看当前版本、本机更新时间和摘要，有新版时选择是否更新','Check for SLD updates and confirm installation in this client. View the current version, local update time and release notes'],
   ['grill me','通过逐项提问澄清需求和边界','Clarify requirements and scope through focused questions'],
   ['handoff','整理当前进度、决定和后续工作，供交接','Prepare progress, decisions and next steps for a handoff'],
   ['resume','查找中断任务或交接摘要，核对进度后接着做','Find unfinished tasks or handoffs, verify progress and continue'],

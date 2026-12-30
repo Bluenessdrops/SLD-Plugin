@@ -16,7 +16,7 @@ import {external,resourceIntent} from './resources.mjs'
 import {feedbackQuestion,privateFeedback,afterDelivery} from './sharing.mjs'
 import {memory,configureMemory,material,personalRoot,partitioned} from './memory.mjs'
 import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
-import {checkUpdate} from './update.mjs'
+import {updater,queryVersion} from './releases.mjs'
 import {guideCopy,asText,promptPanel,guide,currentPanel,choosePanel,usedFeature,dismiss} from './guide.mjs'
 import {languageOf,localeOf,message} from './locale.mjs'
 import {commandTable,commandHint,helpTopic,clientLanguage} from './commands.mjs'
@@ -406,7 +406,13 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
     args[op]=args[op]==='res'?'resume':'relay'
   }
   const standalone=args.filter(arg=>!arg.startsWith('--session='))
-  if(standalone.length===1&&/^upd(?:ate)?$/i.test(standalone[0]))return checkUpdate()
+  if(/^upd(?:ate)?$/i.test(standalone[0])&&standalone.slice(1).every(a=>a==='--only'||/^--locale=(en|zh-CN)$/.test(a))){
+    const locale=standalone.find(a=>a.startsWith('--locale='))?.slice(9)||localeOf(host)
+    const only=standalone.includes('--only')
+    if(host?.updates)return updater(env,{...host.updates,locale:languageOf(host.updates)||locale}).check({manual:true,only})
+    return queryVersion(locale,only,undefined,host?.lookupRelease)
+  }
+  if(standalone[0]==='start'&&host?.updates&&!host.readOnly)queueUpdate(env,host.updates)
   const result=execute(args,env,cwd,resolve,sampled,host)
   notifyDelivery(host,env,cwd,args,result)
   if(!standalone.length||['archive','list','verify','sync','help','route','source','memory','material','transfer','review','feedback','learn','external','guide','language'].includes(standalone[0]))return result
@@ -1133,6 +1139,10 @@ function panelHint(card,sid){
       '继续当前工作。仅在用户明确选择时执行 guide choose -'+session+'，标准输入 JSON 提供 id 和 answer，当前 id 为 '+card.id+'。不向用户展示内部参数，不迁移旧断点。')+'\n'+asText(card)
 }
 
+function queueUpdate(env,host){
+  if(!host)return
+  try{updater(env,host).schedule()}catch{ /* Never interfere with the requested action. */ }
+}
 export function hook(e,env=process.env,options={}){
   const {hook_event_name:event,session_id:sid,cwd,turn_id:turn,tool_use_id:call}=e
   if(!sid||!cwd)return {}
@@ -1151,6 +1161,8 @@ export function hook(e,env=process.env,options={}){
     }catch{return context(event,message('unavailable',locale,options.translate))}
   }
   let method
+  if(userTurn&&options.updates&&!options.readOnly&&!pluginCheck(e.prompt||'')&&!readOnlyIntent(e.prompt||'')&&
+    (tail!==undefined||naturalRequest(e.prompt||'')||current.active))queueUpdate(env,options.updates)
   if(tail===''&&!current.active)return offer('start')
   if(/^(?:配置同步|配置跨设备恢复|configure sync)$/.test(tail||''))return offer('storage')
   if(event==='UserPromptSubmit'&&!current.active){

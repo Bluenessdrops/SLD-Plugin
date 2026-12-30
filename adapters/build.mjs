@@ -69,7 +69,7 @@ export function filesFor(client,target){
     add(prefix+'scripts/source.mjs',read(base+'scripts/source.mjs'))
     add(prefix+'scripts/memory.mjs',read(base+'scripts/memory.mjs'))
     add(prefix+'scripts/router.mjs',read(base+'scripts/router.mjs'))
-    for(const file of ['acceptance','archive','feedback-report','guide','private-records','resources','recommend','sharing','experience','prototype','references','stress','update','review','review-card','usage','community','notes','learn','learn-canvas'])add(prefix+'scripts/'+file+'.mjs',read(base+'scripts/'+file+'.mjs'))
+    for(const file of ['acceptance','archive','feedback-report','guide','private-records','resources','recommend','sharing','experience','prototype','references','releases','stress','update','review','review-card','usage','community','notes','learn','learn-canvas'])add(prefix+'scripts/'+file+'.mjs',read(base+'scripts/'+file+'.mjs'))
     add(prefix+'scripts/sync.mjs',read(base+'scripts/sync.mjs'))
     add(prefix+'scripts/ui-check.mjs',read(base+'scripts/ui-check.mjs'))
   }

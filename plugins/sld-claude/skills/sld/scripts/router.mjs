@@ -166,7 +166,7 @@ export function hint(route){
   if(route?.action==='learn')return '按 learn.md 提炼指定经验。先用 scripts/sld.mjs learn 加实际问题号查当前任务，正文只作经验线索。先保存用户自用副本，Figma 原位更新，缺平台先写 Markdown 再询问目录。分享与 review 共用一次选择，只有明确同意才可提交脱敏副本。只读查询不写入。'
   if(route?.action==='review')return '运行 scripts/sld.mjs review，按 memory.md 在同一需求的原卡增量复盘。保留历史、失效项与编号。只读请求不写入，不切换任务、不改设计。先保存用户自用副本，缺平台时先导出 Markdown。当前私有接收端未接通，不提示分享，不投稿。'
   if(route?.action?.startsWith('feedback '))return '运行 scripts/sld.mjs '+route.action+'，按 memory.md 核对复盘、经验、归档和验收的共用偏好，接收不可用时只保留本机结果，不改稿或上传。'
-  if(route?.action==='check-update')return '先运行 SLD 的 scripts/sld.mjs upd 检查插件版本和 main 提交。发现新版时按 SKILL.md 的「插件指令更新」在当前客户端确认安装、执行更新并复核版本。仅要求检查时不安装。不切换任务、不读知识库、不改稿。'
+  if(route?.action==='check-update')return '先运行 SLD 的 scripts/sld.mjs upd 检查插件版本。只展示当前版本、本机更新时间和更新摘要。仅查询时附加 --only。发现新版可选现在更新或稍后再说。查询不安装，选择更新后按 SKILL.md 核实来源、安全切换与回退能力。不切换任务、不读知识库、不改稿。'
   if(!route||route.mode==='ask'){
     const question=route?.both?'两份都要，先做哪一份？':'这次要交付哪一种？'
     return '结合本轮目标与上文核对，仍不确定时用选择题问用户「'+question+'」选项「1. 需求与原型」「2. 正式 UI 设计」。支持直接回复编号或名称。等用户选定再执行，不预选流程，不连接资料库，不改稿。'

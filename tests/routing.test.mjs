@@ -496,7 +496,7 @@ test('suggested help prompts stay read-only with a client-injected mention and u
     const query=prompt(prefix+'@sld help upd')
     assert.match(query,/command help only/)
     assert.doesNotMatch(query,/scripts\/sld\.mjs upd/)
-    assert.match(prompt(prefix+'@sld upd'),/检查插件.*确认安装.*复核版本/)
+    assert.match(prompt(prefix+'@sld upd'),/检查插件.*现在更新.*查询不安装.*回退能力/)
     for(const mode of ['prd','design']){
       const text=prefix+'@sld '+mode+' upd'
       assert.deepEqual(classify(text),{mode,forced:true,operation:'update'})

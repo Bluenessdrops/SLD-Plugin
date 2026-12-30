@@ -52,7 +52,7 @@ function fetchManifestViaGit(head,run){
     fs.rmSync(dir,{recursive:true,force:true})
   }
 }
-export function checkUpdate(local=localVersion(),run=command){
+export function readRelease(run=command){
   let lsOut
   try{
     lsOut=run('git',['-c','credential.interactive=false','ls-remote','--exit-code',
@@ -73,7 +73,11 @@ export function checkUpdate(local=localVersion(),run=command){
   let upstream
   try{upstream=JSON.parse(manifest)}catch{}
   if(upstream?.name!=='sld'||!version.test(upstream.version))throw Error('无法核实插件清单。')
-  const latest=upstream.version
+  if(upstream.repository&&upstream.repository!=='https://github.com/'+repo)throw Error('插件来源不匹配。')
+  return {version:upstream.version,revision:head,source:repo,summary:upstream.release?.summary,important:upstream.release?.important===true}
+}
+export function checkUpdate(local=localVersion(),run=command){
+  const {version:latest,revision:head}=readRelease(run)
   const known=version.test(local)
   let status='本机插件版本未核实。'
   if(known){
