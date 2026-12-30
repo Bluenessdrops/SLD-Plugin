@@ -65,7 +65,9 @@ export function commandTable(topic='',locale='en'){
     const description=issue?row[col].replace('03',issue):row[col]
     return '| '+label+' | '+description+' |'
   })
-  return ['| '+title+' |','| --- | --- |',...lines].join('\n')
+  const intro=col===1?'贴链接说“收录到学习库”即可个人收藏。也可以说“推荐给 SLD”，只推荐选中的公开资源。':
+    'Paste a link and say “save to my library” to keep it for yourself, or “recommend to SLD” to suggest selected public resources.'
+  return [...(!key||key==='learn'?[intro,'']:[]),'| '+title+' |','| --- | --- |',...lines].join('\n')
 }
 
 // Use only explicitly supplied UI locale hints. Never infer the interface

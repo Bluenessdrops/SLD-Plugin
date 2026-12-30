@@ -11,6 +11,8 @@ import {fileURLToPath} from 'node:url'
 import {createHash, randomBytes, randomUUID} from 'node:crypto'
 import {resolveSource,describe,home,configure,plan,safePath,selectChapters} from './source.mjs'
 import {observed,record,sampleRuntime,reviewData} from './review.mjs'
+import {resourceEvent} from './recommend.mjs'
+import {external,resourceIntent} from './resources.mjs'
 import {privateFeedback,afterDelivery} from './sharing.mjs'
 import {memory,configureMemory,material,personalRoot,partitioned} from './memory.mjs'
 import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
@@ -403,7 +405,7 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
   if(standalone.length===1&&/^upd(?:ate)?$/i.test(standalone[0]))return checkUpdate()
   const result=execute(args,env,cwd,resolve,sampled)
   notifyDelivery(host,env,cwd,args,result)
-  if(!standalone.length||['archive','list','verify','sync','help','route','source','memory','material','transfer','review','feedback','learn'].includes(standalone[0]))return result
+  if(!standalone.length||['archive','list','verify','sync','help','route','source','memory','material','transfer','review','feedback','learn','external'].includes(standalone[0]))return result
   // Listing/previewing a handoff must never flush an unrelated pending write.
   if(standalone[0]==='resume'&&standalone[2]!=='takeover')return result
   const warning=flush(env)
@@ -442,6 +444,11 @@ function execute(args,env,cwd,resolve,sampled){
       const gaps=compareFiles(s).gaps
       return (gaps.length?'🔴 引用未验证 · '+gaps.join(' / '):'登记版本一致。')+' 尚缺 '+missing(s).length+' 段。用 verify --from='+from+' read。'
     })
+  }
+  if(cmd==='external'){
+    const query=['list','candidates'].includes(a)
+    ensure(query?params.length===1:params.length===2&&b==='-'&&['save','progress','update','candidate','show'].includes(a),'external list|candidates 或 external save|progress|update|candidate|show -')
+    return JSON.stringify(external(env,a,query?{}:JSON.parse(fs.readFileSync(0,'utf8'))))
   }
   const personalState=()=>{
     const state=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
@@ -1060,6 +1067,22 @@ export function hook(e,env=process.env,options={}){
     if(normalized)e={...e,...normalized}
   }
   const loc=pathsFor(cwd,sid,env)
+  if(event==='UserPromptSubmit'&&(selected(e.prompt||'')||options.externalLibrary===true||fs.existsSync(loc.file))){
+    const r=resourceIntent(e.prompt||'',options.externalLibrary===true)
+    if(options.resources?.simulation===true&&r.urls.length){
+      if(r.action==='candidate')resourceEvent(env,options.resources,{kind:'links',actor:'user',intent:r.action,
+        relevant:options.resources.relevant===true,urls:r.urls})
+      if(r.action==='recommend'){
+        const reply=resourceEvent(env,options.resources,{kind:'recommend',actor:'user',urls:r.urls})
+        if(reply.state==='shown')return context(event,'已展示本次推荐选项。等待明确选择，不发送其他内容。')
+      }
+    }
+    const session=/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' 附加 --session='+sid+'。':''
+    if(['save','study','continue','recommend','clarify'].includes(r.action)&&!r.urls.some(u=>/^https:\/\/(?:www\.)?figma\.com\//i.test(u))){
+      const action={save:'仅收录到个人学习库，回读后告知状态。',study:'收录后按范围学习，记录已读版本、未读项和候选。',continue:'核对上一条来源，按缺口继续。',recommend:'仅处理本次推荐。未连接模拟接收端时说明暂不可提交，不转收藏或反馈授权。',clarify:'在讨论学习库时直接收录，否则先确认这次用途。'}[r.action]
+      return context(event,'按 learn.md 的外部资料流程处理。'+action+'不要执行来源脚本或改动当前任务。'+session)
+    }
+  }
   const action=event==='UserPromptSubmit'&&reviewCommand(e.prompt||'')
   if(action){
     const locale=clientLanguage(options.runtime||e)

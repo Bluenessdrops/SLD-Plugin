@@ -1,6 +1,6 @@
 ---
 name: sld
-description: Use for creating, revising or reviewing product requirements, wireframes, prototypes and UI designs, even without a command. 自然语言整理产品需求、绘制原型、出设计稿、设计延展、素材和视觉评审。输入 @sld help 查看指令，review 复盘，learn 提炼经验，resume 接续任务，upd 更新插件。跳过普通聊天、概念解释和纯代码实现。
+description: Use for creating, revising or reviewing product requirements, wireframes, prototypes and UI designs, even without a command. 自然语言整理产品需求、绘制原型、出设计稿、设计延展、素材和视觉评审。输入 @sld help 查看指令，review 复盘，learn 提炼经验，resume 接续任务，upd 更新插件。也处理外部 Skill 收录、学习与明确推荐。跳过普通聊天、概念解释和纯代码实现。
 ---
 
 # SLD
@@ -12,6 +12,10 @@ description: Use for creating, revising or reviewing product requirements, wiref
 单独收到 `@sld`、`@sld help` 或用户询问有哪些 SLD 指令时，展示「指令｜用途」表，每项一行。`@sld help prd upd` 或 `@sld prd upd --help` 只解释该项。仅查看帮助时，到此为止，不切换任务、访问资料库、检查更新、修改稿件或触发复盘。附带实际工作要求时按正文处理。
 
 优先采用本轮钩子给出的指令表。没有时运行 `node "<本技能绝对路径>/scripts/commands.mjs" zh-CN`，单查可在末尾加已知指令名，如 `prd upd`。没有 Node 时直接读 [指令表](scripts/commands.mjs)。语言参数按用户明确指定、客户端界面语言、当前对话语言的顺序选取。指令帮助和首次反馈授权只提供简体中文与英语。中文界面含繁体中文都选 `zh-CN`，其余选 `en`。指令与编号原样保留。
+
+## 外部资料
+
+用户在 SLD 中贴出 Skill 或项目链接时先区分本轮参考、个人收藏、学习、推荐。按 [外部资料流程](learn.md) 执行。讨论学习库时直接贴链接即可收录。没有明确用途先问一句，普通稿件仍按原工作流处理。不得默认投稿或执行外部脚本。
 
 ## 可选同步
 
