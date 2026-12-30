@@ -15,7 +15,7 @@ const version=v=>typeof v==='string'&&/^v?\d+(?:\.\d+){1,4}(?:[-+][a-z0-9.-]+)?$
 const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
 function clean(row){
   return {turn:count(row.turn),rev:count(row.rev),phase:phases.includes(row.phase)?row.phase:unknown,
-    client:clients.includes(row.client)?row.client:unknown,application:['Codex Desktop','codex_cli_rs','codex_vscode'].includes(row.application)?row.application:unknown,
+    client:clients.includes(row.client)?row.client:unknown,application:['Codex Desktop','codex_cli_rs','codex_vscode','Antigravity App','antigravity_cli','antigravity_ide'].includes(row.application)?row.application:unknown,
     clientVersion:version(row.clientVersion),
     cliVersion:version(row.cliVersion),provider:label(row.provider),model:label(row.model),
     effort:label(row.effort),sld:version(row.sld)}
@@ -23,7 +23,7 @@ function clean(row){
 const current=localVersion()
 export function observed(client,event={}){
   return clean({client,application:event.originator??event.application,clientVersion:event.client_version??event.clientVersion,cliVersion:event.cli_version??event.cliVersion,
-    model:event.model?.id??event.model_id??event.modelId??event.model,
+    model:event.model?.id??event.model_id??event.modelId??event.modelName??event.model,
     provider:event.model_provider??event.modelProvider??event.provider,
     effort:event.reasoning_effort??event.reasoningEffort??event.effort,sld:current})
 }

@@ -123,7 +123,7 @@ export function codexInstall(root=path.resolve(here,'../../..'),base=codex){
     const info=read(path.join(root,'plugin.json'))
     const official='https://github.com/'+repo
     if(info.name!=='sld'||info.repository!==official||!version.test(info.version)||
-      root!==path.join(base,'plugins/cache/selflearning-design/sld',info.version))return
+      path.resolve(root)!==path.resolve(base,'plugins/cache/selflearning-design/sld',info.version))return
     const dir=path.join(base,'.tmp/marketplaces/selflearning-design')
     const origin=marketplaceOrigin(dir)
     if(origin.source!==official+'.git'||!sha.test(origin.revision))return

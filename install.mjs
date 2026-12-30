@@ -43,11 +43,19 @@ function contents(client){
     add('hooks/antigravity.mjs',path.join(source,'hooks','antigravity.mjs'))
     add('rules/AGENTS.md',path.join(base,'adapters','antigravity','AGENTS.md'))
     add('agents/sld-reviewer.md',path.join(base,'adapters','antigravity','sld-reviewer.md'))
+    add('README.md',path.join(base,'adapters','antigravity','README.md'))
     const {name,version,author,repository,license}=plugin
     result.set('plugin.json',Buffer.from(JSON.stringify({
       $schema:'https://antigravity.google/schemas/v1/plugin.json',
-      name,version,author,repository,license,displayName:'SLD · SelfLearningDesign',
-      description:'按交付物分流需求原型和正式 UI，分别读取与验收。'
+      name,version,author,repository,license,
+      homepage:'https://github.com/Bluenessdrops/SLD-Plugin',
+      displayName:'SLD · SelfLearningDesign',
+      description:'按交付物分流需求原型和正式 UI，分别读取与验收。',
+      suggestedPrompts:[
+        '@sld help',
+        '请用 SLD 根据原型先做一张代表稿，确认后再延展',
+        '请用 SLD 梳理这个功能的关键需求规则与异常状态'
+      ]
     },null,2)+'\n'))
   }
   return result

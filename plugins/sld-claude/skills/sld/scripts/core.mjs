@@ -15,7 +15,7 @@ import {resourceCard,resourceEvent} from './recommend.mjs'
 import {external,resourceIntent} from './resources.mjs'
 import {feedbackQuestion,privateFeedback,afterDelivery} from './sharing.mjs'
 import {memory,configureMemory,material,personalRoot,partitioned} from './memory.mjs'
-import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
+import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow,pluginMaintenance} from './router.mjs'
 import {backgroundCheck} from './update.mjs'
 import {updater,queryVersion} from './releases.mjs'
 import {guideCopy,asText,promptPanel,guide,currentPanel,choosePanel,usedFeature,dismiss} from './guide.mjs'
@@ -29,8 +29,16 @@ const hash = text => createHash('sha256').update(text).digest('hex')
 const utf = file => fs.readFileSync(file,'utf8').replace(/\r\n?/g,'\n')
 const ensure = (ok,why) => { if(!ok) throw new Error(why) }
 const list = dir => fs.existsSync(dir)&&fs.statSync(dir).isDirectory() ? fs.readdirSync(dir).sort() : []
+const agyScratch=/^(.+[\\/]\.gemini[\\/]antigravity(?:-(?:cli|ide))?)[\\/]brain[\\/][0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}[\\/]scratch(?:[\\/].*)?$/i
+export function stableCwd(cwd){
+  const resolved=fs.existsSync(cwd)?fs.realpathSync(cwd):path.resolve(cwd)
+  const m=agyScratch.exec(resolved)
+  if(!m)return resolved
+  const anchor=path.join(m[1],'scratch')
+  return fs.existsSync(anchor)?fs.realpathSync(anchor):path.resolve(anchor)
+}
 export function pathsFor(cwd,id,env){
-  const dir=path.join(home(env),'sessions',hash(fs.existsSync(cwd)?fs.realpathSync(cwd):path.resolve(cwd)).slice(0,24),hash(id).slice(0,24))
+  const dir=path.join(home(env),'sessions',hash(stableCwd(cwd)).slice(0,24),hash(id).slice(0,24))
   return {dir,env:{SLD_HOME:home(env)},file:path.join(dir,'state.json'),lock:path.join(dir,'write.lock')}
 }
 function transaction(loc,run){
@@ -486,7 +494,15 @@ function execute(args,env,cwd,resolve,sampled,host){
     const task=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
     const locale=languageOf(input)||languageOf(host)||task.guideLocale||'en'
     if(a==='show')return JSON.stringify(currentPanel(env,session))
-    if(a==='choose')return JSON.stringify(choosePanel(env,session,{...input,locale},{translate:host?.translate}))
+    if(a==='choose'){
+      const chosen=choosePanel(env,session,{...input,locale},{translate:host?.translate})
+      if(['new','extend'].includes(chosen?.action)&&['prd','design'].includes(chosen?.mode)&&!task.active&&!task.route?.forced){
+        transaction(loc,s=>{
+          if(!s.active&&!s.route?.forced)s.route={mode:chosen.mode,...(chosen.action==='extend'?{operation:'update'}:{})}
+        })
+      }
+      return JSON.stringify(chosen)
+    }
     if(a==='pause'){
       ensure(['handoff','finish','pause','archive'].includes(input.point),'请核实提示节点。')
       const project=task.lineage||task.id||input.project
@@ -601,7 +617,10 @@ function execute(args,env,cwd,resolve,sampled,host){
       if(!a)return hint(s.route||(s.active?{mode:domain(s)}:null))
       ensure(['prd','design'].includes(a),'请选择 prd 或 design。')
       ensure(!s.route?.forced||s.route.mode===a,'用户已指定另一模式，请沿用指定模式。')
-      if(s.route?.mode!==a)s.route={mode:a}
+      if(s.route?.mode!==a){
+        const next=s.route?.mode==='ask'&&s.route.both?(a==='prd'?'design':'prd'):undefined
+        s.route=followRoute(s.route,next?{mode:a,next}:{mode:a},s.active)
+      }
       return switching(s)?'请先结束旧任务，禁止混用两库。':hint(s.route)
     }
     if(cmd==='status') return [summary(s),recall(env,s),loc.file].filter(Boolean).join('\n')
@@ -866,7 +885,7 @@ function execute(args,env,cwd,resolve,sampled,host){
     }else if(cmd==='scope'){
       ready(s)
       ensure(s.stage!=='sample','样稿待确认，先调整计划或按原范围修复。')
-      ui.setScope(s,a)
+      ui.setScope(s,a==='-'?fs.readFileSync(0,'utf8'):a)
     }else if(cmd==='trial'){
       ready(s)
       return ui.trialCode(s,a)
@@ -1197,6 +1216,7 @@ export function hook(e,env=process.env,options={}){
   }
   // Keep network access out of host hooks.
   if(event==='UserPromptSubmit'&&pluginCheck(e.prompt||''))return context(event,hint({action:'check-update'}))
+  if(event==='UserPromptSubmit'&&!current.active&&pluginMaintenance(e.prompt||''))return {}
   if(event==='PreToolUse'||event==='PostToolUse'){
     const normalized=designCall(e.tool_name,e.tool_input)
     if(normalized)e={...e,...normalized}

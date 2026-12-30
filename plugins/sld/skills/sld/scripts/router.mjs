@@ -32,7 +32,13 @@ export function reviewCommand(prompt){
   if(number)return 'review '+number[1]
 }
 const excluded=/(?:不用|不要|别|无需|不必)\s*(?:调用|启用|使用|走|用)?\s*[@/$]?sld\b|\b(?:without|do not use|don't use|skip)\s+[@/$]?sld\b/i
-export const selected=prompt=>!excluded.test(prompt)&&(command.test(prompt)||bareMode.test(prompt.trim())||pluginCheck(prompt))
+const explicitPrefix=/^\s*(?:@\[(?:plugin|skill):sld\]|\[@sld[^\]]*\]\([^)]+\)|[/@$](?:sld:)?sld)\b/i
+const maintenance=/(?:安装|卸载|重装|克隆|打包|编译|调试|修复|修好).{0,18}(?:SelfLearningDesign|\bSLD\b(?:\s*插件)?|插件|钩子|\bHooks?\b)|(?:SelfLearningDesign|\bSLD\s*插件|\bSLD\b).{0,18}(?:安装|卸载|重装|不兼容|兼容性|适配|报错|\bbugs?\b)|\b(?:install|uninstall|reinstall|clone|debug|patch)\s+(?:SelfLearningDesign|the\s+SLD\s+plugin|SLD\s+plugin)\b/i
+export function pluginMaintenance(prompt){
+  if(pluginCheck(prompt)||reviewCommand(prompt)||explicitPrefix.test(prompt))return false
+  return maintenance.test(content(prompt).trim())
+}
+export const selected=prompt=>!excluded.test(prompt)&&!pluginMaintenance(prompt)&&(command.test(prompt)||bareMode.test(prompt.trim())||pluginCheck(prompt))
 export const domain=s=>s.mode==='prd'?'prd':'design'
 
 // Check that the prompt requests design work before choosing an output. URLs,
@@ -49,7 +55,7 @@ const reported=/^(?:我|我们|刚才|今天|昨天).{0,15}(?:已经|刚刚|已|
 const discussion=/^(?:(?:请|帮我|给我|能否|可以|想)?(?:问一下|问|解释|介绍|讲讲|科普|举例|说明一下|说说|了解)|什么是|如何|怎么(?:用|才能|学习)|what (?:is|are)|how (?:do|can|to)|explain\b)|为什么|是什么意思|有什么区别|区别是什么|怎么触发|指令.{0,6}(?:触发|识别)|是否能自动识别|(?:更新|做完|提交|修改|完成)(?:好|完)?了(?:吗|没)?[。？！?！\s]*$/i
 export function outsideWorkflow(prompt){
   const text=content(prompt).trim()
-  return excluded.test(text)||otherTask.test(text)||codeTask.test(text)||discussion.test(text)||reported.test(text)
+  return excluded.test(text)||pluginMaintenance(prompt)||otherTask.test(text)||codeTask.test(text)||discussion.test(text)||reported.test(text)
 }
 export function naturalRequest(prompt){
   const text=content(prompt).trim()
@@ -169,7 +175,7 @@ export function hint(route){
   if(route?.action==='check-update')return '先运行 SLD 的 scripts/sld.mjs upd 检查插件版本。只展示当前版本、本机更新时间和更新摘要。仅查询时附加 --only。发现新版可选现在更新或稍后再说。查询不安装，选择更新后按 SKILL.md 核实来源、安全切换与回退能力。不切换任务、不读知识库、不改稿。'
   if(!route||route.mode==='ask'){
     const question=route?.both?'两份都要，先做哪一份？':'这次要交付哪一种？'
-    return '结合本轮目标与上文核对，仍不确定时用选择题问用户「'+question+'」选项「1. 需求与原型」「2. 正式 UI 设计」。支持直接回复编号或名称。等用户选定再执行，不预选流程，不连接资料库，不改稿。'
+    return '结合本轮目标与上文核对，仍不确定时用选择题问用户「'+question+'」选项「1. 需求与原型」「2. 正式 UI 设计」。支持直接回复编号或名称。等用户选定再执行，不预选流程，不连接资料库，不改稿。同轮选择题工具取得回答后，先运行 route prd 或 route design 登记模式，再执行 source。'
   }
   const prd=route.mode==='prd'
   return (route.forced?'指定':route.inherited?'沿用':'建议')+' '+route.mode+' 模式。'+

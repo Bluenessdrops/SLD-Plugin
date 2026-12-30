@@ -23,7 +23,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "mcp_tool|call_mcp_tool|read_file|view_file|.*[Ff][Ii][Gg][Mm][Aa].*|.*[Ff]ig[Jj]am.*|.*generate_diagram.*|.*generate_image.*|.*image_gen.*|.*imagegen.*|.*create_image.*",
+        "matcher": "invoke_subagent|mcp_tool|call_mcp_tool|read_file|view_file|.*[Ff][Ii][Gg][Mm][Aa].*|.*[Ff]ig[Jj]am.*|.*generate_diagram.*|.*generate_image.*|.*image_gen.*|.*imagegen.*|.*create_image.*",
         "hooks": [
           {
             "type": "command",
@@ -35,7 +35,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "mcp_tool|call_mcp_tool|read_file|view_file|.*[Ff][Ii][Gg][Mm][Aa].*|.*[Ff]ig[Jj]am.*|.*generate_diagram.*|.*generate_image.*|.*image_gen.*|.*imagegen.*|.*create_image.*",
+        "matcher": "invoke_subagent|mcp_tool|call_mcp_tool|read_file|view_file|.*[Ff][Ii][Gg][Mm][Aa].*|.*[Ff]ig[Jj]am.*|.*generate_diagram.*|.*generate_image.*|.*image_gen.*|.*imagegen.*|.*create_image.*",
         "hooks": [
           {
             "type": "command",

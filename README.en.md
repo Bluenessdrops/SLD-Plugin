@@ -4,9 +4,9 @@
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
-## Start with SLD 0.18.1
+## Start with SLD 0.18.2
 
-This patch restores version checks for Codex Git marketplaces that omit installation metadata.
+This patch fixes Antigravity lifecycle hooks, plan-review handling, subagent isolation, and Windows PowerShell `scope -` stdin and path compatibility.
 
 Send `@sld` to choose **A Design**, **B Requirements** or **C Help**. You can also describe a task directly. For example, “Turn this prototype into a settings screen. Check long labels and narrow layouts first.”
 

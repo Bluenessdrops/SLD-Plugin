@@ -5,10 +5,12 @@ import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {hook,designCall} from '../skills/sld/scripts/sld.mjs'
 import {home} from '../skills/sld/scripts/source.mjs'
+import {languageOf} from '../skills/sld/scripts/locale.mjs'
 
 const key=x=>createHash('sha256').update(String(x)).digest('hex').slice(0,32)
 const readTool=/^(?:read_file|view_file)$/i
 const pngMagic=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])
+const curlCmd=process.platform==='win32'?'curl.exe':'curl'
 
 function normalizePrompt(prompt){
   return String(prompt||'').replace(/@\[(?:plugin|skill):sld\](?=\s|$|[，。:：,.])/ig,'/sld')
@@ -40,8 +42,108 @@ function needsPayload(call){
   if(/create_new_file$/.test(name))return true
   if(/generate_diagram$/.test(name)&&!input.fileKey)return true
   if(/get_screenshot$/.test(name))return true
+  if(/use_figma$/.test(name)&&/^\[SLD:trial\]/i.test(input.description||''))return true
   if(/use_figma$/.test(name)&&/^\[SLD:read\]/i.test(input.description||'')&&/\bcollect\s*\(\s*figma\s*,\s*root\s*,\s*stamp\s*\)/.test(input.code||''))return true
   return false
+}
+
+function reviewerMarkerFile(env){
+  return path.join(home(env),'clients','agy-hooks','reviewer-turns.json')
+}
+function loadReviewerTurns(env,now=Date.now()){
+  const file=reviewerMarkerFile(env)
+  try{
+    if(!fs.existsSync(file)||!fs.lstatSync(file).isFile())return {}
+    const raw=JSON.parse(fs.readFileSync(file,'utf8'))
+    const kept={}
+    if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+      for(const [k,ts] of Object.entries(raw)){
+        if(/^[a-f0-9]{32}$/.test(k)&&Number.isFinite(ts)&&now-ts<=300000)kept[k]=ts
+      }
+    }
+    return kept
+  }catch{
+    return {}
+  }
+}
+function markReviewerPrompt(env,rawPrompt,now=Date.now()){
+  const file=reviewerMarkerFile(env)
+  const kept=loadReviewerTurns(env,now)
+  kept[key(normalizePrompt(rawPrompt))]=now
+  try{
+    fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700})
+    fs.writeFileSync(file,JSON.stringify(kept)+'\n',{mode:0o600})
+  }catch{}
+}
+function isReviewerSession(event,prompt,env){
+  if(/^\s*\[SLD[-_ ]?REVIEWER\]/i.test(prompt))return true
+  if(env.ANTIGRAVITY_ROOT_CONVERSATION_ID&&event.conversationId&&env.ANTIGRAVITY_ROOT_CONVERSATION_ID!==event.conversationId&&
+    /sld-reviewer|独立只读验收|独立盲评|核验铁律/i.test(prompt))return true
+  const turns=loadReviewerTurns(env)
+  return Boolean(prompt&&turns[key(prompt)])
+}
+function agyDesignCall(name,args){
+  if(typeof name==='string'&&/^invoke_subagent$/i.test(name)){
+    const a=object(args)
+    const type=String(a.TypeName??a.typeName??a.subagent_type??'').trim()
+    if(/^image[-_]generator$/i.test(type))return {tool_name:'image_gen',tool_input:{prompt:String(a.Prompt??a.prompt??'')}}
+    return null
+  }
+  return designCall(normalizeToolName(name),args)
+}
+function agyRuntime(event,prompt,env){
+  const rt={...event}
+  if(!languageOf(rt)){
+    if(env.SLD_LOCALE)rt.uiLocale=env.SLD_LOCALE
+    else if(/[\u4e00-\u9fff]/.test(prompt))rt.chat='zh-CN'
+    else{
+      const stripped=prompt.replace(/@\[(?:plugin|skill):sld\]|[@/$](?:sld:)?sld\b/ig,' ').replace(/\b(?:upd|update|help|prd|design|des|rev|review|res|resume|hf|handoff|arc|archive)\b/ig,' ')
+      if(/[a-z]{3,}/i.test(stripped))rt.chat='en'
+      else{
+        const envLang=languageOf(env.LANG||env.LC_ALL)
+        if(envLang==='zh-CN')rt.chat='zh-CN'
+        else if(!env.LANG&&!env.LC_ALL){
+          try{if(/^zh/i.test(Intl.DateTimeFormat().resolvedOptions().locale||''))rt.chat='zh-CN'}catch{}
+        }
+      }
+    }
+  }
+  const rawModel=event.model?.id??event.model_id??event.modelId??event.modelName??event.model
+  if(typeof rawModel==='string'){
+    const t=rawModel.trim()
+    const gem=/^Gemini\s+(?:\d+\s+)?(Neon|Carbon|Helium|Hydrogen)(?:\s*\((Low|Medium|High|XHigh|Extra)\))?$/i.exec(t)
+    const orch=/^Orchestrator(?:\s*\((Neon|Carbon)\))?$/i.exec(t)
+    if(gem){
+      rt.model='gemini-'+gem[1].toLowerCase()
+      delete rt.modelName
+      delete rt.model_id
+      delete rt.modelId
+      if(!rt.model_provider&&!rt.modelProvider&&!rt.provider)rt.provider='google'
+      if(gem[2]&&!rt.reasoning_effort&&!rt.reasoningEffort&&!rt.effort)
+        rt.effort=gem[2].toLowerCase()==='extra'?'xhigh':gem[2].toLowerCase()
+    }else if(orch){
+      rt.model='gemini-orchestrator'+(orch[1]?'-'+orch[1].toLowerCase():'')
+      delete rt.modelName
+      delete rt.model_id
+      delete rt.modelId
+      if(!rt.model_provider&&!rt.modelProvider&&!rt.provider)rt.provider='google'
+    }else if(/^auto$/i.test(t)){
+      rt.model='auto'
+      delete rt.modelName
+      delete rt.model_id
+      delete rt.modelId
+    }
+  }
+  if(!rt.originator&&!rt.application){
+    const hint=String(event.artifactDirectoryPath||event.transcriptPath||env.ANTIGRAVITY_APP_DATA_DIR||'')
+    if(/antigravity-cli/i.test(hint))rt.application='antigravity_cli'
+    else if(/antigravity-ide/i.test(hint))rt.application='antigravity_ide'
+    else if(/antigravity/i.test(hint))rt.application='Antigravity App'
+  }
+  if(!rt.client_version&&!rt.clientVersion&&typeof env.ANTIGRAVITY_LS_VERSION==='string'&&env.ANTIGRAVITY_LS_VERSION.trim()){
+    rt.clientVersion=env.ANTIGRAVITY_LS_VERSION.trim().replace(/^hub-/i,'')
+  }
+  return rt
 }
 
 function stateFile(event,env){
@@ -109,13 +211,17 @@ function readTranscriptStep(event){
     if(entry.status==='ERROR'||entry.error)return {isError:true}
     if(typeof entry.content!=='string')return {rawText:''}
     const stripped=stripTimestamps(entry.content)
-    const overflow=/^The output was large and was saved to:\s*file:\/\/(\/\S+)\s*$/.exec(stripped.trim())
+    const overflow=/(?:^The output was large and was saved to:\s*|\bfull output in a file at\s+)(file:\/\/\/[^\r\n]+?)(?:\.(?=\s|$))?(?:\s*$|\r?\n)/i.exec(stripped.trim())
     if(overflow){
-      const target=path.resolve(decodeURIComponent(overflow[1]))
+      let target
+      try{target=path.resolve(fileURLToPath(overflow[1].trim().replace(/ /g,'%20')))}catch{return {isError:true}}
       const boundary=typeof artifactDirectoryPath==='string'&&path.isAbsolute(artifactDirectoryPath)
         ?path.resolve(artifactDirectoryPath)+path.sep
         :path.resolve(path.dirname(transcriptPath),'..')+path.sep
-      if(target.startsWith(boundary)){
+      const inside=process.platform==='win32'
+        ?target.toLowerCase().startsWith(boundary.toLowerCase())
+        :target.startsWith(boundary)
+      if(inside){
         const extra=readRegularText(target)
         if(extra!==null)return {rawText:stripTimestamps(extra)}
       }
@@ -178,7 +284,7 @@ function handleResolvedTool(state,run,call,id,payload){
         const outcome=run('PostToolUse',{...call,tool_use_id:id,tool_response:{content:[{type:'text',text:'downscaled'}]}})
         pushNotice(state,outcome.hookSpecificOutput?.additionalContext)
         const suggest=Math.min(65536,Math.ceil(meta.original_width*0.75))
-        pushNotice(state,'SLD · [AGY 截图缩放过小] 节点 '+nodeId+' 原宽 '+meta.original_width+'px 被压缩至 '+meta.width+'px（缩放比 '+Math.round((meta.width/meta.original_width)*100)+'% < 50%），细节与裁字不可辨认。请针对具体单卡/单屏根节点或调高 maxDimension（建议 >= '+suggest+'）重新截图，curl 下载 PNG 后用 read_file 查看。')
+        pushNotice(state,'SLD · [AGY 截图缩放过小] 节点 '+nodeId+' 原宽 '+meta.original_width+'px 被压缩至 '+meta.width+'px（缩放比 '+Math.round((meta.width/meta.original_width)*100)+'% < 50%），细节与裁字不可辨认。请针对具体单卡/单屏根节点或调高 maxDimension（建议 >= '+suggest+'）重新截图，'+curlCmd+' 下载 PNG 后用 read_file 查看。')
         return
       }
       state.screenshots=state.screenshots.filter(s=>(s.nodeId||'')!==nodeId)
@@ -188,7 +294,7 @@ function handleResolvedTool(state,run,call,id,payload){
         height:Number.isFinite(meta.height)?meta.height:null
       })
       const dims=Number.isFinite(meta.width)&&Number.isFinite(meta.height)?'（'+meta.width+'×'+meta.height+'）':''
-      pushNotice(state,'SLD · [AGY 待真看图] 已获取节点 '+nodeId+' 截图链接'+dims+'。请先 curl 下载 PNG 到 scratch 目录并调用 read_file 查看该 PNG，未读图前截图回执不会生效。')
+      pushNotice(state,'SLD · [AGY 待真看图] 已获取节点 '+nodeId+' 截图链接'+dims+'。请先 '+curlCmd+' 下载 PNG 到 scratch 目录并调用 read_file 查看该 PNG，未读图前截图回执不会生效。')
       return
     }
     const outcome=run('PostToolUse',{...call,tool_use_id:id,tool_response:{content:[{type:'text',text:raw}]}})
@@ -224,12 +330,15 @@ export function antigravity(event,env=process.env){
   const {conversationId,cwd,hookEventName:kind}=event
   if(!conversationId||!cwd)return {}
   const prompt=normalizePrompt(event.lastUserInput)
+  if(isReviewerSession(event,prompt,env))return {}
+  const runtime=agyRuntime(event,prompt,env)
   const fields={session_id:'agy-'+key(conversationId),cwd,turn_id:key(prompt),prompt}
-  const run=(hook_event_name,other={})=>hook({...fields,hook_event_name,...other},env,{client:'agy',runtime:event})
+  const run=(hook_event_name,other={})=>hook({...fields,hook_event_name,...other},env,{client:'agy',runtime})
   const file=stateFile(event,env)
+  const isPlanReview=/^\s*\[plan review(?:\b|\])/i.test(String(event.lastUserInput||''))
 
   if(kind==='SessionStart')return injectMessage(run('SessionStart').hookSpecificOutput?.additionalContext)
-  if(kind==='PostInvocation'||(kind==='PreInvocation'&&event.invocationNum>0)){
+  if(kind==='PostInvocation'||(kind==='PreInvocation'&&(event.invocationNum>0||isPlanReview))){
     const state=loadAgyState(file)
     flushDeferred(state,run)
     const msg=drainNotices(state)
@@ -247,12 +356,21 @@ export function antigravity(event,env=process.env){
   }
   if(kind==='Stop'){
     if(event.error||event.continuationActive||event.fullyIdle===false)return {}
+    if(event.terminationReason&&event.terminationReason!=='NO_TOOL_CALL')return {}
     const result=run('Stop')
     return result.decision==='block'?{decision:'continue',reason:result.reason}:{}
   }
   if(kind!=='PreToolUse'&&kind!=='PostToolUse')return {}
 
   const {name,args,id}=event.toolCall||{}
+  if(kind==='PreToolUse'&&typeof name==='string'&&/^invoke_subagent$/i.test(name)){
+    const argsObj=object(args)
+    const type=String(argsObj.TypeName??argsObj.typeName??argsObj.subagent_type??'').trim()
+    if(/^sld[-_]reviewer$/i.test(type)){
+      markReviewerPrompt(env,argsObj.Prompt??argsObj.prompt??'')
+      return {}
+    }
+  }
   if(typeof name==='string'&&readTool.test(name)){
     if(kind==='PreToolUse'||event.error)return {}
     const state=loadAgyState(file)
@@ -285,7 +403,7 @@ export function antigravity(event,env=process.env){
     return {}
   }
 
-  const call=designCall(normalizeToolName(name),args)
+  const call=agyDesignCall(name,args)
   if(!call)return {}
   const state=loadAgyState(file)
 
