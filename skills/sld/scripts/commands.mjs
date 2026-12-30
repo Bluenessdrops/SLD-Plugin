@@ -24,18 +24,9 @@ const commands=[
   ['help','列出指令用途，或加指令名查看单条说明','List commands or add a command name to look up one description']
 ]
 
-function language(tag){
-  if(typeof tag!=='string'||tag.length>48)return
-  try{return new Intl.Locale(tag.replaceAll('_','-')).baseName}catch{return}
-}
-export function displayLocale(tag){
-  return /^zh(?:-|$)/.test(language(tag)||'')?'zh-CN':'en'
-}
-export function clientLanguage(event={}){
-  const tag=[event.ui_locale,event.uiLocale,event.client_locale,event.clientLocale,event.locale,event._meta?.['openai/locale']]
-    .map(language).find(Boolean)
-  return tag&&displayLocale(tag)
-}
+import {displayLocale,languageOf,localeOf,textFields} from './locale.mjs'
+export {displayLocale}
+export const clientLanguage=event=>languageOf(event)&&displayLocale(event)
 function normalize(topic){
   return topic.trim().toLowerCase().replace(/\s+/g,' ')
     .replace(/^des(?= |$)/,'design').replace(/^rev(?= |$)/,'review').replace(/^list arc$/,'list archives').replace(/^arc$/,'archive').replace(/^res$/,'resume').replace(/^hf$/,'handoff')
@@ -51,7 +42,15 @@ export function helpTopic(tail){
   if(/^learn(?: #?\d+)+$/.test(topic))return 'learn'
   if(commands.some(c=>c[0]===topic)||topic==='feedback'||/^review #?\d+$/.test(topic))return topic
 }
-export function commandTable(topic='',locale='en'){
+export function commandTable(topic='',locale='en',translate){
+  const target=localeOf(locale)
+  if(translate&&!['zh-CN','en'].includes(target)){
+    // Render a canonical example before substituting a user-specific issue number.
+    const issue=/^review #?(\d+)$/.exec(normalize(topic))?.[1]
+    const english=commandTable(issue?'review 03':topic,'en')
+    const result=textFields(target,[issue?english.replace('issue 03','issue {{count}}'):english],translate)
+    return issue?result.values[0].replace('review 03','review '+issue).replace('{{count}}',issue):result.values[0]
+  }
   const col=displayLocale(locale)==='zh-CN'?1:2
   const key=normalize(topic)
   const title=col===2?'Command | Purpose':'指令 | 用途'
@@ -93,13 +92,13 @@ export function commandTable(topic='',locale='en'){
 
 // Use only explicitly supplied UI locale hints. Never infer the interface
 // language from the operating system, repository or English command names.
-export function commandHint(topic,event={}){
-  const locale=clientLanguage(event)
-  const target=locale?'Use '+(locale==='zh-CN'?'Simplified Chinese':'English')+'.':
+export function commandHint(topic,event={},translate){
+  const locale=languageOf(event)
+  const target=locale?'Use '+(locale==='zh-CN'?'Simplified Chinese':locale==='en'?'English':'the validated '+locale+' copy when available, otherwise English')+'.':
     'Use the client interface language if known, otherwise the conversation language. Use Simplified Chinese for Chinese and English otherwise.'
   return ['Show SLD command help only. Do not run the listed actions, change tasks, access repositories or edit files.',
-    target+' Honor explicit choices between Simplified Chinese and English. Use only these two languages for help. Keep command names in English and show one row per command.',
-    commandTable(topic,locale)].join('\n')
+    target+' Honor explicit choices between Simplified Chinese and English. Do not translate commands. Keep command names in English and show one row per command.',
+    commandTable(topic,locale,translate)].join('\n')
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){

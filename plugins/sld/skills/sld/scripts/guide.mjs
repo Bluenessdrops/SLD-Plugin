@@ -3,7 +3,7 @@ import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {home} from './source.mjs'
 import {check,save,read,hash} from './notes.mjs'
-import {displayLocale} from './commands.mjs'
+import {displayLocale,localeOf,translateCopy,message} from './locale.mjs'
 import {cloudConfigured,storageState,selectStorage,markOffered,deferStorage} from './sync.mjs'
 import {resourceEvent} from './recommend.mjs'
 
@@ -79,7 +79,7 @@ export const deadlines=start=>[start+7*day,calendar(start,1),calendar(start,3)]
 export function panel(kind,locale,items=[],title='',hint=''){
   const copy=Object.hasOwn(panels,kind)?labels(kind,locale):{}
   if(!items.length)items=Object.entries(copy).filter(([id])=>!['title','hint'].includes(id))
-  return {kind,title:title||copy.title,hint:hint||copy.hint||'',locale:displayLocale(locale),
+  return {kind,title:title||copy.title,hint:hint||copy.hint||'',locale:localeOf(locale),
     single:true,defaultChoice:null,freeText:kind==='start',
     options:items.map(([key,text],i)=>({letter:i<26?String.fromCharCode(65+i):String(i+1),key,text}))}
 }
@@ -87,8 +87,7 @@ export function asText(p){
   return [p.title,p.kind==='start'?'':p.hint,...p.options.map(o=>o.letter+'　'+o.text),
     p.kind==='start'?p.hint:''].filter(Boolean).join('\n')
 }
-function storage(env,locale,scope){
-  const profile=storageState(env,true)
+function storage(env,locale,scope,profile=storageState(env,true)){
   if(profile.configured&&!scope)return panel('scope',locale,[
     ['design',pick(locale,'设计','Design')],['prd',pick(locale,'需求与原型','Requirements and prototypes')],
     ['general',pick(locale,'普通交接','General handoffs')]],pick(locale,'要更改哪类断点？','Which checkpoints should change?'))
@@ -104,9 +103,36 @@ function storage(env,locale,scope){
   return {...panel('storage',locale,items,'',hint),scope,stamp:profile.stamp,
     drives:profile.drives.filter(x=>found.includes(x.type)).sort((a,b)=>a.path.localeCompare(b.path))}
 }
-function display(env,session,p,now,present){
+// These are static strings assembled here, except for the account directory rows.
+// Keep folder names, option IDs and all other live data out of the adapter.
+function translatedCard(view,translate){
+  const titles=view.hint?[view.title,view.hint]:[view.title]
+  const options=view.kind==='account'?[]:view.options.map(o=>o.text)
+  const r=translateCopy(view.locale,[...titles,...options],translate)
+  if(!r.translated)return view
+  const names=r.values.slice(titles.length)
+  if(new Set(names).size!==names.length||names.some(name=>view.options.some(o=>
+    o.letter===name.toUpperCase()||o.key===name)))return view
+  return {...view,title:r.values[0],hint:view.hint?r.values[1]:'',
+    options:view.options.map((o,i)=>({...o,text:names[i]??o.text}))}
+}
+// Read-only template used by the two-stage Agent adapter. It cannot choose storage.
+export function guideCopy(kind,locale,input,translate){
+  if(kind==='hint'){
+    const text=labels('hints',locale)
+    check(Object.hasOwn(text,input.key),'Unknown hint')
+    return translateCopy(locale,[text[input.key]],translate).values[0]
+  }
+  check(['start','design','prd','storage','reminder','scope'].includes(kind),'Unknown panel')
+  const selected=['icloud','onedrive'].filter(id=>Array.isArray(input.drives)&&input.drives.includes(id))
+  const p=['storage','scope'].includes(kind)?storage(null,locale,modes.includes(input.scope)?input.scope:undefined,
+    {configured:kind==='scope'||modes.includes(input.scope),drives:selected.map(type=>({type,path:''}))}):panel(kind,locale)
+  const {drives,stamp,scope,...view}=p
+  return translatedCard(view,translate)
+}
+function display(env,session,p,now,present,translate){
   const {drives,stamp,paths,scope,...view}=p
-  const card={...view,id:randomUUID()}
+  const card={...translatedCard(view,translate),id:randomUUID()}
   if(present&&present(structuredClone(card))!==true)return null
   save(fileFor(env,session),{card,drives,paths,stamp,scope,created:now})
   return card
@@ -115,7 +141,7 @@ export function promptPanel(env,session,kind,options={}){
   const {locale,scope,now=Date.now(),present}=options
   return locked(env,()=>{
     const p=kind==='storage'?storage(env,locale,scope):panel(kind,locale)
-    return display(env,session,p,now,present)
+    return display(env,session,p,now,present,options.translate)
   })
 }
 export function currentPanel(env,session,now=Date.now()){
@@ -131,13 +157,13 @@ export function dismiss(env,session){
   const file=fileFor(env,session)
   if(fs.existsSync(file))fs.unlinkSync(file)
 }
-export function choosePanel(env,session,input,{now=Date.now(),present}={}){
+export function choosePanel(env,session,input,{now=Date.now(),present,translate}={}){
   return locked(env,()=>{
     const card=currentPanel(env,session,now)
-    check(card&&card.id===input?.id,'选项已变化，请重新打开当前面板。')
+    check(card&&card.id===input?.id,message('stale',card?.locale||input?.locale||'zh-CN'))
     const {scope,drives,stamp,paths}=read(fileFor(env,session))
     const {kind,locale}=card
-    const next=p=>({action:'panel',card:display(env,session,p,now,present)})
+    const next=p=>({action:'panel',card:display(env,session,p,now,present,translate)})
     if(input.cancel===true){dismiss(env,session);return {action:'closed'}}
     const answer=typeof input.answer==='string'?input.answer.trim():''
     const selected=card.options.find(o=>o.letter===answer.toUpperCase()||o.key===answer||o.text===answer)
@@ -148,7 +174,7 @@ export function choosePanel(env,session,input,{now=Date.now(),present}={}){
     if(kind==='design'||kind==='prd')return {action:key,mode:kind,locale}
     if(kind==='scope')return next(storage(env,locale,key))
     const current=storageState(env)
-    check(current.stamp===stamp,'保存位置已变化，请重新打开设置。')
+    check(current.stamp===stamp,message('changed',locale))
     if(kind==='reminder'){
       if(key==='choose')return next(storage(env,locale))
       if(key==='later'){deferStorage(env,now);return {action:'later'}}
@@ -162,21 +188,24 @@ export function choosePanel(env,session,input,{now=Date.now(),present}={}){
     let type=key,target
     if(kind==='account'){
       const row=paths.find(x=>hash(x)===key)
-      check(row&&storageState(env,true).drives.some(x=>hash(x)===key),'目录已变化，请重新选择。')
+      check(row&&storageState(env,true).drives.some(x=>hash(x)===key),message('directory',locale))
       type=row.type;target=row.path
     }else if(['icloud','onedrive'].includes(key)){
       const matches=drives.filter(d=>d.type===key)
       const actual=storageState(env,true).drives.filter(d=>d.type===key).sort((a,b)=>a.path.localeCompare(b.path))
-      check(matches.length&&hash(matches)===hash(actual),'候选云盘已变化，请重新选择。')
+      check(matches.length&&hash(matches)===hash(actual),message('drives',locale))
       if(matches.length>1)return next({...panel('account',locale,matches.map(r=>[hash(r),r.path]),
         pick(locale,'要使用哪个目录？','Which folder would you like to use?')),paths:matches,stamp,scope})
       target=matches[0].path
     }else if(type==='folder'){
-      check(typeof input.folder==='string'&&path.isAbsolute(input.folder),'需要确认的完整目录路径。')
+      check(typeof input.folder==='string'&&path.isAbsolute(input.folder),message('path',locale))
       target=input.folder
     }
-    const message=selectStorage(env,{scope,type,target,stamp})
-    return {action:'configured',scope,type,message}
+    try{selectStorage(env,{scope,type,target,stamp})}catch(err){
+      if(displayLocale(locale)==='zh-CN')throw err
+      throw Error(message('failed',locale,translate))
+    }
+    return {action:'configured',scope,type,message:message('configured',locale,translate)}
   })
 }
 // Show only at a confirmed opportunity. Dismissing a displayed invitation
@@ -190,7 +219,7 @@ function decide(env,session,event,present,now){
   if(turn&&s.shown.includes(turn))return null
   const persist=()=>save(stateFile(env),s)
   const result=p=>{
-    const card=display(env,session,p,now,present)
+    const card=display(env,session,p,now,present,event.translate)
     if(card&&turn){s.shown.push(turn);persist()}
     return card?{action:'panel',card}:null
   }
@@ -227,6 +256,7 @@ function decide(env,session,event,present,now){
     const msg={action:'hint',key,text:labels('hints',locale)[key]}
     if(key==='handoff'&&modes.includes(event.mode)&&cloudConfigured(env,event.mode))
       msg.text+=pick(locale,'等另一台设备完成同步后，就能接着做。',' Once the other device syncs, you can resume there.')
+    msg.text=translateCopy(locale,[msg.text],event.translate).values[0]
     if(present&&present(structuredClone(msg))!==true)return null
     s.used.push(used);s.shown.push(turn);persist()
     return msg

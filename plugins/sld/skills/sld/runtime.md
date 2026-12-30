@@ -43,6 +43,13 @@
 
 ## 跨设备断点 · 0.12.0
 
+### 界面文案
+
+- 语言优先级为用户明确选择、客户端、当前对话。传入语言标签 explicit、ui、chat。中文和英文直接读取内置文案，不调用模型。其他语言先看宿主是否已提供校验后的面板。没有时在本地运行 `language prepare -`，标准输入例如 `{"kind":"start","ui":"ja-JP"}`。不附加用户对话、项目内容、路径、链接、凭证或授权记录。
+- 若返回 request，当前助手仅翻译 strings 内英文，保留每个键和各字段内形如 `{k0_1}` 的占位符。用同样的输入加上 request.id 和译好的 strings 执行 `language render -`。用返回的 view，不自行拼接未校验的译文。无法翻译、结构或指令异常时整张回退英文。授权和推荐同时保留可展开的 englishOriginal。没有第三方翻译请求。
+- kind 可选 start、design、prd、storage、scope、reminder、hint、help、feedback、recommend 或 status。storage 只传当前可见的 drives 类型数组和已有工作流 scope。help 可带 topic，recommend 可带 count、off，hint 和 status 传 key。状态如 saved、pending、offline、unverified、queued、sent 必须根据已验证结果选择，禁止用演示代替真实回执。
+- 该命令只预览文案，不能取代真实面板、开启授权或提交推荐。保持原单选映射、用户实际选择、默认状态、会话和授权票据。只替换对应的固定文案，账号路径和资源行仍由本地程序填入。切换语言不用重新申请授权。用户提供的文本、设计资料和内部记录保持原样。
+
 ### 首次使用与提示
 
 - 使用当前会话和原工作目录。钩子已返回的题目只展示一次。无钩子时按需运行 `guide start`、`guide design`、`guide prd` 或 `guide storage`，指定语言可在末尾加 `-` 并传标准输入 JSON，如 `{"locale":"en"}`。优先单选面板，控件强制预选时用文字选项。允许直接说明任务。首屏 A 设计、B 需求、C 帮助。第二屏 A 新建、B 延展、C 接力。选择接力先按 resume 读完整交接并核对现场，不能直接新建。

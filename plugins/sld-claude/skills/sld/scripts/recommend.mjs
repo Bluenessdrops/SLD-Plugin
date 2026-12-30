@@ -5,7 +5,7 @@ import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {home} from './source.mjs'
 import {destination,consentScope,privateFeedback} from './sharing.mjs'
-import {displayLocale} from './commands.mjs'
+import {displayLocale,textFields,localeOf} from './locale.mjs'
 import {check,hash,read,save} from './notes.mjs'
 import {genericLesson,validLesson} from './community.mjs'
 import {sourceLink,locked,library} from './resources.mjs'
@@ -45,17 +45,24 @@ export function validateResourcePayload(payload,probe){
   }
   return payload
 }
-export function resourceCard(rows,manual,off,locale){
+export function resourceCard(rows,manual,off,locale,translate){
   const zh=displayLocale(locale)==='zh-CN',single=rows.length===1
   const title=single?(zh?'这个项目值得推荐给 SLD 吗？':'Recommend this resource to SLD?'):
     (zh?'这次有 '+rows.length+' 个公开资源，哪些值得推荐给 SLD？':'Which of these '+rows.length+' public resources would you recommend to SLD?')
-  return {title,single,manual,off,rows:rows.map(({name,link},i)=>({number:i+1,name,link,selected:false})),
+  const card={title,single,manual,off,rows:rows.map(({name,link},i)=>({number:i+1,name,link,selected:false})),
     description:zh?'只把选中的公开链接和分类发到开发者的私有 Feedback 库。不会发送对话或开启长期分享。':
       'Only selected public links and categories go to the developer’s private Feedback repository. No chat history or ongoing sharing.',
     choices:single?(zh?['对设计有帮助，推荐','对需求或原型有帮助，推荐','两者都有帮助，推荐','暂不推荐']:
       ['Recommend for design','Recommend for requirements or prototypes','Recommend for both','Skip']):
       (zh?['设计','需求或原型','两者都适用']:['Design','Requirements or prototypes','Both']),
     submit:off?(zh?'反馈已关闭，仅发送这一次':'Feedback is off. Send once'):(zh?'发送所选':'Send selected')}
+  const original={title,description:card.description,choices:card.choices,submit:card.submit}
+  const result=textFields(locale,[single?title:title.replace(String(rows.length),'{{count}}'),
+    card.description,card.submit,...card.choices],translate)
+  if(!result.translated)return card
+  const [label,description,submit,...choices]=result.values
+  if(new Set(choices).size!==choices.length)return card
+  return {...card,title:label.replace('{{count}}',String(rows.length)),description,submit,choices,englishOriginal:original}
 }
 function context(env,service){
   const c=service?.capability?.()
@@ -109,14 +116,14 @@ export function resourceSession(env,project,service){
       return s.waiting.length
     })
   }
-  function offer({point,urls,locale,busy=false,delivered=false},now=Date.now()){
+  function offer({point,urls,locale,translate,busy=false,delivered=false},now=Date.now()){
     const manual=Array.isArray(urls)
     return transaction(({s,ctx})=>{
       if(!manual&&(ctx.off||s.silent||busy||!delivered||!['handoff','archive','pause'].includes(point)||
         s.last!==null&&now-s.last<hour))return null
       const rows=acceptRows(manual?urls:s.waiting.map(x=>x.link),probe).slice(0,100)
       if(!rows.length)return null
-      const card=resourceCard(rows,manual,ctx.off,locale)
+      const card=resourceCard(rows,manual,ctx.off,locale,translate)
       const id=randomUUID()
       s.card={id,rows,manual,off:ctx.off,shown:false,created:now,proof:hash(card)}
       return {...card,id}
@@ -235,7 +242,7 @@ export function resourceEvent(env,host,event){
     const manual=event.kind==='recommend'&&event.actor==='user'
     if(manual&&!event.urls?.length)return {state:'choose-source'}
     if(!manual&&event.kind!=='milestone')return {state:'ignored'}
-    const card=client.offer({point:event.point,urls:manual?event.urls:undefined,locale:host.locale,
+    const card=client.offer({point:event.point,urls:manual?event.urls:undefined,locale:localeOf(host),translate:host.translate,
       busy:!!(host.important||host.invitation||host.handoffBusy),delivered:event.delivered},now)
     if(!card)return {state:manual?'no-public-source':'deferred'}
     if(host.present(structuredClone(card))!==true)return {state:'not-displayed'}

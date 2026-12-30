@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {randomUUID,createHash} from 'node:crypto'
 import {home} from './source.mjs'
-import {displayLocale} from './commands.mjs'
+import {displayLocale,textFields,localeOf} from './locale.mjs'
 import {hash,read,save,check} from './notes.mjs'
 import {projectFeedback,validateReport} from './feedback-report.mjs'
 
@@ -13,9 +13,9 @@ export const consentScope='private-v4-review-learn-archive-acceptance'
 const day=86400000
 const keys=['review','learn','archive','acceptance']
 const local={route:'local',consent:'off',learnConsent:'off',state:'unavailable'}
-export function feedbackQuestion(locale){
+export function feedbackQuestion(locale,translate){
   const zh=displayLocale(locale)==='zh-CN'
-  return {
+  const question={
     title:(zh?[
       '让 SLD 变得更好用！',
       '为了帮助我们发现潜在的问题，减少等待和返工，您的反馈对 SLD 非常重要。',
@@ -34,6 +34,11 @@ export function feedbackQuestion(locale){
       'This choice covers this and future reviews, lessons, archives and automatic checks. Preview the data or stop future sharing in settings.',
     defaultIndex:0
   }
+  const result=textFields(locale,[question.title,...question.options,question.details],translate)
+  if(!result.translated)return question
+  const [title,decline,agree,details]=result.values
+  if(decline===agree)return question
+  return {...question,title,options:[decline,agree],details,englishOriginal:question}
 }
 const directory=env=>path.join(home(env.SLD_FEEDBACK_HOME?{SLD_HOME:env.SLD_FEEDBACK_HOME}:env),'feedback')
 function identity(env,service){
@@ -225,7 +230,7 @@ export function afterDelivery(env,host,kind,result,s={}){
   if(!host?.delivered||!keys.includes(kind)||!result||host.retry||host.readOnly||host.cancelled)return {state:'ignored'}
   try{
     const d={kind,requested:host.requested,delivered:host.delivered,round:host.round,started:host.started,
-      completed:host.completed,locale:host.locale,project:s.lineage||s.id,state:s}
+      completed:host.completed,locale:localeOf(host),project:s.lineage||s.id,state:s}
     if(kind==='archive'){
       if(!result.id||!result.record||!result.report||result.repeated||result.undo||result.cleanup==='protected')return {state:'ignored'}
       const dir=path.join(home(env),'archives')
@@ -251,6 +256,8 @@ export function afterDelivery(env,host,kind,result,s={}){
       if(!s.id||!s.rev||!result.verifiedReceipt)return {state:'ignored'}
       d.id=hash([s.id,s.rev,result.verifiedReceipt])
     }
-    return privateFeedback(env,'deliver',d,host.intake)
+    const reply=privateFeedback(env,'deliver',d,host.intake)
+    if(reply.question&&host.translate)reply.question=feedbackQuestion(d.locale,host.translate)
+    return reply
   }catch{return {state:'local'}}
 }
