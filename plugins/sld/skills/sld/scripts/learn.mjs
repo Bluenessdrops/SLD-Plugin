@@ -2,6 +2,8 @@
 // task, keeps a private original and projects only the user-facing fields.
 import fs from 'node:fs'
 import path from 'node:path'
+import {decisions,propose,issueStamp} from './experience.mjs'
+import {advice} from './acceptance.mjs'
 import {canvas} from './learn-canvas.mjs'
 import {home} from './source.mjs'
 import {feedback,environments} from './review.mjs'
@@ -22,7 +24,7 @@ const versionOf=row=>row.history.at(-1)
 const display=({id,history,sources})=>{
   const {revision,at,source,...view}=versionOf({history})
   const examples=Object.values(sources)
-  return {id,...view,categoryName:categories[view.category],occurrences:examples.length,
+  return {id,revision,...view,categoryName:categories[view.category],occurrences:examples.length,
     issues:[...new Set(examples.map(e=>e.issue).filter(Boolean))]}
 }
 function asMarkdown(book){
@@ -94,7 +96,17 @@ function merge(book,item,card,environment){
   const ref=hash(source)
   const previous=row.sources[ref]
   const snapshot={source,issue:issue?.id||null,scenario:data.scenario,evidence:data.evidence,environment,content:hash(data)}
-  if(previous&&hash(previous)===hash(snapshot))return false
+  if(issue)snapshot.stamp=issueStamp(issue)
+  // A client/model change is not a new example. Never silently roll a later
+  // correction back to an earlier observation when a batch is replayed.
+  if(previous?.content===snapshot.content&&previous.stamp===snapshot.stamp)return false
+  if(row.history.some(v=>v.source.source===source&&v.source.content===snapshot.content&&v.source.stamp===snapshot.stamp))
+    check(item.restore===true&&data.reason,'旧版内容已被修订，恢复请注明理由。')
+  if(row.history.length&&!previous){
+    const prior=versionOf(row)
+    check(prior.category===data.category&&normalized(prior.rule)===normalized(data.rule),
+      '新案例不能直接改写已有方法，请先核对原来源。')
+  }
   row.sources[ref]=snapshot
   row.history.push({...data,at:new Date().toISOString(),revision:book.version+1,source:snapshot})
   return true
@@ -188,7 +200,7 @@ function pushPrivate(env,book,api,targets=privateTargets){
 export function learn(env,s,args,input={},services={}){
   const [op,param]=args
   const query=!op||args.every(n=>/^\d+$/.test(n))
-  check(query||['show','save','canvas','receipt','export','push','share'].includes(op)&&param==='-'&&args.length===2,'learn [问题号…] 或 learn show|save|canvas|receipt|export|push|share -')
+  check(query||['show','save','propose','canvas','receipt','export','push','share'].includes(op)&&param==='-'&&args.length===2,'learn [问题号…] 或 learn show|save|propose|canvas|receipt|export|push|share -')
   const numbers=query?args:input.issues||[]
   check(Array.isArray(numbers)&&numbers.every(n=>/^\d+$/.test(n)),'请使用实际复盘问题号。')
   const root=env.SLD_REVIEW_HOME||home(env)
@@ -197,7 +209,18 @@ export function learn(env,s,args,input={},services={}){
   const {scope,card,issues}=resolved
   const key=hash(scope),dir=path.join(root,'learn',scope.workflow),file=path.join(dir,key+'.json')
   const load=()=>fs.existsSync(file)?read(file):{schema:1,scope,version:0,rows:[]}
-  if(query||op==='show')return {...view(load(),card),issues,candidates:suggestions(card?.issues)}
+  if(query||op==='show'){
+    const book=load(),since=input.since??0
+    check(Number.isSafeInteger(since)&&since>=0&&since<=book.version,'请核对经验起始版本。')
+    const result=view(book,card)
+    if(input.since!==undefined)result.rows=result.rows.filter(r=>r.revision>since)
+    const history=input.id?book.rows.find(r=>r.id===input.id)?.history:undefined
+    check(!input.id||history,'经验编号不存在。')
+    const inspections=(s.inspections||[]).filter(()=>s.id&&(s.active||s.report))
+      .sort((a,b)=>b.level-a.level).map(r=>({id:r.id,level:r.level,rule:r.rule,status:r.status,
+        occurrences:r.occurrences,failedRepairs:r.failedRepairs,advice:advice(r)}))
+    return {...result,issues,history,inspections,candidates:suggestions(card?.issues),decisions:decisions(root,book)}
+  }
   check(!s.reviewOnly&&!s.moved&&!s.pending&&!s.cancelled&&(!s.route?.mode||s.route.mode===scope.workflow),'只读、待核实或已转移任务不写入经验。')
   fs.mkdirSync(dir,{recursive:true,mode:0o700})
   const lock=file+'.lock',fd=fs.openSync(lock,'wx',0o600)
@@ -219,6 +242,11 @@ export function learn(env,s,args,input={},services={}){
       return {...view(book,card,changed),operation,warning,copy}
     }
     check(book.version>0,'请先提炼并保存经验。')
+    if(op==='propose'){
+      const result=propose(root,book,input)
+      save(file,book)
+      return result
+    }
     if(op==='canvas')return canvas(scope,view(book,card),input)
     if(op==='receipt'){
       receipt(book,card,input)

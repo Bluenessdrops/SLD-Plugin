@@ -812,3 +812,63 @@ test('public PRD reads default questioning, revision and legend guides only wher
   assert.match(doc,/需求深度问询/)
   assert.doesNotMatch(doc,/增量修订|阅读与状态示例/)
 })
+
+import {learn} from '../plugins/sld/skills/sld/scripts/learn.mjs'
+import {moderate} from '../plugins/sld/skills/sld/scripts/experience.mjs'
+async function localTrial(t){
+  const f=setup(t),c=card(),scope={workflow:'design',product:'P',file:'F',section:'21:1',requirement:'original'}
+  const item={title:'固定图标',category:'method',key:'fixed-icon',source:'example',
+    scenario:'小尺寸图形',problem:'布局拉宽图标',cause:'随文字拉伸',solution:'指定固定槽位',rule:'控件中图标保持尺寸',
+    exception:'自适应插图',evidence:'PrivateEvidence',status:'已验证'}
+  const run=(op,data)=>learn(f.env,{},[op,'-'],{...scope,...data})
+  run('save',{base:0,items:[item]})
+  const request={base:1,id:'L01',previous:0,trigger:'icons',practice:'保持图标槽固定',
+    applies:'行内操作图标',exception:'可缩放插画',counterexample:'横幅插画应随卡片调整',method:'比对两种宽度下的图标'}
+  const r=run('propose',request)
+  await moderate(f.env.SLD_HOME,r.scopeKey,r.id,async()=>({action:'approve',reason:'LocalDecision'}))
+  c.spec.behavior={basis:'固定图标',widths:[320,430],icons:['1:4']}
+  const hint=f.run('scope',JSON.stringify([c.spec]))
+  assert.match(hint,/保持图标槽固定/)
+  assert.doesNotMatch(hint,/PrivateEvidence|LocalDecision|控件中图标保持尺寸/)
+  const ref=hint.match(/本机经验 ([a-f0-9]+)/)[1]
+  const log=()=>JSON.parse(f.run('review')).localExperience
+  const tools=mockTools(f)
+  const trial=(fixed=true)=>{
+    const code=f.run('trial','1:1')
+    const done=tools.send('use_figma',{description:'[SLD:trial] fixture',code})
+    const stamp=code.match(/"1:1","([^"]+)"/)[1]
+    const results=[353,320,430].map((w,i)=>({scenario:i?'w'+w:'base',nodes:{
+      '1:1':{w,h:40},'1:4':{w:fixed?24:w/10,h:24,outside:false,overlap:[]}}}))
+    return done({structuredContent:{cleaned:true,stamp,results}})
+  }
+  return {...f,...tools,ref,c,trial,log}
+}
+test('manual change tracks declared use, measured failure, retest and expiry of probes',async t=>{
+  const f=await localTrial(t)
+  f.run('use-rule',f.ref,'apply','LocalReason')
+  f.run('change','first')
+  assert.equal(f.log()[0].choice,'apply')
+  assert.equal(f.log()[0].outcome,'unverified')
+  await f.structure(f.c)
+  f.trial(false)
+  assert.equal(f.log()[0].outcome,'failed')
+  f.trial(true)
+  assert.equal(f.log()[0].outcome,'scenario-passed')
+  await f.structure(f.c)
+  assert.equal(f.log()[0].outcome,'unverified')
+  f.trial(true)
+  f.run('change','second')
+  assert.equal(f.log()[0].outcome,'scenario-passed')
+  assert.equal(f.log()[1].choice,'unconfirmed')
+  assert.equal(f.log()[1].outcome,'unverified')
+  assert.doesNotMatch(JSON.stringify(f.log()),/PrivateEvidence|LocalDecision/)
+})
+test('pre-write hook surfaces local guidance without recording automatic adoption',async t=>{
+  const f=await localTrial(t)
+  const e={...f.payload,tool_name:'figma_use_figma',tool_use_id:'new-write',
+    tool_input:{description:'[SLD:draft] test',fileKey:'F',code:"const n=await figma.getNodeByIdAsync('1:1');n.name='row'"}}
+  const answer=hook({...e,hook_event_name:'PreToolUse'},f.env).hookSpecificOutput
+  assert.match(answer.additionalContext||answer.permissionDecisionReason,/保持图标槽固定/)
+  assert.equal(f.log()[0].choice,'unconfirmed')
+  assert.equal(f.log()[0].outcome,'unverified')
+})

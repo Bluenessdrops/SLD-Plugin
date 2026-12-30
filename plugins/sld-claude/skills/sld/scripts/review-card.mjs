@@ -45,7 +45,7 @@ function visible(card){
   const counts=Object.fromEntries(states.map(s=>[s,0]))
   const issues=card.issues.map(({history,...i})=>{
     counts[i.status]++
-    return {...i,row:card.rows[i.id]||null}
+    return {...i,revision:history.at(-1).version,row:card.rows[i.id]||null}
   })
   return {section:card.section,requirement:card.requirement,version:card.version,closed:card.closed,
     node:card.node,alerts:card.alerts||[],summary:card.summary,counts,issues,synced:!!card.node&&card.synced===card.version}
@@ -204,6 +204,13 @@ export function reviewCard(root,product,file,args,stdin=()=>fs.readFileSync(0,'u
   const load=()=>fs.existsSync(dest)?read(dest):{section,requirement,node:null,rows:{},version:0,synced:0,summary:'',closed:false,issues:[],revisions:[]}
   if(op==='show'){
     const card=load()
+    if(param?.startsWith('since=')){
+      const base=Number(param.slice(6))
+      ensure(/^since=\d+$/.test(param)&&base<=card.version,'请核对复盘起始版本。')
+      const revisions=card.revisions.filter(r=>r.version>base)
+      const ids=new Set(revisions.flatMap(r=>r.affected))
+      return {...visible(card),revisions,issues:visible(card).issues.filter(i=>ids.has(i.id))}
+    }
     return param?lookup(card,param):visible(card)
   }
   ensure(param==='-'&&args.length===4,'请从标准输入提供 JSON 增量。')

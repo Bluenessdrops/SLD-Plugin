@@ -8,6 +8,16 @@
 
 同文件多卡先根据上下文确定原始 Section 和需求。用 `learn show -` 传 `{"section":"10:1","requirement":"pet","issues":["03"]}`。没有活动任务可传 `workflow`（prd 或 design）、`product`、`file`、`section` 和 `requirement` 明确范围。手动经验无画布时用 local。仅在确实无法判断时向用户核对。后续每条命令都带回原 scope 的各字段和最新版本 base，不能跨需求或流程借用历史。所有以 `-` 结尾的命令仅从标准输入接收 JSON。
 
+## 增量与审核
+
+用 `review show 原始SectionID 需求标识 since=2` 查第 2 版之后的复盘变动，保留摘要和受影响的问题号。用 `learn show -` 传入同一范围和 since 查变更行，带 id 查看原始修订历史。inspections 是当前任务的验收线索，先检查高等级复发，再核对具体需求。不得直接把整份任务的警示归入每张卡。相同内容重跑不计新来源。确需恢复旧结论时，核对现版后传 restore=true 和 reason。
+
+已采纳只描述项目内结论。经复验的设计方法可以在本人要求时用 `learn propose -` 准备本机提案。传原 scope、base、id、previous（上次提案版本，首次 0）、trigger（stretch、icons、pills、grow、wrap 或 ellipsis）和单独改写的 practice、applies、exception、method、counterexample。分别写清做法、条件、例外、测法和反例。排除私有材料，不复制项目正文。相同文件的其他需求也可能看到核准后的摘要。
+
+把返回的 scopeKey、编号、提案版本、正反例和影响范围交给本人。只有本人在本地交互终端运行 `node scripts/experience.mjs scopeKey L01` 并写明依据。脚本位于完整技能的 scripts 目录，沿用同一 SLD_REVIEW_HOME。代理不得代审或模拟本人。approve 核准，reject 退回，suspend 停用，restore 恢复。另有待审版本时用 L01@1 指定最近生效的版本。新提案不替代仍有效的旧版。来源修订、问题重开后需重新核实。设备本地审核不验证远端维护者身份，不向其他用户发布。
+
+Local review only. Prepare a separate summary with scope, exceptions, a counterexample and a retest. The person reviewing the evidence decides in a local terminal. Never act on their behalf. No publication or cross-device approval.
+
 ## 先保存个人副本
 
 提炼前按同一做法、场景和适用边界查重。相同做法复用已有 key，反例、不同原因或不同适用边界不能仅因标题相似合并。先按用户已有授权确定可写平台。用 `learn save -` 一次传入本轮有依据的项目。示例仅说明格式。

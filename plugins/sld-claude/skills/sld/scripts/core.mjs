@@ -1,3 +1,4 @@
+import {choose,previewRules,recall,usage,usageText} from './experience.mjs'
 import * as ui from './ui-check.mjs'
 import * as proto from './prototype.mjs'
 import {sealFiles,bindFile,compareFiles,requireFiles} from './references.mjs'
@@ -39,6 +40,7 @@ function transaction(loc,run){
     const before=JSON.stringify(s),wasActive=s.active
     const result=run(s)
     if(JSON.stringify(s)!==before){
+      if(s.usageLog?.length)s.usageLog=usage(s)
       if(s.active)s.updated=new Date().toISOString()
       if(loc.env&&s.id&&s.source&&(s.active||wasActive)){
         try{
@@ -406,12 +408,13 @@ function execute(args,env,cwd,resolve,sampled){
   if(cmd==='review'){
     const s=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
     const data=reviewData(s)
+    if(s.usageLog?.length&&data.status!=='no-task')data.localExperience=usage(s)
     if(a==='markdown'&&b==='-'&&params.length===2){
       ensure(!s.reviewOnly&&!s.pending&&!s.moved,'仅允许为已核实的复盘导出 Markdown。')
       const {body,folder,remember,requirement,product}=JSON.parse(fs.readFileSync(0,'utf8'))
       ensure(typeof requirement==='string'&&requirement.trim()&&(s.product||product),'需要项目和稳定需求标识。')
       const key=noteKey([data.workflow,s.product||product,s.file,requirement])
-      const section=data.acceptance?acceptanceText(s):''
+      const section=[data.acceptance?acceptanceText(s):'',s.usageLog?.length?'## 本机经验复用记录\n\n'+usageText(s):''].filter(Boolean).join('\n\n')
       const report=section&&typeof body==='string'&&body.trim()?section+'\n\n'+body:body
       return JSON.stringify(markdown(env.SLD_REVIEW_HOME||home(env),'review',key,report,{folder,remember}))
     }
@@ -491,7 +494,7 @@ function execute(args,env,cwd,resolve,sampled){
       if(s.route?.mode!==a)s.route={mode:a}
       return switching(s)?'请先结束旧任务，禁止混用两库。':hint(s.route)
     }
-    if(cmd==='status') return summary(s)+'\n'+loc.file
+    if(cmd==='status') return [summary(s),recall(env,s),loc.file].filter(Boolean).join('\n')
     if(cmd==='start'){
       ensure(!s.active,'有未结束的任务。先用 status 恢复，完成后 finish，用户取消时 cancel。')
       ensure(['prd','extend','concept','asset'].includes(a)&&b?.trim()&&c?.trim(),'start prd|concept|extend|asset 产品名 fileKey|new|local [参数]')
@@ -745,6 +748,10 @@ function execute(args,env,cwd,resolve,sampled){
       }
       s.plan=params
       s.needsRuntime=s.file==='local'&&(/--runtime\b|可点击|键盘操作|实际交互|运行验证|clickable|keyboard|runtime test/i.test(params.join(' ')))
+    }else if(cmd==='use-rule'){
+      ready(s)
+      choose(env,s,a,b,info(params.slice(2)))
+      return '已登记下一次写入的经验选择，仍需回读验证。'
     }else if(cmd==='scope'){
       ready(s)
       ensure(s.stage!=='sample','样稿待确认，先调整计划或按原范围修复。')
@@ -769,6 +776,7 @@ function execute(args,env,cwd,resolve,sampled){
       proto.guard(s)
       if(s.stage==='batch'&&a!=='batch'&&!proto.board(s))invalidate(s)
       mark(s,info(params),'manual')
+      recall(env,s,true)
       proto.consume(s)
       sampleRuntime(s,sampled,s.stage)
     }else if(cmd==='reconcile'){
@@ -815,7 +823,7 @@ function execute(args,env,cwd,resolve,sampled){
       else if(s.route?.mode===domain(s))s.route={mode:domain(s)}
       return '本次记录为'+a+'。'+s.report.detail+'。已停止跟踪，工作记录保存在 '+loc.file+(s.handoff?'。交接 '+s.handoff.type+'，同步状态另查 memory show。':'')
     }else throw new Error('未知操作。请运行 help。')
-    return summary(s)
+    return [summary(s),cmd==='scope'?recall(env,s):cmd==='plan'?previewRules(env,s):''].filter(Boolean).join('\n')
   })
 }
 
@@ -1111,6 +1119,7 @@ export function hook(e,env=process.env,options={}){
       if(!proto.board(s)&&s.stage==='batch'&&/use_figma$/i.test(e.tool_name)&&!/^\[SLD:(?:batch|prd-batch|component)\]/i.test(e.tool_input?.description||''))invalidate(s)
       const roundHint=proto.board(s)?proto.instructions(s):''
       mark(s,e.tool_name,turn)
+      const guidance=recall(env,s,true)
       if(kind!=='new')proto.consume(s)
       record(s,host(),s.stage)
       s.reads={}
@@ -1118,7 +1127,7 @@ export function hook(e,env=process.env,options={}){
       s.pending=call||'unknown'
       s.pendingTool={tool:e.tool_name,file:e.tool_input?.fileKey||null,
         ...(proto.board(s)?{input:hash(JSON.stringify(e.tool_input||{}))}:{})}
-      return context(event,[...priorities(s),roundHint].filter(Boolean).join('\n')+'\nSLD '+s.stage+' · '+s.plan.join(' / ').slice(0,600)+'。本次写入使旧证据失效。')
+      return context(event,[...priorities(s),guidance,roundHint].filter(Boolean).join('\n')+'\nSLD '+s.stage+' · '+s.plan.join(' / ').slice(0,600)+'。本次写入使旧证据失效。')
     }
     if(event!=='PostToolUse')return {}
     const ok=successful(e.tool_response)

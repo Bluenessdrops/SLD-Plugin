@@ -273,3 +273,169 @@ test('a user can decline before Learn or Review and sharing stays off for both',
   assert.equal(posts.length,0)
   assert(fs.existsSync(draft.copy.draft))
 })
+
+import {moderate,recall,choose,usage,previewRules} from '../plugins/sld/skills/sld/scripts/experience.mjs'
+const request={base:1,id:'L01',previous:0,trigger:'stretch',practice:'窄屏切换短标签并允许内层拉伸',applies:'非滚动标签行',exception:'保留图标规格',counterexample:'固定宽度图标槽',method:'拉宽再缩窄画板，测量同排可用宽度'}
+function localRule(t,linked=false){
+  const f=setup(t)
+  if(linked)f.card()
+  f.apply({items:[{...example,...(linked?{issue:'01'}:{})}]})
+  const r=f.command('propose',request)
+  const decide=(action='approve',reason='测试用人工意见')=>moderate(f.root,r.scopeKey,r.id,async()=>({action,reason}))
+  const s={...f.state,mode:'extend',source:{id:'pin'},ui:{file:f.state.file,version:'pin',nonce:'n',
+    targets:[{root:'1:1',behavior:{stretch:['1:2']}}]}}
+  return {...f,r,decide,s,hint:()=>recall(f.env,s)}
+}
+test('repeat extraction ignores environment but preserves real revisions and resists rollback',t=>{
+  const f=setup(t)
+  f.apply()
+  f.state.reviewRuntime=[]
+  assert.equal(f.apply({base:1}).changed,false)
+  const edit={...example,evidence:'复测第二版'}
+  f.apply({base:1,items:[edit]})
+  assert.throws(()=>f.apply({base:2}),/旧版/)
+  assert.throws(()=>f.apply({base:2,items:[{...edit,source:'case-b',rule:'换一套规则'}]}),/改写/)
+  assert.deepEqual(f.command('show',{since:2}).rows,[])
+  const view=f.command('show',{since:1,id:'L01'})
+  assert.equal(view.history.length,2)
+  assert.equal(view.rows[0].occurrences,1)
+  assert.equal(view.rows[0].revision,2)
+  assert.throws(()=>f.command('show',{since:3}))
+})
+test('review delta returns the affected issue and re-opened source invalidates approval',async t=>{
+  const f=localRule(t,true)
+  await f.decide()
+  assert.match(f.hint(),/短标签/)
+  const review=(op,arg,input)=>reviewCard(f.root,f.state.product,f.state.file,[op,'10:1','req',arg],()=>JSON.stringify(input))
+  review('apply','-',{base:1,issues:[{id:'02',status:'已重开',reason:'另一个问题'}]})
+  assert.match(f.hint(),/短标签/)
+  review('apply','-',{base:2,issues:[{id:'01',status:'已重开',reason:'再次出现'}]})
+  const delta=review('show','since=2')
+  assert.deepEqual(delta.issues.map(i=>i.id),['01'])
+  assert.equal(delta.revisions[0].version,3)
+  assert.deepEqual(review('show','since=3').issues,[])
+  assert.throws(()=>review('show','since=-1'))
+  assert.equal(f.hint(),'')
+  assert.equal(f.command('show').decisions[0].stale,true)
+  review('apply','-',{base:3,issues:[{id:'01',status:'已解决',verification:'复验'}]})
+  assert.equal(f.hint(),'')
+  assert.throws(()=>f.command('propose',request),/关联/)
+})
+test('agent input, adopted status and repeated proposals cannot authorize local reuse',t=>{
+  const f=setup(t)
+  f.apply({items:[{...example,status:'已采纳',reason:'用户认可'}]})
+  for(let i=0;i<2;i++){
+    const r=f.command('propose',{...request,approved:true,state:'approved',events:[{action:'approve'}]})
+    assert.equal(r.state,'pending')
+    assert.equal(r.version,1)
+  }
+  assert.throws(()=>f.command('approve',request))
+  assert.equal(f.posts.length,0)
+  const file=fileURLToPath(new URL('../plugins/sld/skills/sld/scripts/experience.mjs',import.meta.url))
+  const child=spawnSync(process.execPath,[file,hash(f.command('show').scope),'L01'],{env:f.env,input:'approve\nreason\n',encoding:'utf8'})
+  assert.notEqual(child.status,0)
+  assert.match(child.stderr,/交互审核/)
+  assert.equal(f.command('show').decisions[0].state,'pending')
+})
+test('unverified methods and project preferences are never eligible',t=>{
+  const f=setup(t)
+  f.apply({items:[{...example,status:'待验证',category:'preference'}]})
+  assert.throws(()=>f.command('propose',request),/仅可/)
+  assert.throws(()=>f.apply({base:1,items:[{...example,category:'project'}]}))
+})
+test('approvals bind scope, version, exceptions and actual scenario',async t=>{
+  const f=localRule(t)
+  assert.equal(f.hint(),'')
+  await f.decide()
+  assert.match(f.hint(),/短标签.*例外.*复验/)
+  assert.doesNotMatch(f.hint(),/测试用人工意见|PrivateFile|截图已确认/)
+  for(const change of [{mode:'prd'},{file:'Other'},{product:'Other'},{source:{id:'other'}},{ui:null}])
+    assert.equal(recall(f.env,{...f.s,...change}),'')
+  f.s.ui.targets[0].behavior={icons:['1:2']}
+  assert.equal(f.hint(),'')
+})
+test('suspension, restoration, revision and rejection retain the decision trail',async t=>{
+  const f=localRule(t)
+  await f.decide()
+  await f.decide('suspend')
+  assert.equal(f.hint(),'')
+  await f.decide('restore')
+  assert.match(f.hint(),/v1/)
+  f.apply({base:1,items:[{...example,evidence:'再次查证'}]})
+  assert.equal(f.hint(),'')
+  assert.throws(()=>f.command('propose',{...request,base:2}))
+  f.command('propose',{...request,base:2,previous:1})
+  await f.decide('reject')
+  assert.equal(f.hint(),'')
+  const [a,b]=f.command('show').decisions[0].versions
+  assert.deepEqual(a.events.map(e=>e.action),['approve','suspend','restore'])
+  assert.equal(b.events[0].state,'rejected')
+  await assert.rejects(f.decide())
+})
+test('changed proposals while reading and invalid decisions fail closed',async t=>{
+  const f=localRule(t)
+  await assert.rejects(f.decide('approve',''))
+  await assert.rejects(f.decide('restore'))
+  await assert.rejects(moderate(f.root,f.r.scopeKey,'L01',async()=>{
+    f.command('propose',{...request,previous:1,method:'修改测试方法'})
+    return {action:'approve',reason:'旧版'}
+  }),/审核期间/)
+  assert.equal(f.hint(),'')
+})
+test('usage is pinned to the next write and cannot treat a skipped rule as applied',async t=>{
+  const f=localRule(t)
+  await f.decide()
+  const ref=f.hint().split(' ')[1]
+  choose(f.env,f.s,ref,'except','该处是固定图标')
+  recall(f.env,f.s,true)
+  assert.equal(usage(f.s)[0].outcome,'excepted')
+  f.s.rev++
+  recall(f.env,f.s,true)
+  assert.equal(usage(f.s)[1].choice,'unconfirmed')
+  assert.equal(usage(f.s)[1].outcome,'unverified')
+  await f.decide('suspend')
+  assert.throws(()=>choose(f.env,f.s,ref,'apply','理由'))
+})
+test('acceptance recurrence is surfaced first but remains outside reusable lessons',t=>{
+  const f=setup(t)
+  f.state.inspections=[1,3].map(level=>({id:'A00'+level,rule:'width',node:'1:2',level,repairs:1,failedRepairs:0,occurrences:level}))
+  const r=f.command('show')
+  assert.match(r.inspections[0].advice,/严重警示.*内层固定/)
+  assert.deepEqual(r.rows,[])
+  assert.deepEqual(r.decisions,[])
+})
+test('pending and rejected rewrites preserve the approved method and allow suspension',async t=>{
+  const f=localRule(t)
+  await f.decide()
+  assert.match(previewRules(f.env,{...f.s,ui:null}),/stretch/)
+  const next={...request,previous:1,practice:'替代方法'}
+  const v=f.command('propose',next)
+  assert.equal(v.activeVersion,1)
+  assert.match(f.hint(),/短标签/)
+  await f.decide('reject')
+  assert.match(f.hint(),/短标签/)
+  await moderate(f.root,v.scopeKey,'L01@1',async()=>({action:'suspend',reason:'有反例'}))
+  assert.equal(f.hint(),'')
+  assert.equal(f.command('show').decisions[0].activeVersion,null)
+})
+test('a proposal cannot simply copy raw case material or include a private link',t=>{
+  const f=setup(t)
+  f.apply()
+  for(const practice of [example.rule,example.evidence,'https://example.org/private']){
+    assert.throws(()=>f.command('propose',{...request,practice}),/改写/)
+  }
+  assert.deepEqual(f.command('show').decisions,[])
+})
+test('personal usage reasons, source material and decisions are excluded from the feedback report',async t=>{
+  const f=localRule(t)
+  const {publicReport}=await import('../plugins/sld/skills/sld/scripts/review.mjs')
+  const before=publicReport(f.s)
+  assert.ok(before)
+  await f.decide()
+  const ref=f.hint().split(' ')[1]
+  choose(f.env,f.s,ref,'apply','PrivateChoice')
+  recall(f.env,f.s,true)
+  assert.equal(f.s.usageLog[0].reason,'PrivateChoice')
+  assert.deepEqual(publicReport(f.s),before)
+  assert.equal(f.posts.length,0)
+})
