@@ -396,7 +396,10 @@ test('help covers archive shortcuts in both languages and retains all published 
     // Compare the released table until the final publication updates both READMEs.
     const published=table.split('\n').filter(line=>!additions.includes(line)).join('\n')
     const readme=fs.readFileSync(new URL('../'+doc,import.meta.url),'utf8')
-    assert.ok(readme.includes(table)||readme.includes(published))
+    const stable=t=>t.split('\n').filter(line=>!line.includes('@sld feedback ')).join('\n')
+    assert.ok(readme.includes(table)||stable(readme).includes(stable(published)))
+    assert.equal(rows.filter(r=>r.includes('@sld feedback ')).length,3)
+    assert.doesNotMatch(table,/公开分享|publicly/)
   }
   assert.match(ask('/sld:sld help prd',{locale:'zh-TW'}),/编写 PRD 或绘制原型/)
   assert.match(ask('Use SLD help upd\nActivate the sld skill and follow the selected workflow.',{_meta:{'openai/locale':'ja-JP'}}),/Check for SLD updates and confirm installation/)

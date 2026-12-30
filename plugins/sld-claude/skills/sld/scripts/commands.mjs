@@ -18,9 +18,9 @@ const commands=[
   ['material','从已绑定的私有库读取指定参考资料','Read a specific reference from a connected private repository'],
   ['transfer','查看或迁移旧版项目断点','Inspect or migrate a legacy project checkpoint'],
   ['learn','提炼并保存经验，可追加一个或多个复盘问题号','Extract and save lessons, optionally from one or more review issue numbers'],
-  ['feedback status','查看复盘统计与脱敏经验的公开分享偏好','Check sharing preferences for review statistics and anonymized lessons'],
-  ['feedback on','一并开启复盘统计与脱敏经验的公开分享','Opt in to sharing review statistics and anonymized lessons publicly'],
-  ['feedback off','停止两类公开分享，保留个人副本','Stop both kinds of sharing and keep personal copies'],
+  ['feedback status','查看私有反馈的授权和接收状态','Check private feedback preferences and availability'],
+  ['feedback on','查看并确认复盘、经验、归档与验收的分享范围','Review and confirm sharing for reviews, lessons, archives and checks'],
+  ['feedback off','停止后续分享，保留个人副本','Stop future sharing and keep personal copies'],
   ['help','列出指令用途，或加指令名查看单条说明','List commands or add a command name to look up one description']
 ]
 

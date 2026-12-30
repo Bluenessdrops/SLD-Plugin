@@ -53,5 +53,4 @@ Figma 用 destination=figma。其他可写的原项目文档或白板用 documen
 ## 私有归档与自愿投稿
 
 - 维护者在个人副本保存后执行 `learn push -`，传最新 scope 和 base。按已核实的本人绑定分流，PRD 与设计分别进入对应私有库的 learn/。仅同步当前需求的经验，回执不确定时先核对远端，不把私有失败转为公开。维护者默认不打扰，不问社区授权。
-- 普通用户在个人副本完成后，遵循 [复盘与经验共用授权](memory.md)。只有 learnConsent 为 on 才处理可分享的新增经验。每个方法独立改写成无法识别项目或个人的通用摘要，禁止直接复制原卡、原话、稿件、路径、任务或客户标识。无法确保去标识就不投稿。个人偏好、项目决定、已失效项不投稿。
-- 先复核脱敏结果，再用 `learn share -`，传 scope、base、id（如 L01）、redacted=true，以及单独重写的 lesson。lesson 只含 category、basis、scenario、problem、cause、solution、rule、exception。每项正文 2 至 180 字，不带链接或联系方式。basis 为 candidate、spec、reproduced、retested，未验证只能用 candidate。脚本另取允许公开的执行环境，不发私有证据原文。所有投稿只作为候选。明确区分已存个人副本、已入队、未提交，不能把入队当成已归档。
+- 普通用户先取得个人副本。按[复盘与经验共用授权](memory.md)核对状态。当前开发版只验证本地模拟。不得把经验正文、链接、偏好或项目决定送入公开渠道。私有反馈只接受按本次新增行生成的经验分类与复验状态，保留人工审核。服务不可用时不得手动替代上传。

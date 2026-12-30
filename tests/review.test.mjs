@@ -65,18 +65,20 @@ test('owner, missing repo or network failures never fall back to sharing',t=>{
   assert.equal(feedback(env,'on',key=>key==='user'?{id:2,login:'test'}:null).route,'local')
   assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
 })
-test('first share prompt keeps both choices, privacy, public visibility and purpose in both languages',()=>{
+test('private feedback wording, scope and default choice are built into both languages',()=>{
   const zh=feedbackQuestion('zh-CN'),en=feedbackQuestion('en')
-  assert.deepEqual(zh.options,['仅自己保留','同意帮助改进SLD'])
-  assert.deepEqual(en.options,['Keep to myself','I agree to help improve SLD'])
+  assert.deepEqual(zh.options,['暂不分享','同意帮助改进 SLD'])
+  assert.deepEqual(en.options,['Not now','I agree to help improve SLD'])
   for(const tag of ['zh_Hant_TW','zh-HK','zh'])assert.deepEqual(feedbackQuestion(tag),zh)
   for(const tag of ['en-US','fr-FR','ja-JP',undefined])assert.deepEqual(feedbackQuestion(tag),en)
-  for(const text of ['公开分享反馈','帮助 SLD 变得更好用','不会擅自读取','不会随反馈上传','本次及以后','复盘检查统计','脱敏后的经验摘要','其他人也能看到'])assert.ok(zh.title.includes(text))
-  for(const text of ['publicly','make SLD easier','without permission','this request and future','review check counts','de-identified lesson','you and anyone else'])assert.ok(en.title.includes(text))
-  for(const {title} of [zh,en]){
-    assert.ok(title.includes('https://github.com/Bluenessdrops/SelfLearningDesign-Feedback'))
-    assert.ok(title.includes('https://sld-feedback-intake.tastybush64.chatgpt.site'))
-    assert.ok(title.includes('@sld feedback off'))
+  for(const text of ['让 SLD 变得更好用！','减少等待和返工','对 SLD 有帮助的脱敏信息','不会收集或使用的私人信息','对话记录','不对外公开'])assert.ok(zh.title.includes(text))
+  for(const text of ['Help make SLD','rework','private repository','not public'])assert.ok(en.title.includes(text))
+  for(const {title,details,defaultIndex} of [zh,en]){
+    assert.match(title,/GitHub/)
+    assert.match(title,/Token|token/)
+    assert.doesNotMatch(title,/https:|feedback off|公开分享|擅自/)
+    assert.match(details,/归档|archives/)
+    assert.equal(defaultIndex,0)
   }
 })
 

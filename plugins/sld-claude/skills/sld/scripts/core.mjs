@@ -10,7 +10,8 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash, randomBytes, randomUUID} from 'node:crypto'
 import {resolveSource,describe,home,configure,plan,safePath,selectChapters} from './source.mjs'
-import {observed,record,sampleRuntime,reviewData,feedback,feedbackQuestion} from './review.mjs'
+import {observed,record,sampleRuntime,reviewData} from './review.mjs'
+import {privateFeedback,afterDelivery} from './sharing.mjs'
 import {memory,configureMemory,material} from './memory.mjs'
 import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
 import {checkUpdate} from './update.mjs'
@@ -369,7 +370,25 @@ function addPrd(s,[action,file,...sections]){
   return read(s)
 }
 
-export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource,sampled){
+// A host can confirm a personal delivery after actually displaying it. The
+// terminal and shipped host wrappers do not install a private transport yet.
+function notifyDelivery(host,env,cwd,args,result){
+  const [kind,op]=args.filter(x=>!x.startsWith('--'))
+  if(!host||!['review','learn','archive'].includes(kind))return
+  if(kind==='review'&&!['markdown','receipt'].includes(op)||kind==='learn'&&op!=='save'||kind==='archive'&&op!=='-')return
+  try{
+    const value=JSON.parse(result)
+    if(kind==='archive'&&(!value.report||value.repeated)||kind==='learn'&&!value.changed||
+       kind==='review'&&op==='receipt'&&!value.changed)return
+    const sid=args.find(x=>x.startsWith('--session='))?.slice(10)||env.SLD_SESSION_ID||env.CODEX_THREAD_ID||'manual'
+    const loc=pathsFor(cwd,sid,env)
+    const state=kind!=='archive'&&fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+    if(host.present(value)!==true)return
+    const reply=afterDelivery(env,{...host,completed:Date.now(),delivered:true},kind,value,state)
+    host.receive(reply)
+  }catch{ /* A host or feedback failure must not undo a successful delivery. */ }
+}
+export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource,sampled,host){
   const op=args.findIndex(x=>!x.startsWith('--session='))
   if(/^arc(?:hive)?$/i.test(args[op])||/^list$/i.test(args[op])&&/^(arc|archives)$/i.test(args[op+1])){
     args=[...args]
@@ -383,6 +402,7 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
   const standalone=args.filter(arg=>!arg.startsWith('--session='))
   if(standalone.length===1&&/^upd(?:ate)?$/i.test(standalone[0]))return checkUpdate()
   const result=execute(args,env,cwd,resolve,sampled)
+  notifyDelivery(host,env,cwd,args,result)
   if(!standalone.length||['archive','list','verify','sync','help','route','source','memory','material','transfer','review','feedback','learn'].includes(standalone[0]))return result
   // Listing/previewing a handoff must never flush an unrelated pending write.
   if(standalone[0]==='resume'&&standalone[2]!=='takeover')return result
@@ -460,10 +480,8 @@ function execute(args,env,cwd,resolve,sampled){
   }
   if(cmd==='feedback'){
     ensure(params.length===1||(a==='ask'&&params.length===2&&['zh-CN','en'].includes(b)),'feedback status|on|off')
-    const state=a==='submit'&&fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):undefined
-    const result=feedback(env,a,undefined,state)
-    if(result.consent==='ask-once')result.question=feedbackQuestion(b)
-    return JSON.stringify(result)
+    ensure(['status','on','off','ask','submit'].includes(a),'feedback status|on|off')
+    return JSON.stringify(privateFeedback(env,a,{locale:b}))
   }
   if((!cmd||cmd==='help'))return 'SLD · archive / arc · list archives / list arc · review [编号] | review show|apply|receipt 原始SectionID 需求标识 [编号或 -] · learn [问题号…] | learn show|save|canvas|receipt|export|push|share - · feedback status|on|off · upd|update 核对插件版本，聊天中用 @sld upd 继续安装 · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · verify · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · round · scope · probe · trial · repair · todo · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
   if(cmd==='sync'){
@@ -1040,7 +1058,7 @@ export function hook(e,env=process.env,options={}){
   const action=event==='UserPromptSubmit'&&reviewCommand(e.prompt||'')
   if(action){
     const locale=clientLanguage(options.runtime||e)
-    const language=locale&&['review','learn'].includes(action)?' 反馈授权界面语言为 '+locale+'。':''
+    const language=locale&&['review','learn','archive'].includes(action)?' 反馈授权界面语言为 '+locale+'。':''
     return context(event,hint({action})+language+(/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' 附加 --session='+sid+'。':''))
   }
   const host=()=>observed(options.client,options.runtime||e)

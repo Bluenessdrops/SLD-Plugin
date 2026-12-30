@@ -74,11 +74,12 @@
 
 ## 复盘与经验共用授权
 
-1. 仅在明确要求实际 review 或 learn 后，日常交付、询问编号、帮助和只读请求都不触发。先交付个人副本。本人走私有流程，私有失败绝不转为社区投稿。无需 GitHub 登录，不要求用户注册、手动提交或提供令牌。
-2. 复盘和经验共用同一份提问。按用户指定、当前钩子或客户端界面、当前对话的顺序选语言。中文一律使用简体中文，运行 `feedback ask zh-CN`，其他语言一律运行 `feedback ask en`。仅返回 ask-once 时，用客户端选择题原样展示 question.title 和 question.options。不能省略公开可见范围、反馈库链接、隐私说明或停止分享的方法。若控件不能展示全文或链接，在选项前单独展示正文和可点击的链接。默认选第一项「仅自己保留」或「Keep to myself」。第二项「同意帮助改进SLD」或「I agree to help improve SLD」才表示同意公开两类反馈。没有选择题时用文字展示同样的内容。若还需选择保存目录，同一次交互独立询问，不绑定两个决定。
-3. 明确同意用 `feedback on`，拒绝用 `feedback off`。关闭、跳过或未答均保留默认关闭，后续不追问。相同身份、设备、公开目标和范围只记一次，跨客户端和 PRD、设计共用。不因换指令、换项目、提交失败或重试再次要求用户确认。旧版仅同意统计者保留原授权，learnConsent 为 off，不弹窗，除非主动开启，否则不分享经验。无法核实则本地保存，不提示登录。
-4. 按当次指令只执行一类提交。review 仅 consent 为 on 时运行 `feedback submit`，不传原文。learn 仅 learnConsent 为 on 时按 learn.md 单独发送脱敏候选。禁止自行构造网络请求。统一归入公开库的 prd 或 design 目录，再按 review 与 learn 分开。queued 仅表示待归档，already-queued 不重发，uncertain 先核对，not-supported 或 local 时保留个人记录。不得声称提交成功。
-5. `feedback status` 查看两种偏好。`feedback off` 同时关闭两项，不撤回历史。新增授权不补交历史。状态查询及偏好设置不投稿。
+1. 当前开发版只支持本地隔离验证。正式私有接收服务仍未接通，交付个人副本后停止，不索取授权、不构造外部请求、不回退到公开仓库。维护者私有资料与社区反馈分别处理。
+2. 接通后，主动 review、learn 首次成功交付共用一次邀请，未同意时首次成功 archive 可再邀请。同轮合并。先归档也只展示一次。归档邀请后按上次展示时间至少间隔 3、4、30 天，此后每次至少 90 天。等用户主动取得下一个结果再提示。自动验收、帮助、推荐资源、浏览、重试和失败不会触发。
+3. 仅用返回的中英文正文、范围详情、暂存期限与预览。默认第一项暂不分享。实际展示才计次，跳过不算明确拒绝。明确同意后同范围覆盖复盘、经验、归档和验收。旧授权不扩展，不补发历史。主动关闭或明确不再询问用 `feedback off`，离线也能停用。设置入口为 `feedback status`、`feedback on`。无法核对接收端时不能宣称开启。
+4. 只允许程序生成的分类和数值进入候选反馈。预览、等待提交、已入队、已归档和未核实分开说明。回执不明先核对，确实缺失才沿用原编号重试。项目汇总不与阶段统计累加。经验候选不会自动成为正式规则。
+
+Private feedback is offline in this build. Keep the personal result. Do not request permission or send data. When available, the same opt-in covers reviews, lessons, archives and automatic checks. A queue receipt alone does not confirm archival. Use `feedback off` to stop future sharing.
 
 ## 交付
 

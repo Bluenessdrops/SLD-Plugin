@@ -2,10 +2,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
-import {spawnSync} from 'node:child_process'
 import {home} from './source.mjs'
 import {genericLesson} from './community.mjs'
-import {displayLocale} from './commands.mjs'
 import {localVersion} from './update.mjs'
 
 const clients=['codex','claude','cursor','gemini','agy','dsh']
@@ -41,7 +39,12 @@ export function record(s,host,phase,newTurn=false){
     if(row.model===unknown)row.model=prev.model
     if(row.model===prev.model)for(const k of ['provider','effort'])if(row[k]===unknown)row[k]=prev[k]
   }
-  if(JSON.stringify(row)!==JSON.stringify(prev))rows.push(row)
+  if(JSON.stringify(row)!==JSON.stringify(prev)){
+    rows.push(row)
+    const timing=s.feedbackTiming??={}
+    const environment=timing.environment??=[]
+    environment.push({...row,at:Date.now()})
+  }
 }
 // A Codex snapshot contains all changes since this turn started. Retain only
 // the unseen transitions and the final current setting for a new phase.
@@ -55,6 +58,17 @@ export function sampleRuntime(s,snapshot,phase){
   for(const [index,model] of rows.entries()){
     const host=observed('codex',{...env,application:env.client,...model})
     record(s,host,phase,!!prior&&!same&&index===0)
+  }
+  if(snapshot.through&&Number.isSafeInteger(snapshot.total)){
+    const {through,seconds,total,cached,uncached,output}=snapshot
+    const timing=s.feedbackTiming??={}
+    const turns=timing.turns??=[]
+    const last=turns.at(-1)
+    const row={phase,start,through,seconds,total,cached,uncached,output}
+    if(last?.start===start){
+      if(last.phase!==phase)row.phase=null
+      if(through>=last.through)turns[turns.length-1]=row
+    }else turns.push(row)
   }
   s.reviewSample={start,length:env.models.length}
 }
@@ -96,35 +110,12 @@ export function reviewData(s){
   return {...extra,workflow,environment:rows,groups:[...groups.values()],structure:{checked,failed}}
 }
 
-// No GitHub token, project identity or user text goes to the public receiver.
+// Previous public protocol for compatibility tests using an injected fake API only.
 // The consent key changes when the destination or the disclosure scope changes.
 const target='Bluenessdrops/SelfLearningDesign-Feedback'
 const receiver='https://sld-feedback-intake.tastybush64.chatgpt.site/api/reviews'
-// Presentation only. Locale never changes the scope or creates a new consent key.
-export function feedbackQuestion(locale){
-  const repository='https://github.com/'+target
-  const service=new URL(receiver).origin
-  if(displayLocale(locale)==='zh-CN')return {
-    title:[
-      '愿意公开分享反馈，帮助 SLD 变得更好用吗？',
-      'SLD 不会擅自读取你的私人资料。原稿、账号、项目名、链接、对话、用量和私有记录都不会随反馈上传。',
-      '同意后，SLD 会在你本次及以后主动复盘或提炼经验时，分享客户端、模型和 SLD 版本等运行信息，以及复盘检查统计或脱敏后的经验摘要。',
-      '反馈经 [SLD 接收服务]('+service+') 暂存后，会由机器人发布到 [GitHub 公开反馈库]('+repository+')。你可以随时打开仓库查看，其他人也能看到。',
-      '随时可用 @sld feedback off 停止后续分享。已公开的内容会保留。'
-    ].join('\n\n'),
-    options:['仅自己保留','同意帮助改进SLD']
-  }
-  return {
-    title:[
-      'Would you share feedback publicly to help make SLD easier to use?',
-      'SLD won’t access your private materials without permission. Feedback excludes original work, account details, project names, links, conversations, usage data and private records.',
-      'Your choice covers this request and future reviews or lessons you request. If you agree, SLD will share details such as your client, model and SLD version, plus review check counts or a de-identified lesson summary.',
-      'The [SLD intake service]('+service+') stores feedback temporarily. A bot then posts it to the [public GitHub repository]('+repository+'), where you and anyone else can view it.',
-      'Use @sld feedback off anytime to stop future sharing. Past posts stay public.'
-    ].join('\n\n'),
-    options:['Keep to myself','I agree to help improve SLD']
-  }
-}
+export {feedbackQuestion} from './sharing.mjs'
+import {privateFeedback} from './sharing.mjs'
 
 const legacyScope='public-environment-structure-v2'
 const scope='public-review-learn-v3'
@@ -132,29 +123,6 @@ const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('h
 const local={route:'local',consent:'off',learnConsent:'off'}
 const privateRoute={route:'private',consent:'not-applicable',learnConsent:'not-applicable'}
 const feedbackRoot=env=>home(env.SLD_FEEDBACK_HOME?{SLD_HOME:env.SLD_FEEDBACK_HOME}:env)
-
-function request(url,body){
-  const args=['-q','--proto','=https','--fail','--silent','--max-time','10','--max-filesize','65536']
-  if(body)args.push('--header','Content-Type: application/json','--data-binary','@-')
-  const result=spawnSync('curl',[...args,'--write-out','\n%{http_code}',url],{
-    encoding:'utf8',input:body?JSON.stringify(body):'',timeout:12000,maxBuffer:70000,windowsHide:true})
-  if(result.error||result.status!==0||!result.stdout.endsWith(body?'\n202':'\n200'))throw Error('Unverified response')
-  return JSON.parse(result.stdout.slice(0,-4))
-}
-function lookup(key){
-  if(key==='learn-capability')return request(receiver)
-  if(key==='user'){
-    // Optional identity only. Never start an interactive login or treat an outage as a guest.
-    const r=spawnSync('gh',['api','--hostname','github.com','user','--jq','{id,login}'],{
-      encoding:'utf8',timeout:7000,windowsHide:true,env:{...process.env,GH_PROMPT_DISABLED:'1',GH_DEBUG:''}})
-    if(r.error?.code==='ENOENT'||r.status===4)return {guest:true}
-    if(r.error||r.status!==0)throw Error('Unverified identity')
-    return JSON.parse(r.stdout)
-  }
-  const repo=request('https://api.github.com/repos/'+target)
-  if(repo.id!==1507096274||repo.owner?.id!==38276497)throw Error('Unexpected repository')
-  return repo
-}
 
 // Use the same format as the intake validator, with extra redaction for custom models.
 const publicVersion = /^(?:unknown|v?\d{1,10}(?:\.\d{1,10}){1,4}(?:-(?:beta|alpha|rc|dev|preview)[.-]?\d{0,8})?)$/i
@@ -196,7 +164,8 @@ function submit(dir,file,s,report,post){
     return {state:'queued',id}
   }catch{return {state:'uncertain',id}}
 }
-export function feedback(env,action,api=lookup,s,post=request,lesson){
+export function feedback(env,action,api,s,post,lesson){
+  if(!api)return privateFeedback(env,action)
   if(!['status','on','off','ask','submit'].includes(action))throw Error('feedback status|on|off|ask|submit')
   const root=feedbackRoot(env)
   const dir=path.join(root,'feedback')

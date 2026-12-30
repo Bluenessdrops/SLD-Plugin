@@ -44,6 +44,12 @@ export function clearCheck(s,root,part){
 }
 export function checkResult(s,root,part,failures,gaps=[],elapsedMs=null,covered=null){
   const time=new Date().toISOString()
+  if(Number.isSafeInteger(elapsedMs)&&elapsedMs>=0){
+    const end=Date.parse(time)
+    const timing=s.feedbackTiming??={}
+    const tools=timing.tools??=[]
+    tools.push({type:part,start:end-elapsedMs,end,failed:failures.length,gaps:gaps.length})
+  }
   if(gaps.length)missingCheck(s,root,part,gaps.join(' / '))
   else clearCheck(s,root,part)
   const issues=s.inspections??=[]

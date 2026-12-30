@@ -160,7 +160,7 @@ export function recall(env,s,writing=false){
     for(const {guidance,...x} of list){
       s.usageLog??=[]
       const basis=s.ui.targets.find(t=>t.root===x.root).behavior.basis
-      s.usageLog.push({...x,basis,rev:s.rev,nonce:s.ui.nonce,...(s.nextUse?.[x.ref]||{choice:'unconfirmed'})})
+      s.usageLog.push({...x,basis,at:Date.now(),rev:s.rev,nonce:s.ui.nonce,...(s.nextUse?.[x.ref]||{choice:'unconfirmed'})})
     }
     delete s.nextUse
   }

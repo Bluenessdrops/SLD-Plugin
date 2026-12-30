@@ -79,7 +79,7 @@ test('native installer is repeatable, refuses edited content and installs no kno
   for(const pkg of [path.join(project,'plugins/sld'),dir,separate.target]){
     assert.equal(fs.readFileSync(path.join(pkg,'LICENSE'),'utf8'),license)
   }
-  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['acceptance.mjs','archive.mjs','commands.mjs','community.mjs','experience.mjs','learn-canvas.mjs','learn.mjs','memory.mjs','notes.mjs','prototype.mjs','references.mjs','review-card.mjs','review.mjs','router.mjs','sld.mjs','source.mjs','stress.mjs','sync.mjs','ui-check.mjs','update.mjs','usage.mjs'])
+  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['acceptance.mjs','archive.mjs','commands.mjs','community.mjs','experience.mjs','feedback-report.mjs','learn-canvas.mjs','learn.mjs','memory.mjs','notes.mjs','prototype.mjs','references.mjs','review-card.mjs','review.mjs','router.mjs','sharing.mjs','sld.mjs','source.mjs','stress.mjs','sync.mjs','ui-check.mjs','update.mjs','usage.mjs'])
   assert.throws(()=>install('agy',path.join(root,'skills')))
 })
 
