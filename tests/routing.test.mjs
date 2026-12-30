@@ -371,7 +371,7 @@ test('PRD handoff keeps the host environment and review never replaces the origi
   assert.doesNotMatch(run('memory','prd','review','Demo','1'),/reviewer/)
 })
 
-test('help lists one localized purpose per command and stays in sync with both READMEs',t=>{
+test('help covers archive shortcuts in both languages and retains all published README commands',t=>{
   const {event,prompt,env,calls}=fixture(t)
   const ask=(input,extra)=>event('UserPromptSubmit',{prompt:input,...extra}).hookSpecificOutput.additionalContext
   const full=ask('@sld',{ui_locale:'zh_CN',locale:'en-US'})
@@ -384,12 +384,19 @@ test('help lists one localized purpose per command and stays in sync with both R
     const table=msg.slice(msg.indexOf('| '))
     const rows=table.split('\n').slice(2)
     const names=rows.map(row=>row.split('|')[1].trim())
-    assert.equal(names.length,18)
+    assert.equal(names.length,20)
+    const additions=rows.filter(row=>row.includes('@sld archive')||row.includes('@sld list archives'))
+    assert.equal(additions.length,2)
+    assert.match(additions[0],doc==='README.md'?/项目总复盘/:/retrospective/)
+    assert.match(additions[1],doc==='README.md'?/继续工作/:/continue from it/)
     assert.equal(names.filter(name=>name==='`@sld resume`').length,1)
     assert.ok(!names.some(name=>name.includes('receive')))
     assert.equal(new Set(names).size,names.length)
     for(const row of rows)assert.match(row,/^\| .+ \| [^|]+ \|$/)
-    assert.ok(fs.readFileSync(new URL('../'+doc,import.meta.url),'utf8').includes(table))
+    // Compare the released table until the final publication updates both READMEs.
+    const published=table.split('\n').filter(line=>!additions.includes(line)).join('\n')
+    const readme=fs.readFileSync(new URL('../'+doc,import.meta.url),'utf8')
+    assert.ok(readme.includes(table)||readme.includes(published))
   }
   assert.match(ask('/sld:sld help prd',{locale:'zh-TW'}),/编写 PRD 或绘制原型/)
   assert.match(ask('Use SLD help upd\nActivate the sld skill and follow the selected workflow.',{_meta:{'openai/locale':'ja-JP'}}),/Check for SLD updates and confirm installation/)

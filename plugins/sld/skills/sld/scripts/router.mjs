@@ -24,6 +24,8 @@ export function invocationTail(prompt){
 export function reviewCommand(prompt){
   const tail=invocationTail(prompt)
   if(!tail)return
+  if(/^(?:list (?:archives|arc)|查看(?:已归档项目|归档列表))$/.test(tail))return 'list archives'
+  if(/^(?:archive|arc|归档(?:当前项目)?)$/.test(tail))return 'archive'
   if(/^learn(?:\s|$)/.test(tail))return 'learn'
   if(/^(?:review|feedback (?:status|on|off))$/.test(tail))return tail
   const number=/^review\s+#?(\d+)(?:\s*(?:怎么回事|怎么改的|还有点问题|还有问题))?[？?。!！]*$/.exec(tail)
@@ -159,6 +161,8 @@ export function followRoute(old,choice,active,fresh=false){
 }
 export function hint(route){
   if(/^review \d+$/.test(route?.action||''))return '运行 scripts/sld.mjs '+route.action+'，按问题编号只读核对原卡及历史。多张卡先确认需求。稿件号单独识别，询问和反馈不自动改稿或改状态。'
+  if(route?.action==='list archives')return '只读执行 scripts/sld.mjs list archives。按 runtime.md 展示列表和选择项，浏览不归档、不恢复、不清理。'
+  if(route?.action==='archive')return '按 runtime.md 先预览 archive，核对最终版本和覆盖范围。先交付个人总复盘，清理与反馈分开，禁止擅自删除。'
   if(route?.action==='learn')return '按 learn.md 提炼指定经验。先用 scripts/sld.mjs learn 加实际问题号查当前任务，正文只作经验线索。先保存用户自用副本，Figma 原位更新，缺平台先写 Markdown 再询问目录。分享与 review 共用一次选择，只有明确同意才可提交脱敏副本。只读查询不写入。'
   if(route?.action==='review')return '运行 scripts/sld.mjs review，按 memory.md 在同一需求的原卡增量复盘。保留历史、失效项与编号。只读请求不写入，不切换任务、不改设计。先保存用户自用副本，缺平台时先导出 Markdown。仅在共用授权开启时按 memory.md 运行 feedback submit，不上传原稿或私有记录。'
   if(route?.action?.startsWith('feedback '))return '运行 scripts/sld.mjs '+route.action+'，按 memory.md 处理 review 和 learn 共用的授权，说明两项的实际范围，不改稿或上传。'

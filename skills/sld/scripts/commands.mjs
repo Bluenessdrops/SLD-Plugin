@@ -12,6 +12,8 @@ const commands=[
   ['grill me','通过逐项提问澄清需求和边界','Clarify requirements and scope through focused questions'],
   ['handoff','整理当前进度、决定和后续工作，供交接','Prepare progress, decisions and next steps for a handoff'],
   ['resume','查找中断任务或交接摘要，核对进度后接着做','Find unfinished tasks or handoffs, verify progress and continue'],
+  ['archive','封存当前项目并生成项目总复盘','Archive the current project and save a retrospective'],
+  ['list archives','查看归档，在列表中选择版本或继续工作','Browse archives, inspect a version or continue from it'],
   ['memory','查看项目已有的交接摘要','View the saved project summary'],
   ['material','从已绑定的私有库读取指定参考资料','Read a specific reference from a connected private repository'],
   ['transfer','查看或迁移旧版项目断点','Inspect or migrate a legacy project checkpoint'],
@@ -36,7 +38,7 @@ export function clientLanguage(event={}){
 }
 function normalize(topic){
   return topic.trim().toLowerCase().replace(/\s+/g,' ')
-    .replace(/^res$/,'resume').replace(/^hf$/,'handoff')
+    .replace(/^list arc$/,'list archives').replace(/^arc$/,'archive').replace(/^res$/,'resume').replace(/^hf$/,'handoff')
     .replace(/^(prd|design) (upd|update) from (ui|prd)$/, '$1 $2').replace(/\bupdate$/,'upd')
 }
 export function helpTopic(tail){
@@ -58,7 +60,7 @@ export function commandTable(topic='',locale='en'){
   if(!matches.length)return commandTable('',locale)
   const lines=matches.map(row=>{
     const name=issue?'review '+issue:row[0]
-    const label=[name,...(name.endsWith('upd')?[name.replace(/upd$/,'update')]:[])]
+    const label=[name,...(name==='archive'?['arc']:name==='list archives'?['list arc']:[]),...(name.endsWith('upd')?[name.replace(/upd$/,'update')]:[])]
       .map(c=>'`@sld '+c+'`').join(' / ')
     const description=issue?row[col].replace('03',issue):row[col]
     return '| '+label+' | '+description+' |'

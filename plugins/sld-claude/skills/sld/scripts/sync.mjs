@@ -364,16 +364,37 @@ function pending(dir){
     return !fs.existsSync(p+'.ack')||fs.readFileSync(p+'.ack','utf8')!==read(p).id
   })
 }
-function catalog(env,api,only){
+export function archiveIndex(env){
+  const file=path.join(home(env),'archives','index.json')
+  if(!fs.existsSync(file))return {schema:1,entries:[]}
+  const db=JSON.parse(fs.readFileSync(file,'utf8'))
+  check(db.schema===1&&Array.isArray(db.entries)&&db.entries.every(e=>hash(e.id)&&uuid(e.project)&&Array.isArray(e.covered)&&e.covered.every(hash)),'归档目录损坏，先恢复目录。')
+  return db
+}
+export function archived(env){
+  return new Set(archiveIndex(env).entries.flatMap(e=>e.undo?[]:e.covered))
+}
+function catalog(env,api,only,allLocal=false){
   const records=new Map(),warnings=[]
+  const entries=archiveIndex(env).entries
+  const retiredFolders=new Set(entries.filter(e=>e.cleanup==='cleaned').flatMap(e=>e.pairs.map(p=>p.name)))
+  const branches=new Set(entries.flatMap(e=>e.branches||[]))
+  const restored=new Set(entries.filter(e=>e.undo).map(e=>e.head))
   for(const m of only?[only]:modes)try{
     const cfg=config(env,m)
     const add=r=>records.set(r.id,r)
-    if(m==='general'){
+    if(allLocal||m==='general'||branches.size||names(path.join(root(env),m)).length){
       const local=path.join(root(env),m)
       for(const task of names(local).filter(uuid)){
-        try{add(validate(read(path.join(local,task,'checkpoint.json')),m))}
-        catch{warnings.push('本机有损坏的普通交接')}
+        try{
+          const dir=path.join(local,task)
+          check(fs.lstatSync(dir).isDirectory(),'断点路径无效')
+          const file=path.join(dir,'checkpoint.json')
+          if(!fs.existsSync(file)&&retiredFolders.has(task)&&!fs.existsSync(path.join(dir,'handoff.md')))continue
+          if(!allLocal&&m!=='general'&&!branches.size&&!restored.size&&!fs.existsSync(path.join(dir,'continued')))continue
+          const record=validate(read(file),m)
+          if(allLocal||m==='general'||restored.has(record.id)||branches.has(record.task)||fs.existsSync(path.join(dir,'continued')))add(record)
+        }catch{warnings.push('本机有损坏的'+(m==='general'?'普通交接':'制作断点'))}
       }
     }
     if(cfg.type==='local')continue
@@ -404,9 +425,38 @@ function catalog(env,api,only){
   }catch(e){warnings.push(m+' 无法完整读取 '+e.message)}
   const previous=new Set()
   for(const r of records.values())for(const id of r.parents)previous.add(r.task+id)
+  const hidden=allLocal?new Set():new Set(entries.flatMap(e=>e.undo?[]:e.covered))
+  for(const id of hidden)records.delete(id)
   const heads=[...records.values()].filter(r=>!previous.has(r.task+r.id))
   const conflict=r=>heads.some(other=>other.task===r.task&&other.id!==r.id)
   return {heads,records,warnings,conflict}
+}
+export function archiveSources(env,m,id){
+  check(modes.includes(m)&&hash(id),'请选择本机断点的模式与完整版本。')
+  const cfg=config(env,m)
+  check(cfg.type!=='github','GitHub 源待核对，本地归档不访问远端。')
+  const {records,heads,warnings,conflict}=catalog(env,()=>{throw Error('离线')},m,true)
+  const head=records.get(id)
+  check(head&&heads.includes(head)&&!conflict(head)&&!warnings.length,'断点已变化、存在分支或记录不完整。请先核对。')
+  check(!head.pending,'写入结果未知，先核对。')
+  const history=[...records.values()].filter(r=>r.task===head.task&&(r.id===id||head.parents.includes(r.id)))
+    .sort((a,b)=>a.parents.length-b.parents.length||a.at.localeCompare(b.at))
+  if(cfg.type!=='local'){
+    const q=queue(env,cfg)
+    check(!pending(q).some(n=>read(path.join(q,n)).task===head.task),'项目仍有待同步内容。')
+  }
+  return {head,history,local:cfg.type==='local'}
+}
+export function localBranch(env,original){
+  const r=validate(original,original.mode)
+  const {id,...data}=r
+  const body={...data,active:true,task:randomUUID(),device:device(env),at:new Date().toISOString(),parents:[],result:''}
+  const next=validate({...body,id:digest(body)},r.mode)
+  const folder=path.join(root(env),r.mode,next.task)
+  write(path.join(folder,'checkpoint.json'),next)
+  write(path.join(folder,'handoff.md'),markdown(next))
+  write(path.join(folder,'continued'),id)
+  return next
 }
 export function discover(env,api=github){
   const {heads,warnings,conflict}=catalog(env,api)
@@ -461,3 +511,4 @@ export function sync(env,[cmd,m,id,target],s,api=github){
     return [mode,cfg.type,cfg.inherited?'继承':cfg.ambiguous?'目标不一致，仅本地':'',cfg.path||cfg.binding?.repository||'',cfg.type==='local'?'':'待同步 '+pending(queue(env,cfg)).length].join(' ')
   }).join('\n')
 }
+export {markdown as checkpointText}

@@ -1,9 +1,10 @@
 import {choose,previewRules,recall,usage,usageText} from './experience.mjs'
+import {archive,browse} from './archive.mjs'
 import * as ui from './ui-check.mjs'
 import * as proto from './prototype.mjs'
 import {sealFiles,bindFile,compareFiles,requireFiles} from './references.mjs'
 import {acceptanceText,checkResult,missingCheck,repair,priorities} from './acceptance.mjs'
-import {historyText,reminders,inheritTasks,generalRelay,relay,relayText,setupHint,snapshot,flush,sync,discover,lookup} from './sync.mjs'
+import {archived,historyText,reminders,inheritTasks,generalRelay,relay,relayText,setupHint,snapshot,flush,sync,discover,lookup} from './sync.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -37,6 +38,9 @@ function transaction(loc,run){
   ensure(handle!==undefined,'SLD 正在更新任务，请稍后重试。若进程异常退出，确认无写入后检查 '+loc.lock)
   try {
     const s = fs.existsSync(loc.file) ? JSON.parse(utf(loc.file)) : {}
+    if(loc.env&&s.portable?.id&&archived(loc.env).has(s.portable.id)){
+      for(const key of Object.keys(s))delete s[key]
+    }
     const before=JSON.stringify(s),wasActive=s.active
     const result=run(s)
     if(JSON.stringify(s)!==before){
@@ -68,13 +72,13 @@ function recovery(s){
   ].filter(Boolean).join('\n')
 }
 function resume(loc,[id,action,...why]){
-  const parent=path.dirname(loc.dir),found=[]
+  const parent=path.dirname(loc.dir),found=[],closed=archived(loc.env)
   for(const dir of list(parent)){
     if(!/^[a-f0-9]{24}$/.test(dir))continue
     const folder=path.join(parent,dir),file=path.join(folder,'state.json')
     if(fs.lstatSync(folder).isSymbolicLink()||!fs.existsSync(file)||!fs.lstatSync(file).isFile())continue
     const s=JSON.parse(utf(file))
-    if(s.active&&s.id&&(!id||s.id===id))found.push({s,loc:{file,dir:folder,lock:path.join(folder,'write.lock')}})
+    if(s.active&&s.id&&!closed.has(s.portable?.id)&&(!id||s.id===id))found.push({s,loc:{file,dir:folder,lock:path.join(folder,'write.lock')}})
   }
   if(!id)return found.map(({s})=>recoveryHeader(s)+'\n'+reminders(s,true)).join('\n')||'当前目录没有进行中的任务。'
   ensure(found.length===1,'请在原工作目录核对活动任务 ID。')
@@ -367,6 +371,11 @@ function addPrd(s,[action,file,...sections]){
 
 export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource,sampled){
   const op=args.findIndex(x=>!x.startsWith('--session='))
+  if(/^arc(?:hive)?$/i.test(args[op])||/^list$/i.test(args[op])&&/^(arc|archives)$/i.test(args[op+1])){
+    args=[...args]
+    if(/^list$/i.test(args[op]))args.splice(op,2,'list','archives')
+    else args[op]='archive'
+  }
   if(args[op]==='res'||args[op]==='hf'){
     args=[...args]
     args[op]=args[op]==='res'?'resume':'relay'
@@ -374,7 +383,7 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
   const standalone=args.filter(arg=>!arg.startsWith('--session='))
   if(standalone.length===1&&/^upd(?:ate)?$/i.test(standalone[0]))return checkUpdate()
   const result=execute(args,env,cwd,resolve,sampled)
-  if(!standalone.length||['verify','sync','help','route','source','memory','material','transfer','review','feedback','learn'].includes(standalone[0]))return result
+  if(!standalone.length||['archive','list','verify','sync','help','route','source','memory','material','transfer','review','feedback','learn'].includes(standalone[0]))return result
   // Listing/previewing a handoff must never flush an unrelated pending write.
   if(standalone[0]==='resume'&&standalone[2]!=='takeover')return result
   const warning=flush(env)
@@ -388,6 +397,20 @@ function execute(args,env,cwd,resolve,sampled){
   const [cmd,...params]=args.filter(x=>!/^--(pin|session|from|resolve)=/.test(x)),[a,b,c,...more]=params
   const sid=session || env.SLD_SESSION_ID || env.CODEX_THREAD_ID || 'manual'
   const loc=pathsFor(cwd,sid,env)
+  if(cmd==='archive'||cmd==='list'){
+    const tail=cmd==='list'?params.slice(1):params
+    ensure((cmd==='archive'||a==='archives')&&(tail.length===0||tail.length===1&&tail[0]==='-'),'archive 或 list archives，附加参数从标准输入读取。')
+    const input=tail.length?JSON.parse(fs.readFileSync(0,'utf8')):{}
+    if(cmd==='list')return JSON.stringify(browse(env,input))
+    if(from)input.head=from
+    const run=s=>JSON.stringify(archive(env,cwd,s,input))
+    if(!input.confirm)return run(fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{})
+    // Archive without writing a new checkpoint from the closing session.
+    fs.mkdirSync(loc.dir,{recursive:true,mode:0o700})
+    const fd=fs.openSync(loc.lock,'wx',0o600)
+    try{return run(fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{})}
+    finally{fs.closeSync(fd);fs.unlinkSync(loc.lock)}
+  }
   if(cmd==='verify'&&from){
     const r=lookup(env,'general',from,true)
     const dir=path.join(loc.dir,'checks',from)
@@ -400,13 +423,17 @@ function execute(args,env,cwd,resolve,sampled){
       return (gaps.length?'🔴 引用未验证 · '+gaps.join(' / '):'登记版本一致。')+' 尚缺 '+missing(s).length+' 段。用 verify --from='+from+' read。'
     })
   }
-  if(cmd==='learn'){
+  const personalState=()=>{
     const state=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+    return state.portable?.id&&archived(env).has(state.portable.id)?{}:state
+  }
+  if(cmd==='learn'){
+    const state=personalState()
     const input=b==='-'?JSON.parse(fs.readFileSync(0,'utf8')):{}
     return JSON.stringify(learn(env,state,params,input))
   }
   if(cmd==='review'){
-    const s=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+    const s=personalState()
     const data=reviewData(s)
     if(s.usageLog?.length&&data.status!=='no-task')data.localExperience=usage(s)
     if(a==='markdown'&&b==='-'&&params.length===2){
@@ -438,7 +465,7 @@ function execute(args,env,cwd,resolve,sampled){
     if(result.consent==='ask-once')result.question=feedbackQuestion(b)
     return JSON.stringify(result)
   }
-  if((!cmd||cmd==='help'))return 'SLD · review [编号] | review show|apply|receipt 原始SectionID 需求标识 [编号或 -] · learn [问题号…] | learn show|save|canvas|receipt|export|push|share - · feedback status|on|off · upd|update 核对插件版本，聊天中用 @sld upd 继续安装 · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · verify · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · round · scope · probe · trial · repair · todo · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
+  if((!cmd||cmd==='help'))return 'SLD · archive / arc · list archives / list arc · review [编号] | review show|apply|receipt 原始SectionID 需求标识 [编号或 -] · learn [问题号…] | learn show|save|canvas|receipt|export|push|share - · feedback status|on|off · upd|update 核对插件版本，聊天中用 @sld upd 继续安装 · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · verify · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · round · scope · probe · trial · repair · todo · visual · evidence · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
   if(cmd==='sync'){
     const state=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
     if(a==='show'&&state.active)ensure(domain(state)===b,'只查看当前模式的断点。')

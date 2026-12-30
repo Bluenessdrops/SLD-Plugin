@@ -57,6 +57,12 @@ function lookup(card,number){
   return {section:card.section,requirement:card.requirement,alerts:card.alerts||[],node:card.node,row:card.rows[issue.id]||null,issue}
 }
 // Never guess among several requirements in the same file.
+export function projectCards(root,product,file){
+  if(!file||['new','local'].includes(file))return []
+  const dir=directory(root,product,file)
+  return fs.existsSync(dir)?fs.readdirSync(dir).filter(n=>/^[a-f0-9]{64}\.json$/.test(n)).sort()
+    .map(name=>read(path.join(dir,name))):[]
+}
 export function reviewIndex(root,product,file,number){
   const dir=directory(root,product,file)
   const cards=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>read(path.join(dir,f))):[]
@@ -229,7 +235,10 @@ export function reviewCard(root,product,file,args,stdin=()=>fs.readFileSync(0,'u
     if(source&&!elsewhere&&(checks.length||Object.hasOwn(byTask,source)))byTask[source]=checks
     const current=Object.values(byTask).flat()
     const changed=op==='apply'?apply(card,input,file,current):receipt(card,input,current)
-    if(changed&&op==='apply')card.byTask=byTask
+    if(changed&&op==='apply'){
+      card.byTask=byTask
+      if(source)card.lineages=[...new Set([...(card.lineages||[]),source])]
+    }
     if(changed){
       if(card.node){
         const occupied=reviewIndex(root,product,file).cards.some(c=>c.node===card.node&&
