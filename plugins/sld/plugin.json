@@ -1,13 +1,13 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sld",
-  "version": "0.17.1",
+  "version": "0.17.2",
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "SelfLearningDesign · 输入 @sld help 查看指令。直接描述需求，或用 prd、design、review、learn 和 resume。",
   "author": {
     "name": "Bluenessdrops"
   },
-  "repository": "https://github.com/Bluenessdrops/SelfLearningDesign-Plugin",
+  "repository": "https://github.com/Bluenessdrops/SLD-Plugin",
   "extensions": {
     "com.openai": {
       "hooks": "./hooks/hooks.json",

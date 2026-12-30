@@ -204,7 +204,7 @@ test('plugin checks read a pinned manifest and never execute an update',()=>{
       return head+'\trefs/heads/main'
     }
     assert.equal(bin,'curl')
-    assert.equal(args.at(-1),'https://raw.githubusercontent.com/Bluenessdrops/SelfLearningDesign-Plugin/'+head+'/plugins/sld/plugin.json')
+    assert.equal(args.at(-1),'https://raw.githubusercontent.com/Bluenessdrops/SLD-Plugin/'+head+'/plugins/sld/plugin.json')
     return JSON.stringify({name:'sld',version})
   }
   assert.match(checkUpdate('0.9.2',remote('0.14.0')),/有新版本/)

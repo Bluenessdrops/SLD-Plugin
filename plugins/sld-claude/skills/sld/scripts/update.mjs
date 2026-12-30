@@ -5,7 +5,7 @@ import {homedir,tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 
-const repo='Bluenessdrops/SelfLearningDesign-Plugin'
+const repo='Bluenessdrops/SLD-Plugin'
 const here=path.dirname(fileURLToPath(import.meta.url))
 const codex=process.env.CODEX_HOME||path.join(homedir(),'.codex')
 const cache=path.join(codex,'plugins/cache/selflearning-design/sld')

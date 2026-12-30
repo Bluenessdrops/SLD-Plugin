@@ -32,7 +32,7 @@ metadata:
 
 ## 选择本阶段的交付物
 
-`prd` 对应需求原型，`design` 对应正式设计。加 `upd` 或 `update` 更新相应的已有稿件，参考稿可来自另一种稿件且保持只读。单独的 `upd` 或 `update` 启动插件更新。对照本地版本与公开插件仓库 Bluenessdrops/SelfLearningDesign-Plugin 的 main 分支 plugins/sld/plugin.json，无法联网时说明未核实。有新版时先确认，使用原绑定的个人插件工程重新打包，通过豆包的发布入口更新并核对版本。仅在用户授权后上传，无法上传时说明需要的操作，不调用制作流程。
+`prd` 对应需求原型，`design` 对应正式设计。加 `upd` 或 `update` 更新相应的已有稿件，参考稿可来自另一种稿件且保持只读。单独的 `upd` 或 `update` 启动插件更新。对照本地版本与公开插件仓库 Bluenessdrops/SLD-Plugin 的 main 分支 plugins/sld/plugin.json，无法联网时说明未核实。有新版时先确认，使用原绑定的个人插件工程重新打包，通过豆包的发布入口更新并核对版本。仅在用户授权后上传，无法上传时说明需要的操作，不调用制作流程。
 
 - 用户明确写“用 SLD prd”或“用 SLD design”时遵从指定。支持执行 Node.js 的环境可在本技能目录运行 `node scripts/route.mjs`，从标准输入传入 JSON，字段为 `prompt`（本轮任务的简短描述）和可选的 `previous`（上阶段模式）。结果中的 `mode` 是建议，`next` 是用户要求的后续阶段。无需脚本也可按下列语义判断。
 - **prd** 包括业务逻辑、权限、埋点、需求文档、线框和图文标注。调整需求板配色、从设计稿反推需求也选它。只读[需求入口](references/prd/entry.md)和其中适用的指南。原型需要密集文字、连线和并列状态时，完整保留条件、结果和例外。
