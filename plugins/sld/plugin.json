@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sld",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "SelfLearningDesign · 输入 @sld help 查看指令。直接描述需求，或用 prd、design、review、learn 和 resume。",
   "author": {
@@ -31,10 +31,10 @@
     }
   },
   "release": {
-    "important": true,
+    "important": false,
     "summary": {
-      "zh-CN": "新增断点待办追踪、布局适配检查和项目归档。首次使用可直接选择设计或需求。",
-      "en": "Track open handoff items, check responsive layouts and archive projects. Choose design or requirements when you start."
+      "zh-CN": "修复部分 Codex Git 市场安装无法识别版本来源的问题，恢复后台查新和安装记录核对。",
+      "en": "Fixed version discovery and installation receipt checks for Codex Git marketplaces without an install metadata file."
     }
   }
 }

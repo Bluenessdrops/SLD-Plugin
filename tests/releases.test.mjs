@@ -318,3 +318,27 @@ test('installation time comes only from the verified matching package, never fir
   assert.equal(receiptFor(env,install).version,info.version)
   assert(!receiptFor(env,{...install,revision:'a'.repeat(40)}))
 })
+
+test('Git-only Codex marketplace supports main, packed refs and pinned HEAD, rejects an unrelated origin',async t=>{
+  const {codexInstall}=await import('../plugins/sld/skills/sld/scripts/update.mjs')
+  const {root}=setup(t)
+  const dir=root+'/.tmp/marketplaces/selflearning-design',git=dir+'/.git'
+  const pkg=root+'/plugins/cache/selflearning-design/sld/0.18.1'
+  const info={name:'sld',version:'0.18.1',repository:'https://github.com/Bluenessdrops/SLD-Plugin'}
+  for(const d of [dir+'/plugins/sld',pkg]){
+    fs.mkdirSync(d,{recursive:true});fs.writeFileSync(d+'/plugin.json',JSON.stringify(info))
+  }
+  fs.mkdirSync(git+'/refs/heads',{recursive:true})
+  const sha='d'.repeat(40)
+  fs.writeFileSync(git+'/config','[remote "origin"]\n\turl = '+info.repository+'.git\n[branch "main"]\n')
+  fs.writeFileSync(git+'/HEAD','ref: refs/heads/main\n')
+  fs.writeFileSync(git+'/refs/heads/main',sha+'\n')
+  assert.equal(codexInstall(pkg,root).revision,sha)
+  fs.unlinkSync(git+'/refs/heads/main')
+  fs.writeFileSync(git+'/packed-refs',sha+' refs/heads/main\n')
+  assert.equal(codexInstall(pkg,root).revision,sha)
+  fs.writeFileSync(git+'/HEAD',sha)
+  assert.equal(codexInstall(pkg,root).revision,sha)
+  fs.writeFileSync(git+'/config','[remote "other"]\n url = '+info.repository+'.git\n[remote "origin"]\n url = wrong\n')
+  assert.equal(codexInstall(pkg,root),undefined)
+})

@@ -34,8 +34,10 @@ export function localVersion(){
 }
 function marketplaceRevision(){
   if(path.basename(here)!=='tools'&&!here.startsWith(cache+path.sep))return
-  const info=read(path.join(codex,'.tmp/marketplaces/selflearning-design/.codex-marketplace-install.json'))
-  if(info.source==='https://github.com/'+repo+'.git'&&sha.test(info.revision))return info.revision
+  try{
+    const info=marketplaceOrigin(path.join(codex,'.tmp/marketplaces/selflearning-design'))
+    if(info.source==='https://github.com/'+repo+'.git'&&sha.test(info.revision))return info.revision
+  }catch{}
 }
 function command(bin,args){
   const r=spawnSync(bin,args,{encoding:'utf8',timeout:15000,maxBuffer:256*1024,windowsHide:true,
@@ -94,6 +96,28 @@ export function checkUpdate(local=localVersion(),run=command){
 }
 // Git-marketplace installations only. No client data is sent. The worker has
 // no install capability and cannot activate plugins, change trust or restart Codex.
+// Recent Git marketplace clones may omit the older install JSON. Inspect the
+// local checkout only, without invoking Git, following includes or running hooks.
+function marketplaceOrigin(dir){
+  const marker=path.join(dir,'.codex-marketplace-install.json')
+  if(fs.existsSync(marker))return read(marker)
+  const git=path.join(dir,'.git')
+  const config=fs.readFileSync(path.join(git,'config'),'utf8')
+  const sources=[]
+  let origin=false
+  for(const line of config.split(/\r?\n/)){
+    if(/^\s*\[/.test(line))origin=/^\s*\[remote "origin"\]\s*$/.test(line)
+    else if(origin&&/^\s*url\s*=/.test(line))sources.push(line.slice(line.indexOf('=')+1).trim())
+  }
+  if(sources.length!==1||sources[0]!=='https://github.com/'+repo+'.git')return {}
+  let revision=fs.readFileSync(path.join(git,'HEAD'),'utf8').trim()
+  if(revision==='ref: refs/heads/main'){
+    const ref=path.join(git,'refs/heads/main')
+    revision=fs.existsSync(ref)?fs.readFileSync(ref,'utf8').trim():
+      /^([0-9a-f]{40}) refs\/heads\/main\r?$/m.exec(fs.readFileSync(path.join(git,'packed-refs'),'utf8'))?.[1]
+  }
+  return {source:sources[0],revision}
+}
 export function codexInstall(root=path.resolve(here,'../../..'),base=codex){
   try{
     const info=read(path.join(root,'plugin.json'))
@@ -101,7 +125,7 @@ export function codexInstall(root=path.resolve(here,'../../..'),base=codex){
     if(info.name!=='sld'||info.repository!==official||!version.test(info.version)||
       root!==path.join(base,'plugins/cache/selflearning-design/sld',info.version))return
     const dir=path.join(base,'.tmp/marketplaces/selflearning-design')
-    const origin=read(path.join(dir,'.codex-marketplace-install.json'))
+    const origin=marketplaceOrigin(dir)
     if(origin.source!==official+'.git'||!sha.test(origin.revision))return
     return {info,revision:origin.revision,matching:read(path.join(dir,'plugins/sld/plugin.json')).version===info.version,
       root,key:path.resolve(base)}
@@ -162,7 +186,7 @@ export function discoverPublic(env,at,install=codexInstall(),run=command){
   if(read(file).at===at)save(file,{at,version:data.version})
 }
 
-if(process.argv[1]&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
+if(process.argv[1]&&fs.existsSync(process.argv[1])&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
   if(process.argv[2]==='--discover'){
     try{discoverPublic(process.env,Number(process.argv[3]))}catch{}
   }else

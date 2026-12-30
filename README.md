@@ -4,7 +4,9 @@
 
 用一个 SLD 入口做需求原型或正式 UI。支持 Codex、Antigravity、DeepSeek Harness、Claude Code、Cursor、Gemini CLI 和[豆包](#豆包)，另有 [8 种独立 Skill 安装方式](#其他客户端的-skill-安装)。默认使用[公开 PRD 库](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public)和[公开设计库](https://github.com/Bluenessdrops/SelfLearningDesign-Public)，无需 GitHub 账号。
 
-## 0.18.0 · 从这里开始
+## 0.18.1 · 从这里开始
+
+本次修复了部分 Codex Git 市场没有安装记录文件时的版本识别问题。
 
 单独输入 `@sld`，选 **A 做设计**、**B 做需求**、**C 查看帮助**，也可以直接描述任务。已有明确目标时直接说要做什么，例如「把这张原型延展为设置页，先检查长文本和窄屏」。
 
