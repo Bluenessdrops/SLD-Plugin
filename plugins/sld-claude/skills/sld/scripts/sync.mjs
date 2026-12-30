@@ -30,23 +30,36 @@ function config(env,m){
   check(modes.includes(m),'请选择 design、prd 或 general')
   const p=path.join(root(env),m+'.json')
   if(fs.existsSync(p))return read(p)
-  if(m!=='general')return {type:'local'}
-  const configured=['design','prd'].filter(k=>fs.existsSync(path.join(root(env),k+'.json'))).map(k=>config(env,k))
+  const defaults=path.join(root(env),'defaults.json')
+  if(m!=='general')return fs.existsSync(defaults)?read(defaults)[m]:{type:'local'}
+  const configured=['design','prd'].filter(k=>fs.existsSync(defaults)||fs.existsSync(path.join(root(env),k+'.json'))).map(k=>config(env,k))
   const first=configured[0]
   if(!first||first.type==='local'||configured.some(c=>c.type!==first.type||c.path!==first.path||c.binding?.id!==first.binding?.id))
     return {type:'local',ambiguous:configured.some(c=>c.type!=='local')}
   return {...first,key:digest(['general',first.type,first.path,first.binding?.id]),inherited:true}
 }
-export function setupHint(env){
-  const p=path.join(root(env),'offered')
-  if(modes.some(m=>fs.existsSync(path.join(root(env),m+'.json'))))return ''
-  try{
-    fs.mkdirSync(root(env),{recursive:true,mode:0o700})
-    fs.writeFileSync(p,'1',{flag:'wx',mode:0o600})
-    const found=[...new Set(candidates(env).map(c=>providers[c.type]))]
-    return '跨设备恢复（可选）'+(found.length?' · 检测到候选目录 '+found.join('、')+'。':' · 未检测到常见网盘目录。')+
-      '也可选 GitHub 私有库、其他目录或暂不配置。忽略即可继续，仅保存在本机。随时说「SLD 配置同步」。\n'
-  }catch{return ''}
+// The first choice is a default for both workflows in an unconfigured profile.
+// Existing per-mode overrides and the general inheritance rules take precedence.
+export function cloudConfigured(env,mode){
+  return ['icloud','onedrive','gdrive','dropbox','github'].includes(config(env,mode).type)
+}
+export function storageState(env,detect=false){
+  const dir=root(env)
+  const files=['design','prd','general','defaults'].map(k=>path.join(dir,k+'.json'))
+  const selected=files.filter(f=>fs.existsSync(f))
+  const skipped=path.join(dir,'skipped.json')
+  const since=fs.existsSync(skipped)?read(skipped).since:null
+  return {configured:selected.length>0,stamp:digest(files.map(f=>fs.existsSync(f)?read(f):null)),
+    since,offered:fs.existsSync(path.join(dir,'offered')),drives:detect?candidates(env):[]}
+}
+export function deferStorage(env,now=Date.now()){
+  check(Number.isSafeInteger(now)&&now>=0,'请核对本机日期。')
+  const s=storageState(env)
+  if(!s.configured&&s.since===null)write(path.join(root(env),'skipped.json'),{since:now})
+  write(path.join(root(env),'offered'),'1')
+}
+export function markOffered(env){
+  write(path.join(root(env),'offered'),'1')
 }
 const providers={icloud:'iCloud Drive',onedrive:'OneDrive',gdrive:'Google Drive',dropbox:'Dropbox'}
 function candidates(env){
@@ -92,7 +105,7 @@ function folder(cfg,m,init=false){
   }
   return p
 }
-function configure(env,[m,type,target],api){
+function configure(env,[m,type,target],api,prepare=false){
   const file=path.join(root(env),m+'.json')
   const old=config(env,m)
   if(m==='general'&&type==='inherit'){
@@ -124,8 +137,22 @@ function configure(env,[m,type,target],api){
     fs.accessSync(folder(cfg,m,true),fs.constants.W_OK)
   }else check(type==='local','请选择 local、icloud、onedrive、gdrive、dropbox、folder 或 github')
   if(old.type===type&&old.path===cfg.path&&old.binding?.id===cfg.binding?.id)cfg.key=old.key
+  if(prepare)return cfg
   write(file,cfg)
   return m+' · '+type+' · 仅后续变更使用此配置，旧队列不会转发到新目标。'
+}
+export function selectStorage(env,{scope,type,target,stamp}){
+  check(['all',...modes].includes(scope)&&['local','icloud','onedrive','folder'].includes(type),'请核实存储范围和位置。')
+  const state=storageState(env)
+  check(state.stamp===stamp,'存储配置已变化，请重新选择。')
+  if(scope!=='all')return configure(env,[scope,type,target])
+  check(!state.configured,'已存在独立配置，请选定具体工作流。')
+  const pair={}
+  for(const m of ['design','prd'])pair[m]=configure(env,[m,type,target],undefined,true)
+  check(storageState(env).stamp===stamp,'存储配置已变化，请重新选择。')
+  write(path.join(root(env),'defaults.json'),pair)
+  check(['design','prd','general'].every(m=>config(env,m).type===type&&config(env,m).path===pair.design.path),'请核对保存位置。')
+  return '已保存断点设置。仅后续变更使用此设置。'
 }
 import {portableEvidence,validEvidence,outstanding} from './acceptance.mjs'
 export function historyText(s){
@@ -485,7 +512,7 @@ export function lookup(env,m,id,take=false,api=github){
 }
 export function sync(env,[cmd,m,id,target],s,api=github){
   if(cmd==='skip'){
-    write(path.join(root(env),'offered'),'1')
+    deferStorage(env)
     return '已跳过首次提示，现有配置保持不变。'
   }
   if(cmd==='detect')return ['local（默认）',...candidates(env).map(c=>c.type+' · '+providers[c.type]+' · '+c.path),'github · 私有库（可选，未检查登录）','folder · 其他同步目录'].join('\n')

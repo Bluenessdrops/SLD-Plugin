@@ -43,7 +43,13 @@
 
 ## 跨设备断点 · 0.12.0
 
-用户可以说「SLD 配置跨设备恢复」「SLD 导出接力文件」「SLD resume」。未选择外部存储时仅保存在本机。首次制作仅提示一次。忽略或暂不配置时继续本机保存，必要时用 `sync skip` 关闭首次提示，不改已有配置。用户随时可以说「SLD 配置同步」。检测仅检查常见本地目录，不证明已登录或云端送达。用户明确选定后，唯一候选可省略路径；多个候选须选定路径。未识别的挂载盘可指定路径。用户要求配置时运行 `sync detect` 和 `sync status`，列出可用路径并说明明文同步范围。只有用户明确选定后才执行 `sync set`。在每台设备分别设置，以下以 prd 为例，设计换为 design。
+### 首次使用与提示
+
+- 使用当前会话和原工作目录。钩子已返回的题目只展示一次。无钩子时按需运行 `guide start`、`guide design`、`guide prd` 或 `guide storage`，指定语言可在末尾加 `-` 并传标准输入 JSON，如 `{"locale":"en"}`。优先单选面板，控件强制预选时用文字选项。允许直接说明任务。首屏 A 设计、B 需求、C 帮助。第二屏 A 新建、B 延展、C 接力。选择接力先按 resume 读完整交接并核对现场，不能直接新建。
+- `guide show` 读取当前面板。仅用户明确回复当前题目时调用 `guide choose -`，标准输入 `{"id":"当前面板标识","answer":"B"}`，用同一会话，勿猜测或复用旧标识。面板一小时后过期。panel 展示新题，help 展示分组帮助，new / extend 按 mode 做事，resume 先查断点。取消传 id 和 `"cancel":true`。聊天钩子已经处理的选择不再提交。未确认的路径、无关对话中的字母均不作存储授权。
+- 首次 start 提示的保存位置只列检测到的 iCloud、OneDrive，其他云盘走自定义目录。多个账号再选目录。自定义目录进入 custom 后用 `"answer":"folder"` 并加 `"folder":"用户指定的已有绝对路径"`。说明云盘将存放明文交接内容，检测只证明本机有目录。首次选择适用于之后的设计、需求及普通交接。旧断点不自动迁移。已有配置按工作流修改。跳过暂存本机，按首次跳过后 7 天、1 个自然月、3 个自然月，在合适停顿各提示一次，UTC 月末取当月最后一天，多个过期节点一次合并。选择本机存储后停止提醒。随时可说「SLD 配置同步」重新打开。
+- 项目已交付阶段结果且尚无其他提示时，可用 `guide pause -` 传 `{"point":"pause","resultId":"稳定的本次成果标识","delivered":true,"stage":true}`。没有任务时须提供 project。point 可为 pause、finish、handoff、archive。按事实提供 complete、leaving、correction、stage、confused，分别对应归档、交接、学习、复盘和帮助。已使用的功能不再推荐。明确切换设备时可传稳定的 switchId 和 changedDevice。不要根据提示猜测跨设备同步已经完成。忙碌、只读、授权提示或重要事项时分别传 busy、readOnly、invitation、important，并优先展示重要事项。显式指令传 explicit，不搭售其他功能。一个成果最多一条。资源推荐仍须单独确认。返回 null 不提示，不定时打扰。
+- 用户可以说「SLD 配置跨设备恢复」「SLD 导出接力文件」「SLD resume」。手动核对可用 `sync detect` 和 `sync status`。只在明确选择后用 `sync set`。多目录指定路径，每台设备分别设置，以下以 prd 为例，设计换为 design。
 
 | 选择 | 命令 |
 |---|---|

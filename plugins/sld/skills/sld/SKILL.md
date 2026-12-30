@@ -9,7 +9,8 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 ## 指令帮助
 
-单独收到 `@sld`、`@sld help` 或用户询问有哪些 SLD 指令时，展示「指令｜用途」表，每项一行。`@sld help prd upd` 或 `@sld prd upd --help` 只解释该项。仅查看帮助时，到此为止，不切换任务、访问资料库、检查更新、修改稿件或触发复盘。附带实际工作要求时按正文处理。
+未在制作时，单独收到 `@sld` 展示单选题「你想做什么？」A 做设计、B 做需求、C help 查看全部功能，另可直接输入。没有默认答案。按当前面板的选项解释字母。入口选定方向但意图不明时再问从零开始、延展还是从断点接力。直接给出明确任务就按正文处理。需求默认按 Grill Me 补齐关键缺口，用户说停就停。已有工作优先，不因再次打开而重置。
+`@sld help` 或询问全部功能时，按分组展示指令和用途，update / upd 和 help 置顶。`@sld help prd upd` 等旧写法仍可查。只看帮助不启动任务、不查更新、不访问资料库、不修改稿件、不触发复盘。简写有 des、hf、res、rev、arc、list arc。
 
 优先采用本轮钩子给出的指令表。没有时运行 `node "<本技能绝对路径>/scripts/commands.mjs" zh-CN`，单查可在末尾加已知指令名，如 `prd upd`。没有 Node 时直接读 [指令表](scripts/commands.mjs)。语言参数按用户明确指定、客户端界面语言、当前对话语言的顺序选取。指令帮助和首次反馈授权只提供简体中文与英语。中文界面含繁体中文都选 `zh-CN`，其余选 `en`。指令与编号原样保留。
 
@@ -19,7 +20,7 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 ## 可选同步
 
-首次制作若出现「跨设备恢复（可选）」提示，简短转告检测到的候选、其他选项和暂不配置，直接继续当前工作，不等待答复。没有提示不主动询问。「SLD 配置同步」按 runtime.md 检测和设置。未选择前不检查账号或试写网盘。
+首次实际制作时如有断点设置面板，按原文展示一次，不预选、不阻塞当前任务。用户明确选定前只存本机。配置、延后提醒、功能发现按 runtime.md 的「首次使用与提示」处理。
 
 ## 自然语言与选择题
 

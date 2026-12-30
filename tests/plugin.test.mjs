@@ -73,7 +73,7 @@ test('no bundled knowledge',()=>{
   assert.deepEqual(list(plugin).sort(),[
     'LICENSE','hooks/hooks.json','hooks/sld.mjs','hooks/monitor.mjs','hooks/antigravity.mjs','plugin.json','skills/sld/SKILL.md',
     'skills/sld/agents/openai.yaml','skills/sld/scripts/sld.mjs','skills/sld/scripts/commands.mjs','skills/sld/scripts/community.mjs','skills/sld/scripts/learn-canvas.mjs','skills/sld/scripts/learn.mjs','skills/sld/scripts/notes.mjs','skills/sld/learn.md','skills/sld/scripts/update.mjs','skills/sld/scripts/review.mjs','skills/sld/scripts/review-card.mjs','skills/sld/scripts/usage.mjs',
-    'skills/sld/scripts/source.mjs','skills/sld/memory.md','skills/sld/runtime.md','skills/sld/scripts/memory.mjs','skills/sld/scripts/router.mjs','skills/sld/scripts/sync.mjs','skills/sld/scripts/ui-check.mjs','skills/sld/scripts/stress.mjs','skills/sld/scripts/archive.mjs','skills/sld/scripts/feedback-report.mjs','skills/sld/scripts/sharing.mjs','skills/sld/scripts/experience.mjs','skills/sld/scripts/private-records.mjs','skills/sld/scripts/prototype.mjs','skills/sld/scripts/recommend.mjs','skills/sld/scripts/references.mjs','skills/sld/scripts/resources.mjs','skills/sld/scripts/acceptance.mjs','skills/sld/prd.md','skills/sld/workflow.md'
+    'skills/sld/scripts/source.mjs','skills/sld/memory.md','skills/sld/runtime.md','skills/sld/scripts/memory.mjs','skills/sld/scripts/router.mjs','skills/sld/scripts/sync.mjs','skills/sld/scripts/ui-check.mjs','skills/sld/scripts/stress.mjs','skills/sld/scripts/archive.mjs','skills/sld/scripts/feedback-report.mjs','skills/sld/scripts/guide.mjs','skills/sld/scripts/sharing.mjs','skills/sld/scripts/experience.mjs','skills/sld/scripts/private-records.mjs','skills/sld/scripts/prototype.mjs','skills/sld/scripts/recommend.mjs','skills/sld/scripts/references.mjs','skills/sld/scripts/resources.mjs','skills/sld/scripts/acceptance.mjs','skills/sld/prd.md','skills/sld/workflow.md'
   ].sort())
 })
 
@@ -98,7 +98,8 @@ test('explicit request blocks early writes, leaving unrelated work alone',t=>{
   assert.deepEqual(run('UserPromptSubmit',{prompt:'hello'}),{})
   assert.deepEqual(run('PreToolUse',draft),{})
   const r=run('UserPromptSubmit',{prompt:'$sld:sld design'})
-  assert.match(r.hookSpecificOutput.additionalContext,/source design/)
+  assert.match(r.hookSpecificOutput.additionalContext,/从零开始设计/)
+  assert.match(run('UserPromptSubmit',{prompt:'A'}).hookSpecificOutput.additionalContext,/source design/)
   assert.deepEqual(profile(env),{repository:'Bluenessdrops/SelfLearningDesign-Public'})
   for(const tool of [draft,{tool_name:'image_gen__imagegen'}]){
     assert.equal(run('PreToolUse',tool).hookSpecificOutput.permissionDecision,'deny')

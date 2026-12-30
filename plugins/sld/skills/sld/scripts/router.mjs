@@ -4,7 +4,7 @@ function afterCommand(text,match){
   const tail=text.slice(match.index+match[0].length)
   return match[0].startsWith('[')?tail.replace(/^\s+@sld(?=\s|$)/i,''):tail
 }
-const bareMode=/^(?:prd|design)(?:$|\s+upd(?:ate)?(?=$|[\s，。:：,.]))/i
+const bareMode=/^(?:prd|design|des)(?:$|\s+upd(?:ate)?(?=$|[\s，。:：,.]))/i
 export function pluginCheck(prompt){
   // An exact command is independent of the active deliverable. Ignore Gemini's fixed wrapper.
   const text=prompt.trim().replace(/\r?\nActivate the sld skill and follow the selected workflow\.$/i,'')
@@ -22,7 +22,7 @@ export function invocationTail(prompt){
   return afterCommand(text,match).trim().toLowerCase().replace(/\s+/g,' ')
 }
 export function reviewCommand(prompt){
-  const tail=invocationTail(prompt)
+  const tail=invocationTail(prompt)?.replace(/^rev(?=\s|$)/,'review')
   if(!tail)return
   if(/^(?:list (?:archives|arc)|查看(?:已归档项目|归档列表))$/.test(tail))return 'list archives'
   if(/^(?:archive|arc|归档(?:当前项目)?)$/.test(tail))return 'archive'
@@ -81,9 +81,9 @@ export function classify(prompt,previous){
   const match=command.exec(prompt)
   const bare=bareMode.test(prompt.trim())
   const tail=bare?' '+prompt.trim():match?afterCommand(prompt,match):prompt
-  const forced=(match||bare)&&/^\s+(prd|design)(?=\s|$|[，。:：,.])/i.exec(tail)
+  const forced=(match||bare)&&/^\s+(prd|design|des)(?=\s|$|[，。:：,.])/i.exec(tail)
   if(forced){
-    const route={mode:forced[1].toLowerCase(),forced:true}
+    const route={mode:forced[1].toLowerCase().replace(/^des$/,'design'),forced:true}
     if(/^\s+upd(?:ate)?(?=\s|$|[，。:：,.])/i.test(tail.slice(forced[0].length)))route.operation='update'
     return route
   }

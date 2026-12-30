@@ -1,0 +1,252 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import {randomUUID} from 'node:crypto'
+import {home} from './source.mjs'
+import {check,save,read,hash} from './notes.mjs'
+import {displayLocale} from './commands.mjs'
+import {cloudConfigured,storageState,selectStorage,markOffered,deferStorage} from './sync.mjs'
+import {resourceEvent} from './recommend.mjs'
+
+// One action key per row. zh-CN and en are authored strings, never translated at runtime.
+const panels = {
+  start: [
+    ['title','你想做什么？','What would you like to do?'],
+    ['design','做设计','Design a UI'],
+    ['prd','做需求','Define requirements'],
+    ['help','help · 查看全部功能','help · Explore all features'],
+    ['hint','也可以直接输入你想做的事……','Or describe what you want to do…']
+  ],
+  design: [
+    ['title','你想怎么做设计？','How would you like to start?'],
+    ['new','从零开始设计','Start a new design'],
+    ['extend','修改或延展已有设计','Edit or extend an existing design'],
+    ['resume','从断点接着做','Resume from a checkpoint']
+  ],
+  prd: [
+    ['title','你想怎么做需求？','How would you like to work on requirements?'],
+    ['new','从零梳理需求、画原型','Define requirements and sketch a new prototype'],
+    ['extend','修改或扩展已有需求、原型','Revise existing requirements or a prototype'],
+    ['resume','从断点接着做','Resume from a checkpoint']
+  ],
+  storage: [
+    ['title','断点保存在哪里？','Where should SLD save checkpoints?'],
+    ['hint','断点会记下做到哪一步，方便下次继续。选云盘后，其他设备同步完成也能接着做。','Checkpoints save your progress. With cloud storage, you can resume on another device once it finishes syncing.'],
+    ['icloud','iCloud Drive','iCloud Drive'],
+    ['onedrive','OneDrive','OneDrive'],
+    ['other','其他云盘或自定义目录','Another cloud drive or folder'],
+    ['local','本机存储','Save on this device'],
+    ['skip','跳过，暂存本机','Skip and save on this device for now']
+  ],
+  reminder: [
+    ['title','要把断点同步到云端吗？','Sync your checkpoints to the cloud?'],
+    ['hint','目前进度只保存在这台设备。选好云盘后，等另一台设备同步完成，就能从上次的断点接着做，不用重新交代进度。','Your progress is saved only on this device. Choose a cloud drive to pick up where you left off on another device once it syncs.'],
+    ['choose','选择云盘','Choose a cloud drive'],
+    ['later','以后再说','Maybe later'],
+    ['local','只存本机，不再提醒','Keep on this device and stop reminders']
+  ],
+  hints: [
+    ['review','要用 review 看看哪些地方返工最多吗？','Use review to see where you spent the most time on rework.'],
+    ['learn','要用 learn 记下这次改法和适用条件吗？','Use learn to save this fix and when to apply it.'],
+    ['handoff','要把当前进度和下一步留成断点吗？','Save your progress and next steps as a checkpoint?'],
+    ['archive','这版准备收尾的话，可以用 archive 保存最终成果和项目总复盘。','When you finish this version, use archive to save the final work and a project retrospective.'],
+    ['help','输入 @sld help 查看全部功能。','Enter @sld help to explore all features.']
+  ],
+}
+const day=86400000
+const lang=locale=>displayLocale(locale)==='zh-CN'?1:2
+const pick=(locale,z,e)=>lang(locale)===1?z:e
+const labels=(kind,locale)=>Object.fromEntries(panels[kind].map(row=>[row[0],row[lang(locale)]]))
+const modes=['design','prd','general']
+const dir=env=>path.join(home(env),'guide')
+const fileFor=(env,session)=>path.join(dir(env),'panel-'+hash(session)+'.json')
+const stateFile=env=>path.join(dir(env),'guide.json')
+const state=env=>fs.existsSync(stateFile(env))?read(stateFile(env)):{shown:[],used:[],switches:[],through:0}
+function locked(env,fn){
+  fs.mkdirSync(dir(env),{recursive:true,mode:0o700})
+  const lock=path.join(dir(env),'lock'),fd=fs.openSync(lock,'wx',0o600)
+  try{return fn()}finally{fs.closeSync(fd);fs.unlinkSync(lock)}
+}
+function calendar(start,months){
+  const date=new Date(start),d=date.getUTCDate()
+  date.setUTCDate(1)
+  date.setUTCMonth(date.getUTCMonth()+months)
+  const end=new Date(date)
+  end.setUTCMonth(end.getUTCMonth()+1,0)
+  date.setUTCDate(Math.min(d,end.getUTCDate()))
+  return date.getTime()
+}
+export const deadlines=start=>[start+7*day,calendar(start,1),calendar(start,3)]
+export function panel(kind,locale,items=[],title='',hint=''){
+  const copy=Object.hasOwn(panels,kind)?labels(kind,locale):{}
+  if(!items.length)items=Object.entries(copy).filter(([id])=>!['title','hint'].includes(id))
+  return {kind,title:title||copy.title,hint:hint||copy.hint||'',locale:displayLocale(locale),
+    single:true,defaultChoice:null,freeText:kind==='start',
+    options:items.map(([key,text],i)=>({letter:i<26?String.fromCharCode(65+i):String(i+1),key,text}))}
+}
+export function asText(p){
+  return [p.title,p.kind==='start'?'':p.hint,...p.options.map(o=>o.letter+'　'+o.text),
+    p.kind==='start'?p.hint:''].filter(Boolean).join('\n')
+}
+function storage(env,locale,scope){
+  const profile=storageState(env,true)
+  if(profile.configured&&!scope)return panel('scope',locale,[
+    ['design',pick(locale,'设计','Design')],['prd',pick(locale,'需求与原型','Requirements and prototypes')],
+    ['general',pick(locale,'普通交接','General handoffs')]],pick(locale,'要更改哪类断点？','Which checkpoints should change?'))
+  scope??='all'
+  check(modes.includes(scope)||scope==='all'&&!profile.configured,'请明确选择要更改的工作流。')
+  const copy=labels('storage',locale)
+  const found=['icloud','onedrive'].filter(id=>profile.drives.some(d=>d.type===id))
+  const items=[...found,'other','local','skip'].map(id=>[id,copy[id]])
+  if(found.length)items[0][1]+=pick(locale,'（推荐）',' (recommended)')
+  if(profile.configured)items.at(-1)[1]=pick(locale,'跳过，保留原设置','Skip and keep current settings')
+  const hint=copy.hint+' '+(scope==='all'?pick(locale,'适用于今后的设计、需求和普通交接。','Applies to future design, requirements and general handoffs.'):
+    pick(locale,'设置范围 ','Applies to ')+scope)
+  return {...panel('storage',locale,items,'',hint),scope,stamp:profile.stamp,
+    drives:profile.drives.filter(x=>found.includes(x.type)).sort((a,b)=>a.path.localeCompare(b.path))}
+}
+function display(env,session,p,now,present){
+  const {drives,stamp,paths,scope,...view}=p
+  const card={...view,id:randomUUID()}
+  if(present&&present(structuredClone(card))!==true)return null
+  save(fileFor(env,session),{card,drives,paths,stamp,scope,created:now})
+  return card
+}
+export function promptPanel(env,session,kind,options={}){
+  const {locale,scope,now=Date.now(),present}=options
+  return locked(env,()=>{
+    const p=kind==='storage'?storage(env,locale,scope):panel(kind,locale)
+    return display(env,session,p,now,present)
+  })
+}
+export function currentPanel(env,session,now=Date.now()){
+  const file=fileFor(env,session)
+  if(!fs.existsSync(file))return null
+  try{
+    const {created,card}=read(file)
+    return now>=created&&now-created<hour&&Array.isArray(card?.options)?card:null
+  }catch{return null}
+}
+const hour=3600000
+export function dismiss(env,session){
+  const file=fileFor(env,session)
+  if(fs.existsSync(file))fs.unlinkSync(file)
+}
+export function choosePanel(env,session,input,{now=Date.now(),present}={}){
+  return locked(env,()=>{
+    const card=currentPanel(env,session,now)
+    check(card&&card.id===input?.id,'选项已变化，请重新打开当前面板。')
+    const {scope,drives,stamp,paths}=read(fileFor(env,session))
+    const {kind,locale}=card
+    const next=p=>({action:'panel',card:display(env,session,p,now,present)})
+    if(input.cancel===true){dismiss(env,session);return {action:'closed'}}
+    const answer=typeof input.answer==='string'?input.answer.trim():''
+    const selected=card.options.find(o=>o.letter===answer.toUpperCase()||o.key===answer||o.text===answer)
+    if(!selected)return {action:'unselected'}
+    const key=selected.key
+    dismiss(env,session)
+    if(kind==='start')return key==='help'?{action:'help',locale}:next(panel(key,locale))
+    if(kind==='design'||kind==='prd')return {action:key,mode:kind,locale}
+    if(kind==='scope')return next(storage(env,locale,key))
+    const current=storageState(env)
+    check(current.stamp===stamp,'保存位置已变化，请重新打开设置。')
+    if(kind==='reminder'){
+      if(key==='choose')return next(storage(env,locale))
+      if(key==='later'){deferStorage(env,now);return {action:'later'}}
+    }
+    if(key==='skip'){
+      if(!current.configured)deferStorage(env,now)
+      return {action:current.configured?'unchanged':'deferred'}
+    }
+    if(key==='other')return next({...panel('custom',locale,[['folder',pick(locale,'使用指定目录','Use the specified folder')]],
+      pick(locale,'请选择已有目录','Choose an existing folder'),pick(locale,'请提供完整路径。','Provide the full path.')),stamp,scope})
+    let type=key,target
+    if(kind==='account'){
+      const row=paths.find(x=>hash(x)===key)
+      check(row&&storageState(env,true).drives.some(x=>hash(x)===key),'目录已变化，请重新选择。')
+      type=row.type;target=row.path
+    }else if(['icloud','onedrive'].includes(key)){
+      const matches=drives.filter(d=>d.type===key)
+      const actual=storageState(env,true).drives.filter(d=>d.type===key).sort((a,b)=>a.path.localeCompare(b.path))
+      check(matches.length&&hash(matches)===hash(actual),'候选云盘已变化，请重新选择。')
+      if(matches.length>1)return next({...panel('account',locale,matches.map(r=>[hash(r),r.path]),
+        pick(locale,'要使用哪个目录？','Which folder would you like to use?')),paths:matches,stamp,scope})
+      target=matches[0].path
+    }else if(type==='folder'){
+      check(typeof input.folder==='string'&&path.isAbsolute(input.folder),'需要确认的完整目录路径。')
+      target=input.folder
+    }
+    const message=selectStorage(env,{scope,type,target,stamp})
+    return {action:'configured',scope,type,message}
+  })
+}
+// Show only at a confirmed opportunity. Dismissing a displayed invitation
+// consumes that opportunity, but a failed presentation does not.
+function decide(env,session,event,present,now){
+  const {locale,project,point}=event
+  if(!event.work||!event.delivered||event.busy||event.invitation||event.important||event.readOnly||
+    !['start','pause','handoff','archive','finish'].includes(point))return null
+  const s=state(env)
+  const turn=project&&event.resultId?hash([project,event.resultId]):null
+  if(turn&&s.shown.includes(turn))return null
+  const persist=()=>save(stateFile(env),s)
+  const result=p=>{
+    const card=display(env,session,p,now,present)
+    if(card&&turn){s.shown.push(turn);persist()}
+    return card?{action:'panel',card}:null
+  }
+  const cfg=storageState(env)
+  if(!cfg.configured){
+    const switching=typeof event.switchId==='string'&&event.switchId.trim()?hash([project,event.switchId]):null
+    const fresh=switching&&!s.switches.includes(switching)
+    const due=cfg.since===null?0:deadlines(cfg.since).filter(time=>now>=time).length
+    if(fresh||due>s.through&&point!=='start'){
+      const p=panel('reminder',locale)
+      if(event.changedDevice)p.hint=pick(locale,'若断点只在原设备，请先在原设备同步或导出，再在这台设备接力。',
+        'If checkpoints are only on the old device, sync or export them there before resuming here.')
+      const reply=result({...p,scope:'all',stamp:cfg.stamp})
+      if(reply){
+        s.through=Math.max(s.through,due)
+        if(fresh)s.switches.push(switching)
+        persist()
+        if(!cfg.offered)markOffered(env)
+      }
+      return reply
+    }
+    if(!cfg.offered&&cfg.since===null&&!event.explicit){
+      const reply=result(storage(env,locale))
+      if(reply)markOffered(env)
+      return reply
+    }
+  }
+  if(!project||point==='start'||event.explicit&&!['handoff','archive'].includes(point))return null
+  const key=event.explicit?null:event.complete?'archive':event.leaving?'handoff':event.correction?'learn':event.stage?'review':event.confused?'help':null
+  if(!turn)return null
+  if(key){
+    const used=hash([project,key])
+    if(s.used.includes(used))return null
+    const msg={action:'hint',key,text:labels('hints',locale)[key]}
+    if(key==='handoff'&&modes.includes(event.mode)&&cloudConfigured(env,event.mode))
+      msg.text+=pick(locale,'等另一台设备完成同步后，就能接着做。',' Once the other device syncs, you can resume there.')
+    if(present&&present(structuredClone(msg))!==true)return null
+    s.used.push(used);s.shown.push(turn);persist()
+    return msg
+  }
+  if(event.resources&&event.resources.project===project){
+    const response=resourceEvent(env,event.resources,{kind:'milestone',point,delivered:true})
+    if(response.state==='shown'){
+      s.shown.push(turn);persist()
+      return {action:'resources',id:response.id}
+    }
+  }
+  return null
+}
+export function guide(env,session,event,present,now=Date.now()){
+  try{return locked(env,()=>decide(env,session,event,present,now))}catch{return null}
+}
+export function usedFeature(env,project,key){
+  if(!project||!['help','review','learn','archive','handoff'].includes(key))return
+  try{locked(env,()=>{
+    const s=state(env),id=hash([project,key])
+    if(!s.used.includes(id)){s.used.push(id);save(stateFile(env),s)}
+  })}catch{ /* An optional hint must not interrupt a task. */ }
+}

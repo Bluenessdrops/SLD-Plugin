@@ -4,7 +4,7 @@ import * as ui from './ui-check.mjs'
 import * as proto from './prototype.mjs'
 import {sealFiles,bindFile,compareFiles,requireFiles} from './references.mjs'
 import {acceptanceText,checkResult,missingCheck,repair,priorities} from './acceptance.mjs'
-import {archived,historyText,reminders,inheritTasks,generalRelay,relay,relayText,setupHint,snapshot,flush,sync,discover,lookup} from './sync.mjs'
+import {archived,historyText,reminders,inheritTasks,generalRelay,relay,relayText,snapshot,flush,sync,discover,lookup} from './sync.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -17,6 +17,7 @@ import {privateFeedback,afterDelivery} from './sharing.mjs'
 import {memory,configureMemory,material,personalRoot,partitioned} from './memory.mjs'
 import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
 import {checkUpdate} from './update.mjs'
+import {asText,promptPanel,guide,currentPanel,choosePanel,usedFeature,dismiss} from './guide.mjs'
 import {commandHint,helpTopic,clientLanguage} from './commands.mjs'
 import {learn,suggestions} from './learn.mjs'
 import {markdown,hash as noteKey} from './notes.mjs'
@@ -376,7 +377,7 @@ function addPrd(s,[action,file,...sections]){
 // terminal and shipped host wrappers do not install a private transport yet.
 function notifyDelivery(host,env,cwd,args,result){
   const [kind,op]=args.filter(x=>!x.startsWith('--'))
-  if(!host||!['review','learn','archive'].includes(kind))return
+  if(!['review','learn','archive'].includes(kind))return
   if(kind==='review'&&!['markdown','receipt'].includes(op)||kind==='learn'&&op!=='save'||kind==='archive'&&op!=='-')return
   try{
     const value=JSON.parse(result)
@@ -385,7 +386,8 @@ function notifyDelivery(host,env,cwd,args,result){
     const sid=args.find(x=>x.startsWith('--session='))?.slice(10)||env.SLD_SESSION_ID||env.CODEX_THREAD_ID||'manual'
     const loc=pathsFor(cwd,sid,env)
     const state=kind!=='archive'&&fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
-    if(host.present(value)!==true)return
+    usedFeature(env,state.lineage||state.id||host?.project,kind)
+    if(host?.present?.(value)!==true)return
     const reply=afterDelivery(env,{...host,completed:Date.now(),delivered:true},kind,value,state)
     host.receive(reply)
   }catch{ /* A host or feedback failure must not undo a successful delivery. */ }
@@ -397,21 +399,42 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
     if(/^list$/i.test(args[op]))args.splice(op,2,'list','archives')
     else args[op]='archive'
   }
+  if(args[op]==='rev'){args=[...args];args[op]='review'}
   if(args[op]==='res'||args[op]==='hf'){
     args=[...args]
     args[op]=args[op]==='res'?'resume':'relay'
   }
   const standalone=args.filter(arg=>!arg.startsWith('--session='))
   if(standalone.length===1&&/^upd(?:ate)?$/i.test(standalone[0]))return checkUpdate()
-  const result=execute(args,env,cwd,resolve,sampled)
+  const result=execute(args,env,cwd,resolve,sampled,host)
   notifyDelivery(host,env,cwd,args,result)
-  if(!standalone.length||['archive','list','verify','sync','help','route','source','memory','material','transfer','review','feedback','learn','external'].includes(standalone[0]))return result
+  if(!standalone.length||['archive','list','verify','sync','help','route','source','memory','material','transfer','review','feedback','learn','external','guide'].includes(standalone[0]))return result
   // Listing/previewing a handoff must never flush an unrelated pending write.
   if(standalone[0]==='resume'&&standalone[2]!=='takeover')return result
   const warning=flush(env)
-  return warning?result+'\n'+warning:result
+  const text=warning?result+'\n'+warning:result
+  const [cmd,sub]=standalone
+  if(['start','relay','finish','handoff'].includes(cmd)){
+    try{
+      const sid=args.find(v=>v.startsWith('--session='))?.slice(10)||env.SLD_SESSION_ID||env.CODEX_THREAD_ID||'manual'
+      const loc=pathsFor(cwd,sid,env)
+      const task=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+      const project=task.lineage||task.id||host?.project||hash(loc.dir)
+      if(cmd==='handoff'||cmd==='relay')usedFeature(env,project,'handoff')
+      if(cmd==='start')dismiss(env,loc.dir)
+      if((cmd!=='finish'||sub==='通过')&&!warning&&!task.recovering&&!task.syncError&&!task.pending&&!task.unresolved&&!task.reviewOnly&&
+        !host?.busy&&!host?.invitation&&!host?.important&&cmd!=='handoff'&&(cmd!=='relay'||host?.delivered===true)){
+        const hint=guide(env,loc.dir,{point:cmd==='relay'?'handoff':cmd,project,resultId:host?.resultId||noteKey([cmd,task.id,task.rev,task.portable?.id,result]),
+          work:true,delivered:true,locale:host?.locale||task.guideLocale||'zh-CN',stage:cmd==='finish'&&sub==='通过',mode:task.mode==='prd'?'prd':cmd==='relay'?'general':'design',
+          complete:host?.complete===true,resources:host?.resources,explicit:cmd==='relay'},host?.presentGuide)
+        if(!host?.presentGuide&&hint?.card)return text+'\n'+panelHint(hint.card,sid)
+        if(!host?.presentGuide&&hint?.text)return text+'\n'+hint.text
+      }
+    }catch{ /* Guidance must never undo a durable task. */ }
+  }
+  return text
 }
-function execute(args,env,cwd,resolve,sampled){
+function execute(args,env,cwd,resolve,sampled,host){
   const merge=args.find(x=>x.startsWith('--resolve='))?.slice(10)
   const from=args.find(x=>x.startsWith('--from='))?.slice(7)
   const pin=args.find(x=>x.startsWith('--pin='))?.slice(6)
@@ -444,6 +467,24 @@ function execute(args,env,cwd,resolve,sampled){
       const gaps=compareFiles(s).gaps
       return (gaps.length?'🔴 引用未验证 · '+gaps.join(' / '):'登记版本一致。')+' 尚缺 '+missing(s).length+' 段。用 verify --from='+from+' read。'
     })
+  }
+  if(cmd==='guide'){
+    const input=b==='-'?JSON.parse(fs.readFileSync(0,'utf8')):{}
+    const session=loc.dir
+    const task=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+    const locale=input.locale||task.guideLocale||'zh-CN'
+    if(a==='show')return JSON.stringify(currentPanel(env,session))
+    if(a==='choose')return JSON.stringify(choosePanel(env,session,input))
+    if(a==='pause'){
+      ensure(['handoff','finish','pause','archive'].includes(input.point),'请核实提示节点。')
+      const project=task.lineage||task.id||input.project
+      return JSON.stringify(guide(env,session,{...input,locale,project,work:!!project,resources:host?.resources,
+        mode:task.mode?task.mode==='prd'?'prd':'design':'general',readOnly:!!(task.reviewOnly||input.readOnly),
+        invitation:!!(input.invitation||host?.invitation),busy:!!(input.busy||host?.busy),
+        important:!!(task.pending||task.unresolved||task.recovering||task.syncError||host?.important||input.important)},host?.presentGuide))
+    }
+    ensure(['start','design','prd','storage'].includes(a),'请选择引导面板。')
+    return JSON.stringify(promptPanel(env,session,a,{locale,scope:input.scope}))
   }
   if(cmd==='external'){
     const query=['list','candidates'].includes(a)
@@ -573,10 +614,11 @@ function execute(args,env,cwd,resolve,sampled){
       if(!prd&&c!=='local')modules.push('figma')
       const route=s.route||{mode}
       const previous=s.pending?{file:s.file,task:s.id}:s.unresolved
-      const reviewOnly=s.reviewOnly,pendingRuntime=s.pendingRuntime
+      const reviewOnly=s.reviewOnly,pendingRuntime=s.pendingRuntime,guideLocale=s.guideLocale
       for(const k of Object.keys(s))delete s[k]
       Object.assign(s,{id:randomUUID(),active:true,root,source:{...source,mode:'pinned'},product:b,mode:a,file:c,stage:'draft',modules,route,output,docs:[],
         notes:matches,unresolved:previous,reviewOnly,receipts:{},rev:0,proofs:{},dirty:false,pending:null,plan:null})
+      if(guideLocale)s.guideLocale=guideLocale
       if(pendingRuntime)record(s,pendingRuntime,'request',true)
       sampleRuntime(s,sampled,'draft')
       if(!s.reviewRuntime)record(s,observed(),'draft')
@@ -604,7 +646,7 @@ function execute(args,env,cwd,resolve,sampled){
         s.memoryStamp=current.stamp
         handoff+=current.message+'\n'
       }
-      return setupHint(env)+handoff+summary(s)+'\n'+read(s)
+      return handoff+summary(s)+'\n'+read(s)
     }
     const followup=cmd==='handoff'&&s.report&&s.product&&(!s.route?.mode||s.route.mode===domain(s))
     ensure(cmd==='relay'||s.active||followup,'没有活动的 SLD 任务。请先按 workflow.md 启动。')
@@ -1050,14 +1092,62 @@ function promptGuard(e,env,explicit,latestPrompt){
   return marker===hash(turn)||(latestPrompt&&marker===hash('latest'))
 }
 
+function panelHint(card,sid){
+  if(!card)return ''
+  const task=['start','design','prd'].includes(card.kind)
+  const session=/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' --session='+sid:''
+  return '仅展示以下单选题，不预选，支持自由输入。无单选控件则按原文展示。'+
+    (task?'等待用户选择或描述，不启动任务。':
+      '继续当前工作。仅在用户明确选择时执行 guide choose -'+session+'，标准输入 JSON 提供 id 和 answer，当前 id 为 '+card.id+'。不向用户展示内部参数，不迁移旧断点。')+'\n'+asText(card)
+}
+
 export function hook(e,env=process.env,options={}){
   const {hook_event_name:event,session_id:sid,cwd,turn_id:turn,tool_use_id:call}=e
   if(!sid||!cwd)return {}
   // Explicit help is read-only. A synthetic skill-open event carries no user intent.
   const tail=event==='UserPromptSubmit'&&!options.viaSkill?invocationTail(e.prompt||''):undefined
+  const loc=pathsFor(cwd,sid,env)
+  const topic=helpTopic(tail)
+  if(tail&&topic!==undefined)return context(event,commandHint(topic,options.runtime||e))
+  const current=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+  const userTurn=event==='UserPromptSubmit'&&!options.viaSkill
+  const locale=clientLanguage(options.runtime||e)
+  const offer=kind=>{
+    try{
+      const card=promptPanel(env,loc.dir,kind,{locale:locale||current.guideLocale||'zh-CN',present:options.presentGuide})
+      return options.presentGuide?{}:context(event,panelHint(card,sid))
+    }catch{return context(event,'面板暂不可用，请直接说明任务。保留现有保存设置。')}
+  }
+  let method
+  if(tail===''&&!current.active)return offer('start')
+  if(/^(?:配置同步|配置跨设备恢复|configure sync)$/.test(tail||''))return offer('storage')
+  if(event==='UserPromptSubmit'&&!current.active){
+    const open=currentPanel(env,loc.dir)
+    if(open&&['start','design','prd'].includes(open.kind)){
+      if(options.viaSkill)return {}
+      if(userTurn&&tail===undefined){
+        const answer=(e.prompt||'').trim().replace(/^(?:我?选(?:择)?\s*|I choose\s+)/i,'')
+        if(!answer)return context(event,panelHint(open,sid))
+        let r
+        try{r=choosePanel(env,loc.dir,{id:open.id,answer},{present:options.presentGuide})}
+        catch{return context(event,'当前选项不可用，请核对最新面板。不要依据旧选项启动任务。')}
+        if(r.action==='help')return context(event,commandHint('',{locale:r.locale}))
+        if(r.action==='panel')return options.presentGuide?{}:context(event,panelHint(r.card,sid))
+        if(r.action==='resume')return context(event,'先用 resume 列出 '+r.mode+' 断点并高亮待办。确认目标、读完需求变更、历次改动、决策依据和未完成项，核实现场后接力。找不到时不得新建。'+
+          (/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' 附加 --session='+sid+'。':''))
+        if(['new','extend'].includes(r.action)){
+          method=r
+          e={...e,prompt:'@sld '+r.mode+(r.action==='extend'?' upd':'')}
+        }else{
+          dismiss(env,loc.dir)
+          if(!outsideWorkflow(answer)&&!naturalRequest(answer)&&!selected(answer))
+            return context(event,'沿用用户刚才的描述，按上下文判断设计或需求，仅澄清缺失信息。未明确选择前不启动任务。')
+        }
+      }else dismiss(env,loc.dir)
+    }
+  }
   if(tail!==undefined){
     if(/^(?:help )?receive(?: --help)?$/.test(tail))return context(event,'请提示用户改用 @sld resume。仅说明指令变更，不启动或接管任务。')
-    const topic=helpTopic(tail)
     if(topic!==undefined)return context(event,commandHint(topic,options.runtime||e))
   }
   // Keep network access out of host hooks.
@@ -1066,7 +1156,6 @@ export function hook(e,env=process.env,options={}){
     const normalized=designCall(e.tool_name,e.tool_input)
     if(normalized)e={...e,...normalized}
   }
-  const loc=pathsFor(cwd,sid,env)
   if(event==='UserPromptSubmit'&&(selected(e.prompt||'')||options.externalLibrary===true||fs.existsSync(loc.file))){
     const r=resourceIntent(e.prompt||'',options.externalLibrary===true)
     if(options.resources?.simulation===true&&r.urls.length){
@@ -1092,7 +1181,6 @@ export function hook(e,env=process.env,options={}){
   const host=()=>observed(options.client,options.runtime||e)
   const explicit=selected(e.prompt||'')
   const blind=/盲评|blind[ -]?review/i.test(e.prompt||'')
-  const current=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
   const submit=event==='UserPromptSubmit'
   const query=submit&&/^(?:问题\s*|#)?(\d{2,})\s*(?:怎么回事|怎么改的|还有点问题|还有问题|为什么|什么情况|改了什么)[？?。!！\s]*$/.exec((e.prompt||'').trim())
   if(query&&current.id&&(current.active||current.report)&&current.product&&current.file&&!['local','new'].includes(current.file)&&current.route?.mode!=='ask'){
@@ -1120,6 +1208,7 @@ export function hook(e,env=process.env,options={}){
   }
   if(submit&&(requested||current.active||followup)){
     return transaction(loc,s=>{
+      if(!s.active&&(locale||method))s.guideLocale=locale||method.locale
       const last=s.active?domain(s):s.route?.mode
       // A client may emit a second event when it opens the skill. Keep the original request.
       if(!options.viaSkill||!s.route){
@@ -1136,7 +1225,10 @@ export function hook(e,env=process.env,options={}){
       if(s.route?.mode==='ask')return context(event,hint(s.route)+session)
       if(switching(s))return context(event,'SLD 模式切换。先结束 '+domain(s)+' 任务，再按 '+s.route.mode+' 重新核实来源和读取。禁止沿用旧任务的规则或写入。'+updateHint(s.route)+session)
       if(s.active)return context(event,summary(s)+'\n仅适用于当前任务。切换产品先结束旧任务。'+session)
-      return context(event,'请用 sld 技能。'+hint(s.route)+session)
+      if(!s.id&&!method&&userTurn&&/^(?:prd|design|des)$/i.test(tail??e.prompt?.trim()))
+        return offer(s.route.mode)
+      const way=method?(method.action==='new'?'从零开始。':'延展已有成果。')+'仅追问缺少的信息。':''
+      return context(event,'请用 sld 技能。'+way+hint(s.route)+(s.route.mode==='prd'?'默认按 Grill Me 追问关键缺口，用户要求停止就停止。':'')+session)
     })
   }
   if(!current.active){

@@ -38,7 +38,7 @@ export function clientLanguage(event={}){
 }
 function normalize(topic){
   return topic.trim().toLowerCase().replace(/\s+/g,' ')
-    .replace(/^list arc$/,'list archives').replace(/^arc$/,'archive').replace(/^res$/,'resume').replace(/^hf$/,'handoff')
+    .replace(/^des(?= |$)/,'design').replace(/^rev(?= |$)/,'review').replace(/^list arc$/,'list archives').replace(/^arc$/,'archive').replace(/^res$/,'resume').replace(/^hf$/,'handoff')
     .replace(/^(prd|design) (upd|update) from (ui|prd)$/, '$1 $2').replace(/\bupdate$/,'upd')
 }
 export function helpTopic(tail){
@@ -56,6 +56,27 @@ export function commandTable(topic='',locale='en'){
   const key=normalize(topic)
   const title=col===2?'Command | Purpose':'指令 | 用途'
   const issue=/^review #?(\d+)$/.exec(key)?.[1]
+  if(!key){
+    const zh=col===1
+    const line=(name,aliases=[],wording)=>{
+      const row=commands.find(r=>r[0]===name)
+      const labels=aliases.length?aliases:[name]
+      return '| '+labels.map(v=>'\x60@sld '+v+'\x60').join(' / ')+' | '+(wording||row[col])+' |'
+    }
+    const section=(heading,...rows)=>['### '+heading,'','| '+title+' |','| --- | --- |',...rows].join('\n')
+    return [
+      section(zh?'常用入口':'Essentials',line('upd',['update','upd']),line('help')),
+      section(zh?'设计':'Design',line('design',['design','des'],zh?'新建设计、修改或延展 UI，也可从断点继续':'Create, revise or extend a UI, or resume from a checkpoint')),
+      section(zh?'需求与原型':'Requirements and prototypes',line('prd',[],zh?'梳理或更新需求，编写 PRD 或绘制原型，可从断点继续':'Define or revise requirements, write a PRD, prototype or resume')),
+      section(zh?'断点与接力':'Checkpoints and handoffs',line('handoff',['handoff','hf']),line('resume',['resume','res']),
+        zh?'| 设置保存位置 | 直接说「SLD 配置同步」 |':'| Storage location | Say “SLD configure sync” |',line('memory'),line('transfer')),
+      section(zh?'复盘、学习与归档':'Review, learn and archive',line('review',['review','rev']),line('review 03',['review 03','rev 03']),
+        line('learn'),line('archive',['archive','arc']),line('list archives',['list archives','list arc'])),
+      section(zh?'外部资源':'External resources',zh?'| 收藏、学习或推荐 | 贴链接说「收藏这个 Skill」「学习这个项目」或「推荐给 SLD」 |':
+        '| Save, study or suggest | Paste a link and say “save this skill”, “study this project” or “recommend to SLD” |',line('material')),
+      section(zh?'反馈设置':'Feedback settings',line('feedback status'),line('feedback on'),line('feedback off'))
+    ].join('\n\n')
+  }
   const matches=commands.filter(([name])=>!key||name===(issue?'review 03':key)||key==='feedback'&&name.startsWith('feedback '))
   if(!matches.length)return commandTable('',locale)
   const lines=matches.map(row=>{
