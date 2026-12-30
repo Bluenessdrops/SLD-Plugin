@@ -228,3 +228,125 @@ test('waiting, old plan and draft review survive cross-device recovery',t=>{
   b.run('continue','approval granted')
   assert.match(b.run('change','edit'),/v1/)
 })
+
+const brief=(next,goal='project')=>JSON.stringify({goal,done:'baseline',next,constraints:'approved scope',refs:'v1'})
+const ver=msg=>msg.match(/版本 ([0-9a-f]{64})/)[1]
+
+test('checklists survive repeat listing, summary edits and device switches without mixing projects',t=>{
+  const {a,b,cloud}=fixture(t)
+  for(const m of [a,b])m.run('sync','set','general','folder',cloud)
+  const tasks=['验收','命名','效果','旧版','适配']
+  const output=a.run('hf','standard',brief(tasks.map(x=>'- [ ] 🔴 '+x).join('\n')))
+  const id=ver(output)
+  const other=ver(a.run('relay','standard',brief('- [ ] another')))
+  for(const msg of [output,b.run('resume'),b.run('res'),b.run('resume',id),b.run('res','general',id)]){
+    assert.match(msg,/🔴 待办与未验证 · 5 项/)
+    for(const name of tasks)assert.ok(msg.includes('• '+name))
+  }
+  assert.doesNotMatch(b.run('resume',other),/命名/)
+  const v2=ver(b.run('relay','standard',brief('new summary'), '--from='+id))
+  assert.doesNotMatch(a.run('resume'),new RegExp(id))
+  assert.match(a.run('resume',v2),/5 项/)
+  assert.throws(()=>a.run('relay','standard',brief('old'),'--from='+id),/版本已变化/)
+  const v3=ver(a.run('relay','standard',brief('- [x] 命名\n- [ ] 验收\n- [ ] 新问题'),'--from='+v2))
+  assert.match(b.run('resume',v3),/5 项/)
+  assert.doesNotMatch(b.run('resume'),/• 命名/)
+  assert.match(b.run('resume'),/• 新问题/)
+  assert.match(b.run('sync','show','general',id),/• 命名/)
+})
+
+test('handoff tail and rules must be read before recovered, no summary-only unlock',t=>{
+  const {a,b,cloud}=fixture(t)
+  for(const m of [a,b])m.run('sync','set','prd','folder',cloud)
+  a.start()
+  a.run('decision','Q09','deferred','keep exceptions')
+  a.run('relay','standard',JSON.stringify({goal:'g',done:'abc'.repeat(3100)+'末段纠正',next:'- [ ] 首项',constraints:'c',refs:'r'}))
+  let text=b.start('--from='+a.state().portable.id)
+  assert.match(text,/• 首项/)
+  assert.match(text,/Q09 keep exceptions/)
+  assert.throws(()=>b.run('recovered','已核对'),/尚未读完/)
+  assert.throws(()=>b.run('checkpoint','overwrite before reading'),/恢复核对/)
+  let received='',pages=0
+  while(text.includes('【尾码】')){
+    assert.throws(()=>b.run('recovered','ok'),/尚未读完/)
+    const token=text.match(/read ([a-f0-9]{10})/)[1]
+    assert.throws(()=>b.run('read','incorrect'),/确认码/)
+    received+=text
+    text=b.run('read',token)
+    pages++
+    assert.throws(()=>b.run('read',token),/确认码/)
+  }
+  assert(pages>=4)
+  assert.match(received,/末段纠正/)
+  assert.match(received,/keep exceptions/)
+  assert.match(received,/rules/)
+  b.run('recovered','核对原型和 Q09')
+  assert.equal(b.state().recovering,false)
+})
+
+test('local active handoff reminders cover open and deferred but not confirmed decisions',t=>{
+  const {a}=fixture(t)
+  a.start()
+  a.run('decision','Q01','confirmed','old choice')
+  a.run('decision','Q02','open','layout')
+  a.run('decision','Q03','deferred','type')
+  a.run('relay','standard',brief('- [ ] inspect'))
+  a.run('relay','standard',brief('second version'))
+  for(const response of [a.run('checkpoint','status'),a.run('resume'),a.run('res',a.state().id)]){
+    assert.match(response,/• Q02 layout/)
+    assert.match(response,/• Q03 type/)
+    assert.match(response,/• inspect/)
+    assert.doesNotMatch(response,/• Q01/)
+  }
+})
+
+test('an offline preview and its alias never deliver a queued snapshot',t=>{
+  const {a,root,cloud}=fixture(t)
+  a.run('sync','set','general','folder',cloud)
+  const offline=path.join(root,'offline')
+  fs.renameSync(cloud,offline)
+  const result=a.run('relay','standard',brief('- [ ] inspect locally'))
+  const id=ver(result)
+  fs.renameSync(offline,cloud)
+  const remote=path.join(cloud,'SLD','general','history',id+'.md')
+  for(const argv of [['resume'],['res'],['resume',id],['res','general',id]]){
+    assert.match(a.run(...argv),/inspect locally/)
+    assert(!fs.existsSync(remote))
+  }
+  a.run('sync','retry')
+  assert(fs.existsSync(remote))
+})
+
+test('same-machine interrupted session cannot skip the handoff or reuse a stale receipt',t=>{
+  const {a,root}=fixture(t)
+  a.start()
+  a.run('relay','standard',brief('- [ ] check latest requirements'))
+  const next=(...args)=>a.run('--session=other',...args)
+  const id=a.state().id
+  assert.match(next('res',id,'takeover','prior session stopped'),/check latest requirements/)
+  assert.throws(()=>next('recovered','checked'),/尚未读完/)
+  const token=next('read').match(/read ([a-f0-9]{10})/)[1]
+  fs.writeFileSync(path.join(root,'entry.md'),'required change')
+  assert.throws(()=>next('read',token),/版本/)
+  assert.throws(()=>next('recovered','checked'),/尚未读完/)
+  const current=next('read')
+  assert.match(current,/required change/)
+  next('read',current.match(/read ([a-f0-9]{10})/)[1])
+  next('recovered','validated current requirements and original target')
+})
+
+test('pinned items stay visible before the preview limit even after a long new summary',t=>{
+  const {a}=fixture(t)
+  const id=ver(a.run('relay','standard',brief('🔴 每次 resume 提醒\n- [ ] first\n- [ ] second\n- [ ] third\n- [ ] fourth\n- [ ] fifth')))
+  const backlog=Array.from({length:20},(_,i)=>'- [ ] normal '+i).join('\n')
+  const next=ver(a.run('relay','standard',brief(backlog+'\n- [ ] fourth'),'--from='+id))
+  const listing=a.run('resume')
+  assert.match(listing,/25 项/)
+  assert.match(listing,/• fifth/)
+  assert.match(listing,/• fourth/)
+  assert.doesNotMatch(listing,/normal 19/)
+  assert.match(a.run('res',next),/normal 19/)
+  a.run('relay','standard',brief('- [x] fifth'),'--from='+next)
+  assert.doesNotMatch(a.run('res'),/• fifth/)
+  assert.match(a.run('res'),/• fourth/)
+})

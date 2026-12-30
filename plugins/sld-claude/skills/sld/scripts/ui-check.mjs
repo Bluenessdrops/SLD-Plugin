@@ -76,6 +76,7 @@ async function collect(figma,root,stamp){
       visible:n.visible!==false&&n.opacity!==0,
       dots:n.type==='TEXT'&&/^(?:[.…⋯⋮•·∙●⠇⠿⫶︙‥⠆]{2,}|[…⋯⋮︙‥])$/u.test(n.characters.replace(/\s/g,'')),
       x:n.layoutSizingHorizontal,y:n.layoutSizingVertical,position:n.layoutPositioning,mode:n.layoutMode,
+      inset:[(n.paddingLeft||0)+(n.paddingRight||0),(n.paddingTop||0)+(n.paddingBottom||0)],
       box:b?[b.x,b.y,b.width,b.height]:null,
       children:'children' in n?n.children.map(walk):[]}
   }
@@ -84,6 +85,38 @@ async function collect(figma,root,stamp){
 export function probe(s,root){
   check(validScope(s)&&s.ui.targets.some(t=>t.root===root)&&s.rev&&!s.pending,empty)
   return 'return await ('+collect.toString()+')(figma,'+JSON.stringify(root)+','+JSON.stringify(s.ui.nonce+'/'+s.rev)+')'
+}
+
+// A fixed inner frame can look correct at its authoring size. Ask for the missing
+// expectation, without treating every fixed-size button or glyph as a defect.
+function checkCoverage(t,tree,covered){
+  const expected=new Map(t.layout.map(l=>[l.id,l])),gaps=[]
+  const frames=new Set(['FRAME','INSTANCE','COMPONENT','COMPONENT_SET','GROUP'])
+  function visit(parent,elastic){
+    if(!parent.visible||covered.has(parent.id))return
+    const children=parent.children.filter(c=>c.visible&&c.position!=='ABSOLUTE')
+    const auto=parent.mode==='VERTICAL'||parent.mode==='HORIZONTAL'
+    const axes=['x','y'].map((axis,i)=>parent[axis]==='FILL'||expected.get(parent.id)?.[axis]==='FILL'||
+      (elastic[i]&&parent[axis]!=='FIXED'))
+    for(const child of children){
+      if(covered.has(child.id))continue
+      if(auto&&!expected.has(child.id)&&(frames.has(child.type)||child.type==='TEXT')){
+        for(const [i,axis] of ['x','y'].entries()){
+          if(!axes[i]||child[axis]!=='FIXED')continue
+          const available=parent.box?.[i+2]-(parent.inset?.[i]||0)
+          const spans=available>0&&child.box?.[i+2]>=available-0.5
+          const cross=parent.mode===(i?'HORIZONTAL':'VERTICAL')
+          const container=child.mode==='HORIZONTAL'||child.mode==='VERTICAL'||child.children.length>0
+          if(spans||(children.length===1&&cross&&container)){
+            gaps.push(parent.id+' → '+child.id+' '+(i?'垂直':'水平')+' FIXED，未登记预期。实测伸缩，核对固定规格或补充 scope。')
+          }
+        }
+      }
+      visit(child,axes)
+    }
+  }
+  visit(tree,[false,false])
+  return gaps
 }
 
 function inspect(t,tree){
@@ -173,7 +206,7 @@ function inspect(t,tree){
     const [x,,w]=box(t.root),[a,,b]=box(p.id)
     compare(p.id,'距根右侧',x+w-a-b,p.px)
   }
-  return errors
+  return {errors,gaps:checkCoverage(t,tree,covered)}
 }
 
 function record(s,root){
@@ -217,9 +250,10 @@ export function observeUI(s,kind,root,call,response,ok){
   try{
     const data=result(response)
     check(data?.stamp===s.ui.nonce+'/'+s.rev,'版本不符。')
-    const errors=inspect(s.ui.targets.find(t=>t.root===root),data.tree)
-    r.structure={call,errors}
-    return errors.length?'不通过 '+errors.join(' / '):'目标 '+root+' 已登记的结构项通过，仍需截图与目检。'
+    const {errors,gaps}=inspect(s.ui.targets.find(t=>t.root===root),data.tree)
+    r.structure={call,errors,gaps}
+    const failures=[...errors.map(e=>'不通过 '+e),...gaps.map(g=>'未验证 '+g)]
+    return failures.length?failures.join(' / '):'目标 '+root+' 已登记的结构项通过，仍需截图与目检。'
   }catch(e){return '未验证，检查工具返回的结构及版本。'+(e instanceof SyntaxError?'':e.message)}
 }
 export function visual(s,root,status,detail){
@@ -235,7 +269,11 @@ export function reportUI(s,sampleOnly=false){
     if(sampleOnly&&sample===false)continue
     const r=s.audit?.nonce===s.ui.nonce&&s.audit.rev===s.rev?s.audit.results[root]:null
     if(!r?.structure)out.push(root+' 结构未验证')
-    else for(const e of r.structure.errors)out.push(root+' 不通过 '+e)
+    else {
+      for(const e of r.structure.errors)out.push(root+' 不通过 '+e)
+      if(!r.structure.gaps)out.push(root+' 旧版结构证据缺少内层检查，请重新 probe')
+      else for(const g of r.structure.gaps)out.push(root+' 未验证 '+g)
+    }
     if(!r?.image||!r.visual)out.push(root+' 截图或目检未验证')
     else if(r.visual.status!=='通过')out.push(root+' 目检'+r.visual.status)
   }

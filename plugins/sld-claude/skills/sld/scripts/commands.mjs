@@ -36,6 +36,7 @@ export function clientLanguage(event={}){
 }
 function normalize(topic){
   return topic.trim().toLowerCase().replace(/\s+/g,' ')
+    .replace(/^res$/,'resume').replace(/^hf$/,'handoff')
     .replace(/^(prd|design) (upd|update) from (ui|prd)$/, '$1 $2').replace(/\bupdate$/,'upd')
 }
 export function helpTopic(tail){

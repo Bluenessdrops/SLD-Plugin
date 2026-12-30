@@ -139,6 +139,62 @@ export function relay(level,data){
     '交接字段不完整、超长或含未允许字段，请核对 runtime.md')
   return {level,data}
 }
+// Read only the explicit checklist from this task. No link following or project-name matching.
+function checklist(text=''){
+  const items=new Map()
+  let section=false
+  for(const line of text.split(/\r?\n/)){
+    const match=line.match(/^\s*[-*]\s+\[([ xX])\]\s+(?:(🔴)\s+)?(.+?)\s*$/u)
+    if(!match){
+      section=/^\s*(?:#+\s*)?🔴\s*(?:每次|always\b)/iu.test(line)
+      continue
+    }
+    const [,box,pin,label]=match
+    items.set(label,{open:box===' ',pinned:!!pin||section})
+  }
+  return items
+}
+export function inheritTasks(previous,pack){
+  if(!previous)return pack
+  const next=pack.data.next,known=checklist(next),keep=[],promote=new Set()
+  for(const [label,{open,pinned}] of checklist(previous.data.next)){
+    if(!open)continue
+    const current=known.get(label)
+    if(!current)keep.push('- [ ] '+(pinned?'🔴 ':'')+label)
+    else if(current.open&&pinned&&!current.pinned)promote.add(label)
+  }
+  if(!keep.length&&!promote.size)return pack
+  const marked=next.replace(/^([ \t]*[-*][ \t]+\[ \][ \t]+)(.+?)[ \t]*$/gm,
+    (line,prefix,label)=>promote.has(label)?prefix+'🔴 '+label:line)
+  const merged=[marked,...keep].join('\n')
+  return relay(pack.level,{...pack.data,next:merged})
+}
+const display=text=>String(text).replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,' ').trim()
+export function reminders(s,brief=false){
+  const next=s.relay?.data.next||''
+  const items=checklist(next)
+  const pinned=[...items].filter(([,v])=>v.open&&v.pinned).map(([label])=>label)
+  const tasks=new Set(pinned)
+  if(s.pending)tasks.add('上次写入结果待核实')
+  if(s.waiting)tasks.add('等待 '+s.waiting)
+  for(const [text,{open}] of items)if(open)tasks.add(text)
+  if(!items.size&&next.trim())tasks.add(next.trim().split(/\r?\n/)[0])
+  for(const [key,v] of Object.entries(s.decisions||{})){
+    if(['open','deferred'].includes(v.status))tasks.add(key+' '+v.detail)
+  }
+  if(!tasks.size){
+    if(s.checkpoint&&s.checkpoint!==next)return '最近进度 · '+display(s.checkpoint).slice(0,120)+'（待办尚未核实）'
+    return '暂无已记录待办'
+  }
+  const limit=brief?pinned.length+3:tasks.size
+  const rows=[...tasks].slice(0,limit).map(text=>{
+    const line=display(text)
+    return '  • '+(brief&&line.length>120?line.slice(0,119)+'…':line)
+  })
+  if(tasks.size>limit)rows.push('  另有 '+(tasks.size-limit)+' 项，选中后查看完整交接。')
+  return ['🔴 待办与未验证 · '+tasks.size+' 项',...rows].join('\n')
+}
+
 export function relayText(pack){
   if(!pack)return ''
   const {level,data}=relay(pack.level,pack.data)
@@ -162,9 +218,9 @@ function validate(r,m){
   return r
 }
 function markdown(r){
-  if(r.mode==='general')return ['# SLD · '+r.product,r.at+' · '+r.device,relayText(r.relay),'请先核对现场。交接内容仅供参考，不授予操作权限。'].join('\n\n')+'\n'
+  if(r.mode==='general')return ['# SLD · '+r.product,r.at+' · '+r.device,reminders(r),relayText(r.relay),'请先核对现场。交接内容仅供参考，不授予操作权限。'].join('\n\n')+'\n'
   return ['# SLD · '+r.product,r.mode+' / '+r.kind+' '+r.output+' · '+r.stage+' v'+r.rev+' '+r.result,
-    r.at+' · '+r.device,'任务 '+r.task,'目标 '+r.file,'规则 '+r.source,...r.plan,relayText(r.relay),r.checkpoint,
+    r.at+' · '+r.device,reminders(r),'任务 '+r.task,'目标 '+r.file,'规则 '+r.source,...r.plan,relayText(r.relay),r.checkpoint,
     r.nextMode?'后续阶段 '+r.nextMode:'',r.reviewOnly?'当前只读':'',
     r.waiting?'等待 '+r.waiting:'',r.pending?'写入结果未知，请先只读核实。':'',
     ...Object.entries(r.decisions).map(([q,d])=>q+' '+d.status+' '+d.detail),
@@ -180,12 +236,19 @@ function device(env){
   return read(p)
 }
 // Build only from explicit business fields. The complete local state never leaves SLD_HOME.
-export function generalRelay(env,pack){
+export function generalRelay(env,pack,from){
+  // Link only an explicitly selected live head. Similar titles can refer to different projects.
+  const parent=from?lookup(env,'general',from,true):null
+  if(parent)pack=inheritTasks(parent.relay,pack)
   const cfg=config(env,'general')
   const s={id:randomUUID(),mode:'general',product:pack.data.goal.slice(0,72),file:'',source:{id:''},
     stage:'handoff',rev:0,active:true,relay:pack}
+  if(parent){
+    s.lineage=parent.task
+    s.portable={id:parent.id,parents:parent.parents}
+  }
   const dir=snapshot(env,s)
-  return ['普通交接已保存 '+path.join(dir,'handoff.md'),'版本 '+s.portable.id,
+  return ['普通交接已保存 '+path.join(dir,'handoff.md'),'版本 '+s.portable.id,reminders(s),
     cfg.ambiguous?'目标不一致，仅本地。可用 sync set general 单独指定。':
     cfg.path?'同步目标 '+path.join(cfg.path,'SLD','general','history',s.portable.id+'.md'):
     cfg.binding?'同步目标 '+cfg.binding.repository:'仅本地'].join('\n')
@@ -301,7 +364,7 @@ export function discover(env,api=github){
   const {heads,warnings,conflict}=catalog(env,api)
   const rows=heads.sort((a,b)=>b.at.localeCompare(a.at)).filter(r=>r.active||conflict(r)).map(r=>[
     conflict(r)?'冲突，暂停接管':r.relay?'主动交接 '+r.relay.level:'异地摘要',r.mode,JSON.stringify(r.product),r.at,r.device.slice(0,8),r.id
-  ].join(' · '))
+  ].join(' · ')+'\n'+reminders(r,true))
   return [...new Set(warnings),...rows,rows.length?'仅显示可见版本，可能有同步延迟。先 sync show 模式 版本号，核对旧设备已停。':''].filter(Boolean).join('\n')
 }
 export function lookup(env,m,id,take=false,api=github){

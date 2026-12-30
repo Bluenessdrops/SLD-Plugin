@@ -501,3 +501,9 @@ test('both guides feature standalone help before quick start and retain no separ
     assert.doesNotMatch(guide,/更新已安装的插件|Update an existing installation|update-an-existing-installation|upd` only checks/)
   }
 })
+
+test('explicit res and hf request visible project-specific open items',t=>{
+  const {prompt}=fixture(t)
+  for(const name of ['res','resume'])assert.match(prompt('@sld '+name),/高亮待办和未验证事项/)
+  for(const name of ['hf','handoff'])assert.match(prompt('@sld '+name),/当前项目未完成清单/)
+})

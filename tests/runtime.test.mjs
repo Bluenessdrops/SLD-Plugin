@@ -441,3 +441,51 @@ test('import operations cannot write during sample review',async t=>{
     assert.match(result.hookSpecificOutput.permissionDecisionReason,/样稿待确认/)
   }
 })
+
+test('a nested fixed list cannot pass an outer-only scope, while declared icon sizes remain valid',async t=>{
+  const f=uiTask(t),c=f.c
+  const wrapper={id:'1:80',type:'FRAME',layoutMode:'VERTICAL',layoutSizingHorizontal:'FILL',layoutSizingVertical:'HUG',
+    absoluteBoundingBox:{x:0,y:10,width:320,height:40},children:[]}
+  const inner={...wrapper,children:[],id:'1:81',layoutMode:'HORIZONTAL',layoutSizingHorizontal:'FIXED',
+    absoluteBoundingBox:{x:0,y:10,width:320,height:40}}
+  wrapper.children.push(inner)
+  c.tree.children=[wrapper]
+  c.spec.layout=c.spec.layout.slice(0,1)
+  c.spec.gaps=[];c.spec.pads=[];c.spec.icons=[]
+  f.run('scope',JSON.stringify([c.spec]))
+  for(const width of [320,430]){
+    c.tree.absoluteBoundingBox.width=width
+    wrapper.absoluteBoundingBox.width=width
+    assert.match(await f.structure(c),/未验证.*1:80 → 1:81.*FIXED/)
+    f.image(c)
+    assert.throws(()=>f.run('sample','looks right'),/1:81/)
+  }
+  c.spec.layout.push({id:inner.id,x:'FILL',y:'HUG'})
+  f.run('scope',JSON.stringify([c.spec]))
+  assert.match(await f.structure(c),/期望 FILL，实测 FIXED/)
+  inner.layoutSizingHorizontal='FILL';inner.absoluteBoundingBox.width=430
+  assert.match(await f.structure(c),/结构项通过/)
+  inner.children=[c.icon]
+  c.spec.icons=[c.icon.id]
+  c.icon.layoutSizingHorizontal='FIXED'
+  c.icon.layoutMode='HORIZONTAL'
+  c.icon.absoluteBoundingBox={x:0,y:10,width:24,height:24}
+  f.run('scope',JSON.stringify([c.spec]))
+  assert.match(await f.structure(c),/结构项通过/)
+})
+
+test('coverage checks vertical sizing and ignores hidden and absolute children',async t=>{
+  const {c,run,structure}=uiTask(t)
+  c.tree.layoutSizingVertical='FILL'
+  c.tree.layoutMode='HORIZONTAL'
+  c.spec.layout=[{id:c.tree.id,x:'FILL',y:'FILL',mode:'HORIZONTAL'}]
+  c.spec.icons=[];c.spec.gaps=[];c.spec.pads=[]
+  c.tree.children=[c.label]
+  run('scope',JSON.stringify([c.spec]))
+  assert.match(await structure(c),/垂直 FIXED/)
+  c.label.visible=false
+  assert.match(await structure(c),/结构项通过/)
+  c.label.visible=true
+  c.label.layoutPositioning='ABSOLUTE'
+  assert.match(await structure(c),/结构项通过/)
+})
