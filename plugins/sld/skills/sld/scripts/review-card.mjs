@@ -262,6 +262,8 @@ export function reviewCard(root,product,file,args,stdin=()=>fs.readFileSync(0,'u
 if(process.argv[1]&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
   try{
     const [op,product,file,...args]=process.argv.slice(2)
+    const {partitioned}=await import('./memory.mjs')
+    ensure(!partitioned(process.env),'分区模式请从当前任务的 review show 查询。')
     const root=process.env.SLD_REVIEW_HOME||process.env.SLD_HOME||(process.platform==='win32'
       ?path.join(os.homedir(),'Documents','Codex','SLD-User'):path.join(os.homedir(),'.local','share','selflearningdesign'))
     console.log(JSON.stringify(reviewCard(root,product,file,[op,...args])))

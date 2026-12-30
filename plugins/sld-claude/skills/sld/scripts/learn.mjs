@@ -8,7 +8,7 @@ import {canvas} from './learn-canvas.mjs'
 import {home} from './source.mjs'
 import {feedback,environments} from './review.mjs'
 import {reviewIndex,reviewCard} from './review-card.mjs'
-import {github,verify} from './memory.mjs'
+import {github,verify,privateBinding,checkedBlob,personalRoot,partitioned} from './memory.mjs'
 import {check,hash,read,save,markdown} from './notes.mjs'
 
 const figma=v=>typeof v==='string'&&/^\d+:\d+$/.test(v)
@@ -154,7 +154,7 @@ function receipt(book,card,input){
   book.platform={kind:destination,node,rows,synced:book.version}
 }
 
-// Private destinations are pinned to the owner's independent, already configured
+// Private destinations are pinned to the owner's already configured
 // repositories. An unavailable or conflicting private write never changes routes.
 const privateTargets={
   prd:'64a6fed31d3f4a3e79183c287d2326c02b98e0ef0353e90b8dc026e9db25a4f0',
@@ -163,23 +163,27 @@ const privateTargets={
 function pushPrivate(env,book,api,targets=privateTargets){
   const {workflow}=book.scope
   const roots=new Set([home(env),env.SLD_FEEDBACK_HOME].filter(Boolean))
-  const bindings=[...roots].map(r=>path.join(r,'memory',workflow==='prd'?'prd-target.json':'target.json')).filter(f=>fs.existsSync(f)).map(read)
-  const target=bindings[0]?.repository
-  check(typeof target==='string'&&hash([workflow,target.toLowerCase(),bindings[0].id])===targets[workflow],
+  const configured=()=>[...roots].map(r=>privateBinding(r,workflow)).filter(Boolean)
+  const bindings=configured(),binding=bindings[0]
+  const target=binding?.repository,shared=binding?.layout===2
+  const pin=shared?'design':workflow
+  check(typeof target==='string'&&hash([pin,target.toLowerCase(),binding.id])===targets[pin]&&shared===partitioned(env),
     '当前绑定与该工作流的私有目标不一致，保留本机记录。')
-  check(bindings.length&&bindings.every(b=>b.repository===target&&b.id===bindings[0].id),'未绑定对应私有库，保留本机记录。')
+  check(bindings.length&&bindings.every(b=>hash(b)===hash(binding)),'未绑定对应私有库，保留本机记录。')
   const confirm=()=>{
-    check(api('user')?.id===38276497&&verify(target,api).id===bindings[0].id,'私有目标不符，只保留本机。')
+    check(hash(configured())===hash(bindings)&&api('user')?.id===38276497&&verify(target,api,binding.owner).id===binding.id,'私有目标不符，只保留本机。')
   }
   confirm()
   const paths=[]
   for(const row of book.rows){
-    const file='learn/'+hash(row.key)+'.json'
+    const file=shared?workflow+'/learn/'+hash([workflow,row.key])+'.json':'learn/'+hash(row.key)+'.json'
     const endpoint='repos/'+target+'/contents/'+file
     const original=api(endpoint)
+    if(shared&&original!==null)checkedBlob(original,file)
     const data=original?JSON.parse(Buffer.from(original.content,'base64').toString()):{schema:1,key:row.key,workflow,cases:{}}
     check(data.schema===1&&data.key===row.key&&data.workflow===workflow&&data.cases&&
       (!original||/^[0-9a-f]{40}$/.test(original.sha)),'远端格式不符，请先核对。')
+    check(!shared||Object.entries(data.cases).every(([k,v])=>v.scope?.workflow===workflow&&hash(v.scope)===k&&v.row?.key===row.key),'远端经验跨区或来源不符。')
     const id=hash(book.scope),previous=data.cases[id]
     if(hash(previous||null)!==hash({scope:book.scope,row})){
       if(previous)check(previous.row.history.length<row.history.length&&
@@ -188,8 +192,10 @@ function pushPrivate(env,book,api,targets=privateTargets){
       const raw=Buffer.from(JSON.stringify(data,null,2)+'\n')
       check(raw.length<600000,'经验文件过大，请先归档。')
       confirm()
-      api(endpoint,{message:'更新私有候选经验',content:raw.toString('base64'),...(original?{sha:original.sha}:{})})
+      const receipt=api(endpoint,{message:'更新私有候选经验',content:raw.toString('base64'),...(original?{sha:original.sha}:{})})
+      if(shared)confirm()
       const actual=api(endpoint)
+      if(shared)check(checkedBlob(actual,file).equals(raw)&&receipt?.content?.path===file&&receipt.content.sha===actual.sha,'分区回执异常，先核实远端。')
       check(actual&&Buffer.from(actual.content,'base64').equals(raw),'未核实私有库回执，先回读再重试。')
     }
     paths.push(file)
@@ -203,12 +209,19 @@ export function learn(env,s,args,input={},services={}){
   check(query||['show','save','propose','canvas','receipt','export','push','share'].includes(op)&&param==='-'&&args.length===2,'learn [问题号…] 或 learn show|save|propose|canvas|receipt|export|push|share -')
   const numbers=query?args:input.issues||[]
   check(Array.isArray(numbers)&&numbers.every(n=>/^\d+$/.test(n)),'请使用实际复盘问题号。')
-  const root=env.SLD_REVIEW_HOME||home(env)
+  const active=!!s.id&&!!(s.active||s.report)
+  const workflow=active?(s.mode==='prd'?'prd':['concept','extend','asset'].includes(s.mode)?'design':null):input.workflow
+  if(partitioned(env)&&!workflow)return {status:'choose-workflow'}
+  const root=personalRoot(env,workflow)
   const resolved=resolve(root,s,input,numbers)
   if(resolved.status)return resolved
   const {scope,card,issues}=resolved
   const key=hash(scope),dir=path.join(root,'learn',scope.workflow),file=path.join(dir,key+'.json')
-  const load=()=>fs.existsSync(file)?read(file):{schema:1,scope,version:0,rows:[]}
+  const load=()=>{
+    const book=fs.existsSync(file)?read(file):{schema:1,scope,version:0,rows:[]}
+    check(hash(book.scope)===key,'本地经验来源不匹配。')
+    return book
+  }
   if(query||op==='show'){
     const book=load(),since=input.since??0
     check(Number.isSafeInteger(since)&&since>=0&&since<=book.version,'请核对经验起始版本。')

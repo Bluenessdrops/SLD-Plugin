@@ -39,7 +39,7 @@ const directory=env=>path.join(home(env.SLD_FEEDBACK_HOME?{SLD_HOME:env.SLD_FEED
 function identity(env,service){
   try{
     for(const root of [path.dirname(directory(env)),home(env)]){
-      if(['target.json','prd-target.json'].some(n=>fs.existsSync(path.join(root,'memory',n))))return null
+      if(['target.json','prd-target.json','partitioned.json'].some(n=>fs.existsSync(path.join(root,'memory',n))))return null
     }
     const c=service?.capability()
     if(c?.scope!==consentScope||c.repository!==destination||c.private!==true||c.ready!==true||

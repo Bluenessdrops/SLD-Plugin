@@ -12,7 +12,7 @@ import {createHash, randomBytes, randomUUID} from 'node:crypto'
 import {resolveSource,describe,home,configure,plan,safePath,selectChapters} from './source.mjs'
 import {observed,record,sampleRuntime,reviewData} from './review.mjs'
 import {privateFeedback,afterDelivery} from './sharing.mjs'
-import {memory,configureMemory,material} from './memory.mjs'
+import {memory,configureMemory,material,personalRoot,partitioned} from './memory.mjs'
 import {selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow} from './router.mjs'
 import {checkUpdate} from './update.mjs'
 import {commandHint,helpTopic,clientLanguage} from './commands.mjs'
@@ -463,13 +463,13 @@ function execute(args,env,cwd,resolve,sampled){
       const key=noteKey([data.workflow,s.product||product,s.file,requirement])
       const section=[data.acceptance?acceptanceText(s):'',s.usageLog?.length?'## 本机经验复用记录\n\n'+usageText(s):''].filter(Boolean).join('\n\n')
       const report=section&&typeof body==='string'&&body.trim()?section+'\n\n'+body:body
-      return JSON.stringify(markdown(env.SLD_REVIEW_HOME||home(env),'review',key,report,{folder,remember}))
+      return JSON.stringify(markdown(personalRoot(env,data.workflow),'review',key,report,{folder,remember}))
     }
     if(data.status==='no-task'||!s.product||!s.file||['local','new'].includes(s.file)){
       ensure(!params.length,'先定位已有任务、实际文件和原始 Section。')
       return JSON.stringify(data)
     }
-    const root=env.SLD_REVIEW_HOME||home(env)
+    const root=personalRoot(env,data.workflow)
     if(!params.length)return JSON.stringify({...data,...reviewIndex(root,s.product,s.file)})
     if(params.length===1&&/^\d+$/.test(a))return JSON.stringify(reviewIndex(root,s.product,s.file,a))
     if(a!=='show')ensure(!s.reviewOnly&&!s.pending&&!s.moved,'只读、待核实或已移交的任务不更新复盘。')
@@ -503,7 +503,12 @@ function execute(args,env,cwd,resolve,sampled){
   }
   if(cmd==='memory'||cmd==='material'){
     const active=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+    if(cmd==='memory'&&a==='shared'){
+      ensure(!active.active&&params.length===3&&b==='configure','请在空闲的新配置中使用 memory shared configure OWNER/REPO。')
+      return configureMemory(env,c,undefined,'shared')
+    }
     const explicit=['prd','design'].includes(a)
+    ensure(explicit||!partitioned(env),'共用私库请明确指定 design 或 prd。')
     const mode=explicit?a:'design'
     const current=active.active?domain(active):active.route?.mode
     ensure(!current||current==='ask'||current===mode,'设计和 PRD 私有资料分开访问。')
@@ -1068,7 +1073,7 @@ export function hook(e,env=process.env,options={}){
   const submit=event==='UserPromptSubmit'
   const query=submit&&/^(?:问题\s*|#)?(\d{2,})\s*(?:怎么回事|怎么改的|还有点问题|还有问题|为什么|什么情况|改了什么)[？?。!！\s]*$/.exec((e.prompt||'').trim())
   if(query&&current.id&&(current.active||current.report)&&current.product&&current.file&&!['local','new'].includes(current.file)&&current.route?.mode!=='ask'){
-    const found=reviewIndex(env.SLD_REVIEW_HOME||home(env),current.product,current.file)
+    const found=reviewIndex(personalRoot(env,domain(current)),current.product,current.file)
     if(found.cards.length)return context(event,hint({action:'review '+query[1]})+(/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' 附加 --session='+sid+'。':''))
   }
   const reply=submit&&current.route?.mode==='ask'&&answerMode(e.prompt||'')

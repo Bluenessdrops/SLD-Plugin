@@ -177,7 +177,7 @@ export function feedback(env,action,api,s,post,lesson){
     fs.writeFileSync(stop,'off',{mode:0o600})
   }else if(action!=='on'&&wasStopped)return local
   for(const base of new Set([root,home(env)])){
-    if(['target.json','prd-target.json'].some(f=>fs.existsSync(path.join(base,'memory',f))))return privateRoute
+    if(['target.json','prd-target.json','partitioned.json'].some(f=>fs.existsSync(path.join(base,'memory',f))))return privateRoute
   }
   let user,repo
   try{

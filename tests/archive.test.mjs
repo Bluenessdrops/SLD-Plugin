@@ -313,3 +313,25 @@ test('a new snapshot may be sealed after undo without rewriting the prior versio
   assert.equal(f.get({id:first.id}).cleanup,'cancelled')
   assert(!f.run('res').includes(head))
 })
+
+test('shared private profile scopes actual PRD reviews, survives project deletion and keeps source visible',async t=>{
+  const {configureMemory,personalRoot}=await import('../plugins/sld/skills/sld/scripts/memory.mjs')
+  const f=setup(t)
+  const name='Test/Private'
+  configureMemory(f.env,name,k=>k==='user'?{id:23}:{id:8,full_name:name,private:true,visibility:'private',owner:{id:23,type:'User'}},'shared')
+  const s=f.start()
+  for(const mode of ['design','prd']){
+    const issue={key:'width',title:mode+' only',status:'处理中',ref:'稿件 01',cause:'内层宽度',action:'查父级'}
+    reviewCard(personalRoot(f.env,mode),'Example','F',['apply','10:1','A','-'],
+      ()=>JSON.stringify({base:0,observed:null,summary:mode,issues:[issue]}),{lineage:s.id})
+  }
+  const card=JSON.parse(f.run('review','show','10:1','A'))
+  assert.equal(card.summary,'prd')
+  const e=f.seal({},s)
+  assert.equal(e.workflow,'prd')
+  fs.rmSync(f.cwd,{recursive:true})
+  assert.equal(f.get().items[0].versions[0].workflow,'prd')
+  const body=fs.readFileSync(f.get({id:e.id}).report,'utf8')
+  assert.match(body,/prd only/)
+  assert.doesNotMatch(body,/design only/)
+})

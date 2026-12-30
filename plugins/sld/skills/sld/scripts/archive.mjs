@@ -6,6 +6,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {check,hash,read,save} from './notes.mjs'
 import {home} from './source.mjs'
 import {sealFiles} from './references.mjs'
+import {personalRoot} from './memory.mjs'
 import {projectCards} from './review-card.mjs'
 import {archiveIndex,archiveSources,localBranch,checkpointText,reminders,historyText,relayText} from './sync.mjs'
 import {history as prototypeHistory} from './prototype.mjs'
@@ -66,7 +67,7 @@ function detail(env,e){
   const p=paths(env,e.id)
   const attachments=e.files.map(f=>({...f,copy:blob(env,f.sha256),available:ok(blob(env,f.sha256),f.sha256),
     original:exists(path.join(e.cwd,f.path))?'本地路径存在，版本待核对':'本地材料缺失'}))
-  return {id:e.id,project:e.project,version:e.version,at:e.at,title:e.title,summary:e.summary,release:e.release,
+  return {id:e.id,project:e.project,workflow:e.workflow??null,version:e.version,at:e.at,title:e.title,summary:e.summary,release:e.release,
     report:ok(p.report,e.reportHash)?p.report:null,record:ok(p.data,e.recordHash)?p.data:null,
     attachments,links:e.links,gaps:e.gaps,receipt:e.receipt,feedback:'仅本机，未提交',cleanup:e.cleanup,
     undoUntil:e.cleanup==='retained'?e.undoUntil:null,undo:!!e.undo}
@@ -83,7 +84,7 @@ function inventory(env,db,input){
   const items=groupsFound.slice((page-1)*10,page*10).map((group,i)=>{
     const current=group[0]
     return {number:i+1,title:current.title,summary:current.summary,project:current.project,
-      versions:group.map(({id,at,release,version})=>({id,at,release,version})),available:intact(env,current),
+      versions:group.map(({id,at,release,version,workflow})=>({id,at,release,version,workflow:workflow??null})),available:intact(env,current),
       originals:fs.existsSync(current.cwd)&&current.files.every(f=>exists(path.join(current.cwd,f.path)))?'路径存在':'本地材料缺失'}
   })
   return {page,total:groupsFound.length,items}
@@ -91,7 +92,7 @@ function inventory(env,db,input){
 
 function cardKey(c){return hash([c.section,c.requirement])}
 function collect(env,s,head,tasks,selected,prior){
-  const root=env.SLD_REVIEW_HOME||home(env)
+  const root=personalRoot(env,head.mode)
   const sources=tasks.map(task=>hash([task,head.product,head.file]))
   const all=projectCards(root,head.product,head.file)
   const wanted=new Set(selected)
@@ -356,7 +357,7 @@ function prepare(env,cwd,s,input,db){
     '历史资料含临时授权链接或登录信息，请先核对安全副本。')
   record.analysis=analyze(record)
   const pairs=eligible(env,record,local)
-  const entry={project,version:(prior?.version||0)+1,title:text(input.title||head.product),release:text(input.release||head.id),
+  const entry={project,workflow:head.mode,version:(prior?.version||0)+1,title:text(input.title||head.product),release:text(input.release||head.id),
     summary:text(input.summary||head.result||head.stage),headStamp:hash(head),head:id,cwd:fs.realpathSync(cwd),
     covered:missing.length?[]:batch.map(r=>r.id),pairs:missing.length?[]:pairs,
     files:approved,links:links([...(prior?.links||[]),...(input.links||[])]),gaps}

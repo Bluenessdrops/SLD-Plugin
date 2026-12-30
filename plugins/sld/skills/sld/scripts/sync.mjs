@@ -5,7 +5,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import * as proto from './prototype.mjs'
 import {validateFiles,manifest,compareFiles} from './references.mjs'
 import {home} from './source.mjs'
-import {github,verify,repository} from './memory.mjs'
+import {github,verify,repository,partitioned} from './memory.mjs'
 
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
@@ -102,6 +102,7 @@ function configure(env,[m,type,target],api){
   const cfg={type,key:randomUUID()}
   if(type==='github'){
     check(m!=='general'||target,'general 请指定 OWNER/REPO')
+    check(target||!partitioned(env),'断点配置独立于分区私库，请明确指定同步目标。')
     const binding=path.join(home(env),'memory',m==='prd'?'prd-target.json':'target.json')
     cfg.binding=target?verify(target,api):read(binding)
     if(!target)repository(cfg.binding,api)

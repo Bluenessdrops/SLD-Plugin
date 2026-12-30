@@ -2,7 +2,15 @@
 
 命令前缀和会话参数沿用 [SLD](SKILL.md)。分清产品及模块，同名项目用不同稳定标识。换设备也沿用相同标识。严格盲评首判前不检索。
 
-以下 `memory` 示例默认设计。PRD 必须在 memory 后加 prd，例如 `memory prd show 产品名`。两者分别配置独立的私有库。handoff 自动跟随当前制作模式。PRD 复盘记录需求依据、关键决定、待答问题、原型或文档入口、变更范围和下一步，按 [PRD 流程](prd.md) 验收。
+以下 `memory` 示例默认设计。PRD 必须在 memory 后加 prd，例如 `memory prd show 产品名`。既有独立私库配置保持原样。共用私库时两者都要写明工作流。handoff 自动跟随当前制作模式。PRD 复盘记录需求依据、关键决定、待答问题、原型或文档入口、变更范围和下一步，按 [PRD 流程](prd.md) 验收。
+
+## 个人私库分区
+
+仅在用户明确要求、当前没有活动任务且新环境无旧绑定和存量记忆时，使用 `memory shared configure OWNER/REPO` 一次绑定本人私库的 design/ 与 prd/。不得代替已有用户切换配置。两区共享仓库权限，目录仅用于分类。仅查看已选工作流的本机资料，断点位置与 Feedback 授权分开管理。上传仍需用户明确指定内容。
+
+In a fresh profile, use `memory shared configure OWNER/REPO` only when the owner explicitly requests both partitions. Specify design or prd on every memory command. The folders share repository permissions. Existing bindings and checkpoints stay in place. Upload only records the user has selected.
+
+保持旧库原样。共用配置下请用当前任务的 review show，不使用旧单卡脚本。复盘、验收、归档的分区同步只在独立模拟中验证，无自动上传。回执不确定先核对相同路径，不自动更换目标或发送到社区。私人库根目录 external-skills/ 另行管理。
 
 ## 接手
 

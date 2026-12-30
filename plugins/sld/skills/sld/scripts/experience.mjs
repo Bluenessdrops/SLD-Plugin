@@ -3,14 +3,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createInterface} from 'node:readline/promises'
-import {home} from './source.mjs'
+import {personalRoot} from './memory.mjs'
 import {check,hash,read,save} from './notes.mjs'
 import {reviewCard} from './review-card.mjs'
 
 const groups=['stretch','icons','pills','grow','wrap','ellipsis']
 const transitions={pending:['approve','reject'],approved:['suspend'],suspended:['restore'],rejected:[]}
 const states={approve:'approved',reject:'rejected',suspend:'suspended',restore:'approved'}
-const local=env=>env.SLD_REVIEW_HOME||home(env)
+const local=env=>personalRoot(env,'design')
 const entry=(book,id)=>book.rows.find(r=>r.id===id)
 const folder=(root,{workflow,product,file})=>path.join(root,'experience',hash([workflow,product,file]))
 const bookPath=(root,workflow,key)=>path.join(root,'learn',workflow,key+'.json')
