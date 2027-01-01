@@ -13,7 +13,13 @@ const digest=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)
 const revision=v=>typeof v==='string'&&/^[\w][\w.-]{0,99}$/.test(v)
 const hourglass='请提供不含凭据和临时参数的干净公开链接。'
 const excluded=/(^|\.)(localhost|local|internal|lan|home|onion|figma\.com|dropbox\.com|1drv\.ms|onedrive\.live\.com|drive\.google\.com|docs\.google\.com|icloud\.com|pan\.baidu\.com|sharepoint\.com|bit\.ly|t\.co|tinyurl\.com|notion\.so|githubusercontent\.com)$/i
-export function sourceLink(raw,defaultBranch){
+export function sourceLink(raw,defaultBranch,references){
+  // Decode non-ASCII path text only. Encoded separators and double encodings
+  // must never turn into new path components, credentials or query strings.
+  if(typeof raw==='string'&&raw.includes('%')){
+    check(!/%[0-7]/i.test(raw),hourglass)
+    try{raw=decodeURIComponent(raw)}catch{throw Error(hourglass)}
+  }
   check(typeof raw==='string'&&raw.length<=1024&&/^https:\/\/[a-z0-9.-]+\//i.test(raw)&&
     !/[\s\\\p{Cc}\p{Cf}]|\/\.{1,2}(?:\/|$)|%|github_pat_|gh[pousr]_|(?:token|signature|password|secret|auth|api[_-]?key)=/iu.test(raw),hourglass)
   let url
@@ -22,26 +28,41 @@ export function sourceLink(raw,defaultBranch){
   check(!excluded.test(host)&&host.split('.').every(s=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s))&&
     /\.[a-z]{2,30}$/.test(host)&&!url.username&&!url.password&&!url.port&&
     [...url.searchParams.keys()].every(k=>/^(utm_[a-z]+|gclid|fbclid)$/i.test(k)),hourglass)
-  const parts=url.pathname.slice(1).replace(/\/+$/,'').split('/')
-  check(parts.every(s=>/^[\w.-]+$/.test(s)&&!s.startsWith('.')&&!s.endsWith('.')),hourglass)
+  const parts=url.pathname.slice(1).replace(/\/+$/,'').split('/').map(s=>decodeURIComponent(s).normalize('NFC'))
+  check(parts.every(s=>/^[\p{L}\p{N}_.-]+$/u.test(s)&&!s.startsWith('.')&&!s.endsWith('.')),hourglass)
   if(host!=='github.com'){
     const link=url.origin+'/'+parts.join('/')
     return {link,source:link,name:host+'/'+parts.at(-1),subpath:'',ref:null,id:hash(link)}
   }
-  const [account,project,view,branch,...rest]=parts
+  let [account,project,view,branch,...rest]=parts
   check(project&&/^[a-z\d][a-z\d-]{0,38}$/i.test(account)&&(!view||
     (['tree','blob'].includes(view)&&revision(branch)&&(view!=='blob'||rest.length))),hourglass)
   const repo=project.replace(/\.git$/i,'').toLowerCase()
   check(repo&&!['settings','login','orgs','users','features','topics','marketplace'].includes(account.toLowerCase()),hourglass)
   const source='https://github.com/'+account.toLowerCase()+'/'+repo
+  let pin
+  if(branch&&references&&!/^[0-9a-f]{40}$/i.test(branch)){
+    const restPath=[branch,...rest].join('/')
+    check(Array.isArray(references),'分支目录不可用。')
+    const choices=references.filter(x=>typeof x?.name==='string'&&
+      (restPath===x.name||restPath.startsWith(x.name+'/')))
+    check(choices.length===1&&/^[0-9a-f]{40}$/i.test(choices[0].commit),'分支或路径不明确，请核实原始引用。')
+    branch=choices[0].name
+    pin=choices[0].commit
+    rest=restPath===branch?[]:restPath.slice(branch.length+1).split('/')
+    check(view!=='blob'||rest.length,'缺少文件路径。')
+  }
   const ref=branch&&(branch!==defaultBranch||/^[a-f0-9]{40}$/i.test(branch))?branch:null
   const subpath=rest.join('/')
   const link=source+(ref||subpath?'/'+view+'/'+branch+(subpath?'/'+subpath:''):'')
-  return {link,source,subpath,ref,name:repo+(subpath?'/'+subpath:''),id:hash([source,subpath,ref,subpath?view:null])}
+  return {link,source,subpath,ref,...(pin?{pin}:{}),name:repo+(subpath?'/'+subpath:''),id:hash([source,subpath,ref,subpath?view:null])}
 }
 export function resourceIntent(prompt,inLibrary=false){
   const urls=unique((prompt.match(/https:\/\/[^\s<>"，。；！？、（）【】]+/gi)||[]).map(x=>x.replace(/[),.;\]]+$/g,'')))
   const body=urls.reduce((s,u)=>s.replaceAll(u,' '),prompt).replace(/^[@/$]sld\s*/i,'').trim()
+  const policy=resourcePolicy(body)
+  if(policy.saveOnly&&urls.length)return {action:'save',urls}
+  if(policy.onlyRead)return {action:'reference',urls:[]}
   if(/只看|仅.*参考|本次参考|不(?:要|用|必)?(?:收录|保存|收藏)|just (?:look|view)|only (?:look|for this)|(?:do not|don.t) (?:save|bookmark)/i.test(body))
     return {action:'reference',urls:[]}
   if(urls.length&&/只(?:收藏|收录)|只存本地|save only/i.test(body))return {action:'save',urls}
@@ -53,6 +74,21 @@ export function resourceIntent(prompt,inLibrary=false){
   return {action:body?'candidate':'clarify',urls}
 }
 
+export function resourcePolicy(prompt){
+  const t=String(prompt).replace(/https:\/\/[^\s，。；！？、]+/gi,' ').toLowerCase()
+  const neg='(?:不(?:需要|要|用|必|准|可)?|别|禁止|无需|暂缓|do not|don[’\x27]t|never|no)\\s*'
+  const denied=r=>new RegExp(neg+'(?:再|去|向\\s*sld\\s*)?(?:'+r+')','i').test(t)
+  const read=/只看|仅供参考|仅作参考|本次参考|read.only|just (view|look)/.test(t)
+  const learn=denied('学|收录并学|learn|study')
+  const save=denied('收录|收藏|保存|存储|save|bookmark')
+  const send=denied('推荐|分享|发送|recommend|share|send|suggest')
+  const adopt=denied('采用|应用|adopt|apply')
+  const saveOnly=!read&&!save&&(/只(?:收藏|收录|保存)|仅(?:收藏|收录|保存)|save only|bookmark only/.test(t)||
+    (learn||send||adopt)&&/(?:保存|收藏|收录|save|bookmark)/.test(t))
+  const onlyRead=!saveOnly&&(read||learn||save||send||adopt)
+  return {onlyRead,saveOnly,deny:onlyRead?['save','progress','candidate','update','recommend']:
+    saveOnly?['progress','candidate','update','recommend']:[]}
+}
 const directory=env=>path.join(home(env),'external-skills')
 const initial=()=>({schema:1,items:{},rules:{}})
 export function library(env){
@@ -97,6 +133,7 @@ export function locked(dir,name,run){
 function progress(item,input){
   const {version,files,covered,license,completeInventory,platform}=input
   check(revision(version)&&safe(license)&&safe(platform)&&Array.isArray(files)&&files.length&&files.length<=500&&Array.isArray(covered),'缺少版本、许可、适用平台或阅读清单。')
+  check(!item.unresolved&&(!item.pin||version===item.pin),'先核实分支、路径和固定提交。')
   if(item.ref)check(input.ref===item.ref&&(!/^[0-9a-f]{40}$/i.test(item.ref)||version===item.ref),'指定版本不能替换。')
   const entries=new Map()
   for(const {file,role,proof,dependencies=[]} of files){
@@ -184,10 +221,13 @@ export function external(env,op,input={},resolver){
         let info
         try{info=resolver?.(clean.link)}catch{ /* Local capture remains available. */ }
         const known=info?.verified===true&&info.link===clean.link
-        const source=sourceLink(raw,known?info.defaultBranch:undefined)
+        const source=sourceLink(raw,known?info.defaultBranch:undefined,known?info.references:undefined)
+        if(source.subpath&&source.ref&&!source.pin&&!/^[0-9a-f]{40}$/i.test(source.ref))source.unresolved=true
         const exists=!!data.items[source.id]
         const item=data.items[source.id]??={...source,focus:[],learned:null,history:[],status:known?'待学习':'来源待核实'}
-        if(known&&item.status==='来源待核实')item.status='待学习'
+        if(source.pin&&item.unresolved){item.pin=source.pin;delete item.unresolved}
+        if(known&&!item.unresolved&&item.status==='来源待核实')item.status='待学习'
+        if(item.unresolved)item.status='来源待核实'
         if(input.focus)item.focus=unique([...item.focus,input.focus])
         if(!rows.has(item.id))rows.set(item.id,{id:item.id,link:item.link,status:item.status,existing:exists})
       }

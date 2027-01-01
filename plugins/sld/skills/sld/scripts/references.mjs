@@ -77,18 +77,24 @@ export function bindFile(s,cwd,id,name){
 }
 // Never use a portable record's path as a local capability.
 export function compareFiles(s){
-  const gaps=[],docs=[]
+  const gaps=[],docs=[],issues=[]
   if(s.bindings)for(const [i,f] of (s.relay?.files||[]).entries()){
     const id='R'+(i+1),local=s.bindings[id],label=id+' '+f.path
     if(f.role==='artifact'&&s.verifiedRev!==undefined&&s.rev>s.verifiedRev&&!s.recovering)continue
-    if(!local){gaps.push(label+' 待用 verify 核对');continue}
+    if(!local){issues.push({id,code:'unbound'});gaps.push(label+' 待用 verify 核对');continue}
     try{
       const actual=observe(local.cwd,local.name,f.role)
-      if(actual.sha256!==f.sha256)gaps.push(label+' 版本不符，预期 '+f.sha256.slice(0,12)+'，实际 '+actual.sha256.slice(0,12))
-      else if(f.role==='requirement')docs.push({label,text:actual.text,digest:actual.sha256})
-    }catch(e){gaps.push(label+' '+reason(e))}
+      if(actual.sha256!==f.sha256){
+        issues.push({id,code:'version_mismatch'})
+        gaps.push(label+' 版本不符，预期 '+f.sha256.slice(0,12)+'，实际 '+actual.sha256.slice(0,12))
+      }else if(f.role==='requirement')docs.push({label,text:actual.text,digest:actual.sha256})
+    }catch(e){
+      issues.push({id,code:e.code==='ENOENT'?'missing_or_syncing':
+        ['EACCES','EPERM'].includes(e.code)?'access_denied':'unreadable'})
+      gaps.push(label+' '+reason(e))
+    }
   }
-  return {gaps,docs}
+  return {gaps,docs,issues}
 }
 export function requireFiles(s){
   const {gaps}=compareFiles(s)

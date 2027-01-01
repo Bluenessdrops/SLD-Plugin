@@ -1,10 +1,12 @@
+import {calendar,storageCommand,reviewStorage} from './storage-advice.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {home} from './source.mjs'
 import {check,save,read,hash} from './notes.mjs'
 import {displayLocale,localeOf,translateCopy,message} from './locale.mjs'
-import {cloudConfigured,storageState,selectStorage,markOffered,deferStorage} from './sync.mjs'
+import {transferPlan} from './recovery.mjs'
+import {providers,cloudConfigured,storageState,selectStorage,markOffered,deferStorage} from './sync.mjs'
 import {resourceEvent} from './recommend.mjs'
 
 // One action key per row. zh-CN and en are authored strings, never translated at runtime.
@@ -33,6 +35,8 @@ const panels = {
     ['hint','断点会记下做到哪一步，方便下次继续。选云盘后，其他设备同步完成也能接着做。','Checkpoints save your progress. With cloud storage, you can resume on another device once it finishes syncing.'],
     ['icloud','iCloud Drive','iCloud Drive'],
     ['onedrive','OneDrive','OneDrive'],
+    ['gdrive','Google Drive','Google Drive'],
+    ['dropbox','Dropbox','Dropbox'],
     ['other','其他云盘或自定义目录','Another cloud drive or folder'],
     ['local','本机存储','Save on this device'],
     ['skip','跳过，暂存本机','Skip and save on this device for now']
@@ -66,15 +70,6 @@ function locked(env,fn){
   const lock=path.join(dir(env),'lock'),fd=fs.openSync(lock,'wx',0o600)
   try{return fn()}finally{fs.closeSync(fd);fs.unlinkSync(lock)}
 }
-function calendar(start,months){
-  const date=new Date(start),d=date.getUTCDate()
-  date.setUTCDate(1)
-  date.setUTCMonth(date.getUTCMonth()+months)
-  const end=new Date(date)
-  end.setUTCMonth(end.getUTCMonth()+1,0)
-  date.setUTCDate(Math.min(d,end.getUTCDate()))
-  return date.getTime()
-}
 export const deadlines=start=>[start+7*day,calendar(start,1),calendar(start,3)]
 export function panel(kind,locale,items=[],title='',hint=''){
   const copy=Object.hasOwn(panels,kind)?labels(kind,locale):{}
@@ -87,18 +82,42 @@ export function asText(p){
   return [p.title,p.kind==='start'?'':p.hint,...p.options.map(o=>o.letter+'　'+o.text),
     p.kind==='start'?p.hint:''].filter(Boolean).join('\n')
 }
-function storage(env,locale,scope,profile=storageState(env,true)){
+function storage(env,locale,scope,profile=storageState(env,true),storageObservations){
   if(profile.configured&&!scope)return panel('scope',locale,[
     ['design',pick(locale,'设计','Design')],['prd',pick(locale,'需求与原型','Requirements and prototypes')],
     ['general',pick(locale,'普通交接','General handoffs')]],pick(locale,'要更改哪类断点？','Which checkpoints should change?'))
   scope??='all'
   check(modes.includes(scope)||scope==='all'&&!profile.configured,'请明确选择要更改的工作流。')
   const copy=labels('storage',locale)
-  const found=['icloud','onedrive'].filter(id=>profile.drives.some(d=>d.type===id))
+  if(typeof storageObservations==='function'){
+    try{storageObservations=storageObservations(structuredClone(profile.drives))}catch{storageObservations=undefined}
+  }
+  const found=Object.keys(providers).filter(id=>profile.drives.some(d=>d.type===id))
   const items=[...found,'other','local','skip'].map(id=>[id,copy[id]])
-  if(found.length)items[0][1]+=pick(locale,'（推荐）',' (recommended)')
+  // A detected folder alone says nothing about a cloud quota or connection.
+  for(const item of items){
+    const [type]=item
+    if(!found.includes(type)||profile.drives.filter(d=>d.type===type).length!==1)continue
+    const rows=storageObservations?.[type]
+    const obs=Array.isArray(rows)?rows.length===1?rows[0]:null:rows
+    if(!obs||obs.verified!==true||obs.path&&obs.path!==profile.drives.find(d=>d.type===type).path||
+      obs.currentAccountId!==undefined&&obs.currentAccountId!==obs.accountId||
+      obs.validUntil!==undefined&&!(obs.validUntil>Date.now())||obs.observedAt!==undefined&&!(obs.observedAt<=Date.now())||
+      ['signedIn','available','writable','syncEnabled'].some(k=>obs[k]===false))continue
+    const amount=Number.isSafeInteger(obs.capacity)&&obs.capacity>0?' · '+Number((obs.capacity/1e9).toPrecision(3))+' GB':''
+    let advice=amount?pick(locale,' · 可同存，若工程文件占用较多可另存',' · Keep files together or separate large project files'):''
+    try{
+      const r=transferPlan(obs)
+      if(r.recommendation==='consider_secondary')advice=r.reasons.includes('insufficient_space')?
+        pick(locale,' · 空间不足，建议腾出空间或把工程文件另存',' · Insufficient space. Free space or separate project files'):
+        pick(locale,' · 建议把工程文件另存，可保留当前选择',' · Consider a separate project location')
+      if(r.recommendation==='keep_current')advice=pick(locale,' · 可放在一起',' · Keeping both here looks feasible')
+      if(r.recommendation==='allow_more_time')advice=pick(locale,' · 可能需要更多同步时间',' · Sync may take longer')
+    }catch{ /* No speculative quota, rate or decision when observations are incomplete. */ }
+    item[1]+=amount+advice
+  }
   if(profile.configured)items.at(-1)[1]=pick(locale,'跳过，保留原设置','Skip and keep current settings')
-  const hint=copy.hint+' '+(scope==='all'?pick(locale,'适用于今后的设计、需求和普通交接。','Applies to future design, requirements and general handoffs.'):
+  const hint=copy.hint+pick(locale,' 工程文件可另选位置，设置后沿用。',' You may choose a separate project location. Your selection is remembered.')+' '+(scope==='all'?pick(locale,'适用于今后的设计、需求和普通交接。','Applies to future design, requirements and general handoffs.'):
     pick(locale,'设置范围 ','Applies to ')+scope)
   return {...panel('storage',locale,items,'',hint),scope,stamp:profile.stamp,
     drives:profile.drives.filter(x=>found.includes(x.type)).sort((a,b)=>a.path.localeCompare(b.path))}
@@ -124,7 +143,7 @@ export function guideCopy(kind,locale,input,translate){
     return translateCopy(locale,[text[input.key]],translate).values[0]
   }
   check(['start','design','prd','storage','reminder','scope'].includes(kind),'Unknown panel')
-  const selected=['icloud','onedrive'].filter(id=>Array.isArray(input.drives)&&input.drives.includes(id))
+  const selected=Object.keys(providers).filter(id=>Array.isArray(input.drives)&&input.drives.includes(id))
   const p=['storage','scope'].includes(kind)?storage(null,locale,modes.includes(input.scope)?input.scope:undefined,
     {configured:kind==='scope'||modes.includes(input.scope),drives:selected.map(type=>({type,path:''}))}):panel(kind,locale)
   const {drives,stamp,scope,...view}=p
@@ -140,7 +159,7 @@ function display(env,session,p,now,present,translate){
 export function promptPanel(env,session,kind,options={}){
   const {locale,scope,now=Date.now(),present}=options
   return locked(env,()=>{
-    const p=kind==='storage'?storage(env,locale,scope):panel(kind,locale)
+    const p=kind==='storage'?storage(env,locale,scope,undefined,options.storageObservations):panel(kind,locale)
     return display(env,session,p,now,present,options.translate)
   })
 }
@@ -157,7 +176,7 @@ export function dismiss(env,session){
   const file=fileFor(env,session)
   if(fs.existsSync(file))fs.unlinkSync(file)
 }
-export function choosePanel(env,session,input,{now=Date.now(),present,translate}={}){
+export function choosePanel(env,session,input,{now=Date.now(),present,translate,storageObservations}={}){
   return locked(env,()=>{
     const card=currentPanel(env,session,now)
     check(card&&card.id===input?.id,message('stale',card?.locale||input?.locale||'zh-CN'))
@@ -166,17 +185,18 @@ export function choosePanel(env,session,input,{now=Date.now(),present,translate}
     const next=p=>({action:'panel',card:display(env,session,p,now,present,translate)})
     if(input.cancel===true){dismiss(env,session);return {action:'closed'}}
     const answer=typeof input.answer==='string'?input.answer.trim():''
-    const selected=card.options.find(o=>o.letter===answer.toUpperCase()||o.key===answer||o.text===answer)
-    if(!selected)return {action:'unselected'}
+    const matches=card.options.filter(o=>o.letter===answer.toUpperCase()||o.key===answer||o.text===answer)
+    if(!answer||matches.length!==1||card.defaultChoice!=null||card.options.some(o=>o.selected))return {action:'unselected'}
+    const [selected]=matches
     const key=selected.key
     dismiss(env,session)
     if(kind==='start')return key==='help'?{action:'help',locale}:next(panel(key,locale))
     if(kind==='design'||kind==='prd')return {action:key,mode:kind,locale}
-    if(kind==='scope')return next(storage(env,locale,key))
+    if(kind==='scope')return next(storage(env,locale,key,undefined,storageObservations))
     const current=storageState(env)
     check(current.stamp===stamp,message('changed',locale))
     if(kind==='reminder'){
-      if(key==='choose')return next(storage(env,locale))
+      if(key==='choose')return next(storage(env,locale,undefined,undefined,storageObservations))
       if(key==='later'){deferStorage(env,now);return {action:'later'}}
     }
     if(key==='skip'){
@@ -190,7 +210,7 @@ export function choosePanel(env,session,input,{now=Date.now(),present,translate}
       const row=paths.find(x=>hash(x)===key)
       check(row&&storageState(env,true).drives.some(x=>hash(x)===key),message('directory',locale))
       type=row.type;target=row.path
-    }else if(['icloud','onedrive'].includes(key)){
+    }else if(Object.hasOwn(providers,key)){
       const matches=drives.filter(d=>d.type===key)
       const actual=storageState(env,true).drives.filter(d=>d.type===key).sort((a,b)=>a.path.localeCompare(b.path))
       check(matches.length&&hash(matches)===hash(actual),message('drives',locale))
@@ -208,12 +228,23 @@ export function choosePanel(env,session,input,{now=Date.now(),present,translate}
     return {action:'configured',scope,type,message:message('configured',locale,translate)}
   })
 }
+export function storageControl(env,args,options){
+  const run=()=>storageCommand(env,args,options)
+  return args[0]==='set'?locked(env,run):run()
+}
+export function recordStorageWork(env,event,now=Date.now()){
+  if(event.readOnly||(!event.projectId&&!event.taskId))return
+  try{locked(env,()=>reviewStorage(env,event,now))}catch{ /* Optional, never block delivery. */ }
+}
 // Show only at a confirmed opportunity. Dismissing a displayed invitation
 // consumes that opportunity, but a failed presentation does not.
 function decide(env,session,event,present,now){
   const {locale,project,point}=event
-  if(!event.work||!event.delivered||event.busy||event.invitation||event.important||event.readOnly||
+  if(!event.work||!event.delivered||event.readOnly||
     !['start','pause','handoff','archive','finish'].includes(point))return null
+  let suggestion
+  try{suggestion=reviewStorage(env,event,now)}catch{ /* Incomplete evidence cannot block other guidance. */ }
+  if(event.busy||event.invitation||event.important||event.hooksAvailable===false)return null
   const s=state(env)
   const turn=project&&event.resultId?hash([project,event.resultId]):null
   if(turn&&s.shown.includes(turn))return null
@@ -242,7 +273,7 @@ function decide(env,session,event,present,now){
       return reply
     }
     if(!cfg.offered&&cfg.since===null&&!event.explicit){
-      const reply=result(storage(env,locale))
+      const reply=result(storage(env,locale,undefined,undefined,event.storageObservations))
       if(reply)markOffered(env)
       return reply
     }
@@ -259,6 +290,13 @@ function decide(env,session,event,present,now){
     msg.text=translateCopy(locale,[msg.text],event.translate).values[0]
     if(present&&present(structuredClone(msg))!==true)return null
     s.used.push(used);s.shown.push(turn);persist()
+    return msg
+  }
+  if(cfg.configured&&suggestion){
+    const msg={action:'hint',key:'storage',text:suggestion.text}
+    if(present&&present(structuredClone(msg))!==true)return null
+    suggestion.consume()
+    s.shown.push(turn);persist()
     return msg
   }
   if(event.resources&&event.resources.project===project){

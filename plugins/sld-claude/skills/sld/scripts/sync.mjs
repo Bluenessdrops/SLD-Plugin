@@ -61,7 +61,7 @@ export function deferStorage(env,now=Date.now()){
 export function markOffered(env){
   write(path.join(root(env),'offered'),'1')
 }
-const providers={icloud:'iCloud Drive',onedrive:'OneDrive',gdrive:'Google Drive',dropbox:'Dropbox'}
+export const providers={icloud:'iCloud Drive',onedrive:'OneDrive',gdrive:'Google Drive',dropbox:'Dropbox'}
 function candidates(env){
   const base=env.USERPROFILE||env.HOME||os.homedir()
   const cloud=path.join(base,'Library','CloudStorage')
@@ -142,7 +142,7 @@ function configure(env,[m,type,target],api,prepare=false){
   return m+' · '+type+' · 仅后续变更使用此配置，旧队列不会转发到新目标。'
 }
 export function selectStorage(env,{scope,type,target,stamp}){
-  check(['all',...modes].includes(scope)&&['local','icloud','onedrive','folder'].includes(type),'请核实存储范围和位置。')
+  check(['all',...modes].includes(scope)&&['local',...Object.keys(providers),'folder'].includes(type),'请核实存储范围和位置。')
   const state=storageState(env)
   check(state.stamp===stamp,'存储配置已变化，请重新选择。')
   if(scope!=='all')return configure(env,[scope,type,target])
@@ -256,9 +256,10 @@ export function reminders(s,brief=false){
     return '暂无已记录待办'
   }
   const limit=brief?priority+3:tasks.size
-  const rows=[...tasks].slice(0,limit).map(text=>{
+  const rows=[...tasks].slice(0,limit).map((text,index)=>{
     const line=display(text)
-    return '  • '+(brief&&line.length>120?line.slice(0,119)+'…':line)
+    const clip=brief && !(brief==='project' && index<priority)
+    return '  • '+(clip&&line.length>120?line.slice(0,119)+'…':line)
   })
   if(tasks.size>limit)rows.push('  另有 '+(tasks.size-limit)+' 项，选中后查看完整交接。')
   return ['🔴 待办与未验证 · '+tasks.size+' 项',...rows].join('\n')
@@ -269,6 +270,7 @@ export function relayText(pack){
   const {level,data}=relay(pack.level,pack.data)
   return ['## '+(level==='full'?'完整':'标准')+'交接快照',...Object.entries(fields).filter(([k])=>data[k]).map(([k,v])=>'### '+v+'\n'+data[k]),manifest(pack.files)].filter(Boolean).join('\n\n')
 }
+export const safeMainText=text=>!/github_pat_|gh[pousr]_[a-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY|bearer\s+\S+|(?:token|password|api[_-]?key|secret|密码)\s*[:=]|https?:\/\/[^/\s"]+:[^/\s"]+@|sk-[\w-]{18,}/i.test(text)
 function validate(r,m){
   if(r.relay!==undefined){
     check(r.relay?.data?.files===undefined,'引用清单位置不符')
@@ -290,7 +292,7 @@ function validate(r,m){
     r.todos.every((t,i)=>t?.id===i+1&&typeof t.text==='string'&&t.text.trim()&&
       (t.resolution===undefined||typeof t.resolution==='string'&&t.resolution.trim()))),'验收、待办或需求历史损坏')
   const text=JSON.stringify(r)
-  check(Buffer.byteLength(text)<400000&&!/github_pat_|gh[pousr]_[a-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY|bearer\s+\S+|(?:token|password|api[_-]?key|secret|密码)\s*[:=]|https?:\/\/[^/\s"]+:[^/\s"]+@|sk-[\w-]{18,}/i.test(text),'摘要过大或疑似含凭据，已停止导出')
+  check(Buffer.byteLength(text)<400000&&safeMainText(text),'摘要过大或疑似含凭据，已停止导出')
   return r
 }
 function markdown(r){
@@ -312,10 +314,13 @@ function device(env){
   return read(p)
 }
 // Build only from explicit business fields. The complete local state never leaves SLD_HOME.
-export function generalRelay(env,pack,from){
+export function generalRelay(env,pack,from,proof,committed){
   // Link only an explicitly selected live head. Similar titles can refer to different projects.
   const parent=from?lookup(env,'general',from,true):null
-  if(parent)pack=inheritTasks(parent.relay,pack)
+  if(parent){
+    check(typeof proof==='function'&&proof(parent,pack)===true,'当前断点未完整核对，不可续存。')
+    pack=inheritTasks(parent.relay,pack)
+  }
   const cfg=config(env,'general')
   const s={id:randomUUID(),mode:'general',product:pack.data.goal.slice(0,72),file:'',source:{id:''},
     stage:'handoff',rev:0,active:true,relay:pack}
@@ -323,7 +328,9 @@ export function generalRelay(env,pack,from){
     s.lineage=parent.task
     s.portable={id:parent.id,parents:parent.parents}
   }
+  if(parent)lookup(env,'general',parent.id,true)
   const dir=snapshot(env,s)
+  committed?.(s.lineage||s.id)
   return ['普通交接已保存 '+path.join(dir,'handoff.md'),'版本 '+s.portable.id,reminders(s),
     cfg.ambiguous?'目标不一致，仅本地。可用 sync set general 单独指定。':
     cfg.path?'同步目标 '+path.join(cfg.path,'SLD','general','history',s.portable.id+'.md'):
@@ -486,9 +493,9 @@ export function localBranch(env,original){
   write(path.join(folder,'continued'),id)
   return next
 }
-export function discover(env,api=github){
+export function discover(env,api=github,grouped=new Set()){
   const {heads,warnings,conflict}=catalog(env,api)
-  const rows=heads.sort((a,b)=>b.at.localeCompare(a.at)).filter(r=>r.active||conflict(r)).map(r=>[
+  const rows=heads.sort((a,b)=>b.at.localeCompare(a.at)).filter(r=>(r.active||conflict(r))&&!grouped.has(r.id)).map(r=>[
     conflict(r)?'冲突，暂停接管':r.relay?'主动交接 '+r.relay.level:'异地摘要',r.mode,JSON.stringify(r.product),r.at,r.device.slice(0,8),r.id
   ].join(' · ')+'\n'+reminders(r,true))
   return [...new Set(warnings),...rows,rows.length?'仅显示可见版本，可能有同步延迟。先 sync show 模式 版本号，核对旧设备已停。':''].filter(Boolean).join('\n')
@@ -510,7 +517,108 @@ export function lookup(env,m,id,take=false,api=github){
   }
   return r
 }
-export function sync(env,[cmd,m,id,target],s,api=github){
+// Only explicit settings operations change this profile. Advice is never a setting.
+// The location token travels with the folder. Local paths stay outside manifests.
+const settingsFile=env=>path.join(root(env),'project-files.json')
+const locationToken=folder=>path.join(folder,'SLD-bundles-v1','location.json')
+function fileProfile(env){
+  if(!fs.lstatSync(settingsFile(env),{throwIfNoEntry:false}))return {schema:1,selected:null,locations:[]}
+  const p=read(settingsFile(env))
+  check(p.schema===1&&Array.isArray(p.locations)&&p.locations.every(x=>x&&(
+    x.type==='folder'&&uuid(x.id)&&path.isAbsolute(x.path)||
+    x.type==='github'&&x.id==='github-'+x.binding?.id&&Number.isSafeInteger(x.binding?.id)))&&
+    new Set(p.locations.map(x=>x.id)).size===p.locations.length&&
+    (p.selected===null||p.locations.some(x=>x.id===p.selected)),'工程位置配置异常，请核对原设置。')
+  return p
+}
+function token(folder){
+  check(fs.lstatSync(folder).isDirectory()&&fs.realpathSync(folder)===folder&&
+    fs.lstatSync(path.dirname(locationToken(folder))).isDirectory(),'工程位置已改变。')
+  const {id}=read(locationToken(folder))
+  check(uuid(id),'工程位置标识异常。')
+  return id
+}
+function registerFolder(env,target,linkOnly){
+  check(target&&path.isAbsolute(target)&&fs.lstatSync(target).isDirectory(),'请指定已存在的工程目录。')
+  const dir=fs.realpathSync(target)
+  fs.mkdirSync(root(env),{recursive:true,mode:0o700})
+  const local=fs.realpathSync(home(env))
+  const inside=(x,y)=>{const r=path.relative(x,y);return !path.isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+path.sep)}
+  check(!inside(dir,local)&&!inside(local,dir),'工程位置与本机状态目录重叠。')
+  const file=locationToken(dir),parent=path.dirname(file)
+  if(!linkOnly){
+    fs.mkdirSync(parent,{recursive:true,mode:0o700})
+    check(fs.lstatSync(parent).isDirectory(),'工程位置异常。')
+    if(!fs.lstatSync(file,{throwIfNoEntry:false})){
+      try{fs.writeFileSync(file,JSON.stringify({id:randomUUID()}),{flag:'wx',mode:0o600})}
+      catch(e){if(e.code!=='EEXIST')throw e}
+    }
+  }
+  return {type:'folder',id:token(dir),path:dir}
+}
+export function projectSettings(env,[action='status',type,target,...extra]=[],api=github){
+  const profile=fileProfile(env)
+  if(action==='status'){
+    check(!type&&!target&&!extra.length,'请核对参数。')
+    return {default:profile.selected?'secondary':'primary',...profile}
+  }
+  check(['link','add','set'].includes(action)&&!extra.length,'sync files status | set primary | set、add 或 link folder 路径 或 github OWNER/REPO')
+  let loc
+  if(type==='primary'){
+    check(action==='set'&&!target,'请核对主位置设置。')
+    profile.selected=null
+  }else{
+    check(typeof target==='string'&&target.length>0,'缺少指定位置。')
+    if(type==='github'){
+      const binding=verify(target,api)
+      loc={type,id:'github-'+binding.id,binding}
+    }else{
+      check(type==='folder','请明确指定 folder 或 github。')
+      loc=registerFolder(env,target,action==='link')
+    }
+    profile.locations=profile.locations.filter(x=>x.id!==loc.id)
+    profile.locations.push(loc)
+    if(action==='set')profile.selected=loc.id
+  }
+  write(settingsFile(env),profile)
+  return {selected:profile.selected,id:loc?.id??null,default:profile.selected?'secondary':'primary'}
+}
+// Read the current choice only. Discovery never creates a directory or follows
+// an unavailable secondary location back to the primary.
+export function adviceSettings(env,mode){
+  const cfg=config(env,mode),profile=fileProfile(env)
+  const project=profile.locations.find(loc=>loc.id===profile.selected)
+  return {primary:cfg.ambiguous?'unknown':cfg.type,secondary:project?.type,
+    path:project?project.path:cfg.ambiguous?undefined:cfg.path}
+}
+// Only configured roots and SLD's own local delivery tree. Never scan a
+// user's home or all available drives looking for work.
+export function deliveryRoots(env,mode){
+  const result=[]
+  for(const m of mode?[mode]:modes){
+    const cfg=config(env,m)
+    if(cfg.path&&!cfg.ambiguous)result.push(cfg.path)
+  }
+  return [...new Set([...result,path.join(root(env),'bundles')])]
+}
+export function bundleLocation(env,mode,once,restoreId){
+  const cfg=config(env,mode)
+  check(!cfg.ambiguous,'主位置不明确。')
+  const primary=cfg.path||(cfg.type==='local'?path.join(root(env),'bundles'):null)
+  check(primary,'当前主位置需要专用读写适配。')
+  const profile=fileProfile(env)
+  const selected=restoreId!==undefined?restoreId:once===undefined?profile.selected:
+    once==='primary'?null:once==='secondary'?profile.selected:once
+  check(restoreId!==undefined||once===undefined||once==='primary'||!!selected,'未配置该工程位置。')
+  const location=profile.locations.find(x=>x.id===selected)
+  check(selected===null||location,'未找到原工程位置，需核对后绑定。')
+  if(location?.type==='folder')check(token(location.path)===selected,'工程位置标识不匹配。')
+  return {store:primary,local:cfg.type==='local',location:location??null}
+}
+
+export function sync(env,args,s,api=github){
+  const [cmd,m,id,target]=args
+  if(cmd==='files')return JSON.stringify(projectSettings(env,args.slice(1),api))
   if(cmd==='skip'){
     deferStorage(env)
     return '已跳过首次提示，现有配置保持不变。'
@@ -533,10 +641,63 @@ export function sync(env,[cmd,m,id,target],s,api=github){
     fs.writeFileSync(m,markdown(r),{flag:'wx',mode:0o600})
     return m
   }
-  check(!cmd||cmd==='status','sync detect|skip|set|status|retry|watch|show|export')
+  check(!cmd||cmd==='status','sync detect|skip|set|files|status|retry|watch|show|export')
   return modes.map(mode=>{
     const cfg=config(env,mode)
     return [mode,cfg.type,cfg.inherited?'继承':cfg.ambiguous?'目标不一致，仅本地':'',cfg.path||cfg.binding?.repository||'',cfg.type==='local'?'':'待同步 '+pending(queue(env,cfg)).length].join(' ')
   }).join('\n')
 }
 export {markdown as checkpointText}
+
+// C1. Reuse the version-1 reader, de-duplication and archive policy. Do not turn
+// listing identities into a network request, update check, queue flush or takeover.
+export function projectHeads(env,mode){
+  check(modes.includes(mode),'请选择断点模式。')
+  const {heads,records,warnings}=catalog(env,()=>{throw Error('项目预览只核对本机与同步目录。')},mode,true)
+  const hidden=archived(env)
+  const visible=heads.filter(r=>!hidden.has(r.id))
+  for(const r of visible)for(const id of r.parents){
+    const parent=records.get(id)
+    if(parent && parent.task!==r.task)warnings.push('父版本与当前任务不一致。')
+  }
+  return {warnings:[...new Set(warnings)],heads:visible.map(r=>({
+    task:r.task,id:r.id,parents:r.parents,active:r.active,pending:r.pending,
+    title:display(r.product).slice(0,72),reminders:reminders({...r,bindings:undefined},'project')
+  })).sort((a,b)=>a.id.localeCompare(b.id))}
+}
+
+// C2 uses the same reader and legacy validator. No publication, queue or external file reads.
+export function mainSources(env,mode,ids){
+  check(modes.includes(mode)&&ids.length>0,'缺少来源。')
+  const {heads,warnings}=catalog(env,()=>{throw Error('未核对在线来源')},mode,true)
+  const hidden=archived(env)
+  check(!warnings.length,'来源不完整。')
+  return ids.map(id=>{
+    const r=heads.find(h=>h.id===id)
+    check(r&&!hidden.has(id)&&!r.pending,'来源已变化。')
+    const open=[]
+    const add=(kind,key,label,pinned)=>open.push({id:digest([mode,r.task,kind,key]),text:label,pinned,origin:id})
+    for(const [label,item] of checklist(r.relay?.data.next))if(item.open)add('legacy',label,label,item.pinned)
+    for(const t of r.todos||[])if(!t.resolution)add('todo',t.id,t.text,true)
+    for(const [key,d] of Object.entries(r.decisions))if(['open','deferred'].includes(d.status))add('decision',key,key+' '+d.detail,true)
+    for(const label of [...proto.pendingRound(r),...outstanding(r),...(r.waiting?['等待 '+r.waiting]:[])])
+      add('unresolved',label,label,true)
+    return {id,task:r.task,open,files:r.relay?.files||[]}
+  })
+}
+export function checkMainProjection(data,id,at){
+  const pack=relay('full',data)
+  const s={id,mode:'general',product:data.goal.slice(0,72),file:'',source:{id:''},stage:'handoff',
+    rev:0,active:true,relay:pack}
+  const body={version:1,...payload(s),device:id,at,parents:[]}
+  validate({...body,id:digest(body)},'general')
+  return pack
+}
+
+// Inspect only local records. A missing base is never reconstructed from the tips.
+export function lineageRecords(env,mode){
+  check(modes.includes(mode),'请选择断点模式。')
+  const {records,heads,warnings}=catalog(env,()=>{throw Error('需要核对远端目录。')},mode,true)
+  check(!warnings.length,'存在未核实记录。')
+  return {records,heads}
+}

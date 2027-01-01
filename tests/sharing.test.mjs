@@ -56,6 +56,7 @@ test('unavailable, public, owner, wrong scope or mismatched endpoints never cons
     assert.equal(f.give('review').state,'unavailable')
   }
   assert(!fs.existsSync(f.env.SLD_HOME))
+  delete f.service.config.retentionDays
   Object.assign(f.service.config,base)
   assert.equal(f.op('status').shown,0)
   const memory=path.join(f.env.SLD_HOME,'memory')
@@ -133,7 +134,10 @@ test('one deliberate opt-in covers all four paths, consent keys isolate identiti
   assert.equal(f.op('send',result).state,'blocked')
   f.service.config.account='synthetic-guest'
   f.service.config.retentionDays=14
-  assert.equal(f.op('status').consent,'unset')
+  assert.equal(f.op('status').state,'unavailable')
+  delete f.service.config.retentionDays
+  f.service.config.readAccess='team'
+  assert.equal(f.op('status').state,'unavailable')
 })
 test('an offline stop invalidates pending data, stale answers and further prompts across clients',t=>{
   const f=setup(t),first=f.give('review')

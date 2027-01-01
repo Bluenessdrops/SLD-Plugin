@@ -1,9 +1,9 @@
 // Manual checks verify a pinned release. Automatic discovery is read-only.
-import {home} from './source.mjs'
+import {home,localCache} from './source.mjs'
 import {hash,save} from './notes.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import {homedir,tmpdir} from 'node:os'
+import {homedir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {spawnSync,spawn} from 'node:child_process'
 
@@ -46,7 +46,7 @@ function command(bin,args){
   return r.stdout.trim()
 }
 function fetchManifestViaGit(head,run){
-  const dir=fs.mkdtempSync(path.join(tmpdir(),'sld-upd-'))
+  const dir=fs.mkdtempSync(path.join(localCache(process.env),'sld-upd-'))
   try{
     run('git',['-C',dir,'init','--bare','-q'])
     run('git',['-C',dir,'-c','credential.interactive=false','fetch','--no-tags','--no-write-fetch-head','--depth=1','--filter=blob:none',
@@ -170,6 +170,7 @@ export function backgroundCheck(env,install=codexInstall(),start=spawn,now=Date.
     const child=start(process.execPath,[fileURLToPath(import.meta.url),'--discover',String(now)],{
       cwd:install.root,stdio:'ignore',windowsHide:true,detached:true,
       env:{HOME:env.HOME,USERPROFILE:env.USERPROFILE,SystemRoot:env.SystemRoot,SLD_HOME:home(env),
+        ...(env.SLD_CLIENT_CACHE_DIR?{SLD_CLIENT_CACHE_DIR:env.SLD_CLIENT_CACHE_DIR}:{}),
         CODEX_HOME:install.key,PATH:process.platform==='win32'?env.PATH:'/usr/bin:/bin'}})
     child.on('error',()=>{})
     child.unref()

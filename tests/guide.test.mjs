@@ -80,7 +80,7 @@ test('des and rev work, and legacy help remains addressable',t=>{
 test('manual setup opens in both languages and does not write to a drive',t=>{
   const {env,mkdir,ask}=setup(t)
   const cloud=mkdir('OneDrive')
-  assert.match(ask('SLD 配置同步'),/A　OneDrive（推荐）/)
+  assert.match(ask('SLD 配置同步'),/A　OneDrive(?!（推荐）)/)
   assert.match(ask('SLD configure sync','en'),/Where should SLD save/)
   ask('A')
   assert(!storageState(env).configured)
@@ -92,10 +92,10 @@ test('only detected native clients appear in order with skip always last',t=>{
   assert.deepEqual(rows(),['other','local','skip'])
   mkdir('Dropbox')
   mkdir('OneDrive')
-  assert.deepEqual(rows(),['onedrive','other','local','skip'])
+  assert.deepEqual(rows(),['onedrive','dropbox','other','local','skip'])
   mkdir('Library/Mobile Documents/com~apple~CloudDocs')
-  assert.deepEqual(rows(),['icloud','onedrive','other','local','skip'])
-  assert.match(open().options[0].text,/推荐/)
+  assert.deepEqual(rows(),['icloud','onedrive','dropbox','other','local','skip'])
+  assert.doesNotMatch(open().options[0].text,/推荐/)
 })
 test('choosing a native drive sets defaults and honors separate overrides later',t=>{
   const {open,select,mkdir,run,pause}=setup(t)
@@ -285,4 +285,20 @@ test('priority keeps a pending recommendation until the next delivered handoff',
   assert.equal(pause({resources,point:'handoff',explicit:true}).action,'resources')
   assert.equal(shown.length,1)
   assert.equal(pause({resources,point:'archive',explicit:true}),null)
+})
+test('review help displays lowercase xx, while numeric commands retain the requested issue number',t=>{
+  const {ask}=setup(t)
+  for(const locale of ['zh-CN','en']){
+    const main=ask('@sld help',locale)
+    const row=main.split('\n').find(s=>s.includes('@sld review xx'))
+    assert.match(row,/@sld review xx.*@sld rev xx/)
+    assert.doesNotMatch(main,/@sld (?:review|rev) #?\d+|问题 03|issue 03/)
+    for(const cmd of ['help review xx','help rev xx','review xx','rev xx','rev xx --help','help review #21']){
+      const output=ask('@sld '+cmd,locale)
+      assert.ok(output.includes(row),cmd)
+      assert.doesNotMatch(output,/scripts\/sld.mjs|@sld (?:review|rev) #?\d+/)
+    }
+  }
+  assert.match(ask('@sld rev 17'),/17/)
+  assert.match(ask('@sld review 26'),/26/)
 })

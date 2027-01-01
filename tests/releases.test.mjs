@@ -342,3 +342,18 @@ test('Git-only Codex marketplace supports main, packed refs and pinned HEAD, rej
   fs.writeFileSync(git+'/config','[remote "other"]\n url = '+info.repository+'.git\n[remote "origin"]\n url = wrong\n')
   assert.equal(codexInstall(pkg,root),undefined)
 })
+
+test('a stale lock is never reclaimed by elapsed time and recovery never activates a new build',async t=>{
+ const path=await import('node:path')
+ const {u,cfg,env}=setup(t)
+ const offer=(await u.check({manual:true})).view.offer
+ await u.choose('now',offer)
+ const file=path.join(env.SLD_HOME,'updates',offer.installation,'lock')
+ fs.writeFileSync(file,JSON.stringify({installation:offer.installation,pid:process.pid,at:0}))
+ assert.equal((await u.recover()).state,'busy')
+ assert.equal((await u.apply()).state,'busy')
+ fs.writeFileSync(file,JSON.stringify({installation:offer.installation,pid:2147483647,at:0}))
+ assert.equal((await u.recover()).state,'recovered')
+ assert.equal((await u.apply()).state,'idle')
+ assert(!cfg.calls.includes('activate'))
+})

@@ -33,7 +33,7 @@ In a fresh profile, use `memory shared configure OWNER/REPO` only when the owner
 
 以下为助手内部步骤，用户只需自然表达或使用 `@sld review`。先用 `review` 返回的 cards 对照原有需求标识。新会话缺少任务状态时，已核实产品、文件和原卡后可用 `node scripts/review-card.mjs show 项目标识 文件Key 原始SectionID 需求标识 [问题号]` 读取同一本机索引。对照画布，不虚构任务，不把其他项目或同名需求的历史混入本卡。
 
-1. 先 `review show 10:1 pet` 核对版本和绑定，10:1 是原始需求 Section，pet 是稳定需求标识。只有一个需求时可直接用 `review 03`，指定问题也可用 `review show 10:1 pet 03`。版本 0 时先查画布。原卡已存在时把它的节点 ID 填入 observed，一次按原顺序录入全部旧行及其 id、key、状态和依据，保留已有编号和空号。只有实查确认没有卡且允许创建时才填 null。已有本机记录时填复核过的原卡 ID。
+1. 先 `review show 10:1 pet` 核对版本和绑定，10:1 是原始需求 Section，pet 是稳定需求标识。只有一个需求时可直接用 `review xx`，指定问题也可用 `review show 10:1 pet xx`。执行时必须把 xx 换成用户提供的问题编号。版本 0 时先查画布。原卡已存在时把它的节点 ID 填入 observed，一次按原顺序录入全部旧行及其 id、key、状态和依据，保留已有编号和空号。只有实查确认没有卡且允许创建时才填 null。已有本机记录时填复核过的原卡 ID。
 
 2. 用 `review apply 10:1 pet -` 从标准输入提交 JSON。base 取 show 的 version，summary 是卡内唯一的当前摘要。issues 只传变化项。初次新建示例如下。
 
@@ -80,14 +80,40 @@ In a fresh profile, use `memory shared configure OWNER/REPO` only when the owner
 - 返回 choose-folder 时先交付 draft 的实际链接，再用客户端选择题或文字询问希望保存在哪个目录。接受用户选定的本机目录或保留当前草稿目录；不要让用户手动复制。将绝对目录作为 folder 传回相同命令。默认记住路径，明确仅本次用 remember=false。如果用户要保留默认草稿目录，传草稿所在目录。返回 saved 时核实路径即可，不重复询问。keep-manual-edits 时保留原件并交付新草稿。原位置不可用时保留草稿并说明。
 - 仅把有证据的复盘条目标为 candidates 供后续 learn 提炼。复盘不直接执行 learn，不自动升级规则，不另开交付轮次。
 
+## 交接与归档的工程位置
+
+主位置按 runtime.md 设置，保存文档、报告和版本清单。工程文件没有单独设置时跟随主位置。首次设置和明确要求修改时可说明另选工程位置。由用户选择，日常直接沿用。若原授权只包含摘要，不能据此上传工程文件。设置界面、用户主动复查及 runtime.md 规定的一次后续优化可以给出建议。需要真实配额和传输记录，未知值留空，不能用目录存在、本机磁盘容量或写入速度推测。空间不足时保留上一版，说明这次未完成，等待用户决定。
+
+- `sync files status` 查询。长期选择用 `sync files set folder "绝对路径"`、`sync files set github OWNER/REPO` 或 `sync files set primary`。前者给已选目录写入位置标识，GitHub 只核对本人私库中的固定提交，未提交内容不算已保存。恢复旧版用原位置。
+- 临时选择只在本次交接包传 once，值为 primary、secondary 或已登记位置的 id。临时新增位置用 `sync files add folder "绝对路径"` 取得 id。新设备核对已同步目录后用 `sync files link folder "绝对路径"`，不改默认。取消不执行保存。手动移动或删除、位置不可用时不得擅自改绑。
+- 有完整清单与授权快照的宿主才可随 relay 或确认的 archive 写工程包。没有这个接口时只说明已核实保存的范围。接收端按同版清单核对，确认仍在传输时只说“同步中”。本机写入不能证明换机成功。
+
+## 最小交接和中途续跑
+
+日常交付一份独立可读的交接摘要和一个工程包。纯文字项目只有摘要。保留源码、测试用例、固定测试样本、必要的配置和依赖锁、原始素材与未提交修改。结果和待办写进摘要。日志、截图、补丁、下载缓存和测试输出能复现且没有独立价值时不另带。禁止直接打包整个工作目录。
+
+中途停下先逐个核对未完成任务、未知结果和最近实际进度。能从源码快速重建的内容仍跳过。仅保留续跑必需的状态、唯一失败样本、不能重做或代价高的中间结果。将最小文件集合装入原工程包。摘要写明停在何处、余下什么、如何恢复及哪些动作要先查结果。已结束且无其他任务依赖时，下版不再带上这份临时材料。不要删除原件或旧断点。私钥、凭据和登录态不得随包转移。
+
+独立开发版由宿主提供已授权的完整清单。使用 operations 中未完成操作的 requires 关联相对路径，明确检查过且无需材料时传空数组。retention 可标为 source、unique、costly、failure、temporary 或 rebuildable。交接缺少必要文件、权限或有效进度时先补查，不能冒充已完成。bundle export handoff 或 bundle export archive 在受支持的 Mac 环境生成简明交付件，普通调用没有宿主授权不能直接导出。存储空间、文件到达和执行状态分别核验。保留现有增量恢复能力。
+
+**本机缓存。** 交接打包暂存、可重建的公开资料 Git 对象和更新检查的临时文件优先使用客户端提供的本机缓存根目录下的 SelfLearningDesign 子目录。宿主可通过 SLD_CLIENT_CACHE_DIR 指定，打包也接受 clientCacheDir。没有可用的客户端入口时回退到本机系统缓存或临时目录。不猜测 ChatGPT 私有目录，不使用插件安装区。保留任务已锁定的资料、用户设置和未完成进度。不要将唯一的续跑依据放在可清理缓存中。
+
+## 单次反馈
+
+`@sld feedback`、`@sld fb` 或明确要求向 SLD 反馈时，先提炼脱敏的简短问题、预期和实际情况。用 `feedback draft -` 从标准输入读取 `{"body":{"category":"handoff","problem":"接力时漏读附件"}}`。预览返回的实际内容，可使用 preview、edit 或 cancel。preview、poll 传 id，其余传 id 和 revision，edit 另传 body。每次修改后重新确认。不要附带文件、原始对话或身份资料。
+
+**收件策略。** 已提交到私库的反馈仅作者本人可以查看，默认永久保留，由作者手动删除。提炼通用 Skill 之后也不自动标记或删除。仅在正式记录已回读并确认内容一致后，才能移走重复的排队副本。停止分享只影响后续提交。单次反馈与持续分享均须核实接收方和此策略，不能用旧版限期保留的授权替代。
+
+当前开发版没有线上单次收件服务。个人草稿保留在本机。未核实接收方时不请求发送授权，不降级到公开渠道。测试中的 localOnly 不能对外宣称送达。可用服务须由可信宿主独立核对接收方、保留期、内容和用户本次明确确认后调用 send。queued 仅表示排队，poll 查询原号，只有权威确认未收时才允许明确确认后 retry。取消不能承诺撤回已送达的内容。单次反馈不改变持续授权。
+
 ## 复盘与经验共用授权
 
 1. 当前开发版只支持本地隔离验证。正式私有接收服务仍未接通，交付个人副本后停止，不索取授权、不构造外部请求、不回退到公开仓库。维护者私有资料与社区反馈分别处理。
 2. 接通后，主动 review、learn 首次成功交付共用一次邀请，未同意时首次成功 archive 可再邀请。同轮合并。先归档也只展示一次。归档邀请后按上次展示时间至少间隔 3、4、30 天，此后每次至少 90 天。等用户主动取得下一个结果再提示。自动验收、帮助、推荐资源、浏览、重试和失败不会触发。
-3. 仅用返回的中英文正文、范围详情、暂存期限与预览。默认第一项暂不分享。实际展示才计次，跳过不算明确拒绝。明确同意后同范围覆盖复盘、经验、归档和验收。旧授权不扩展，不补发历史。主动关闭或明确不再询问用 `feedback off`，离线也能停用。设置入口为 `feedback status`、`feedback on`。无法核对接收端时不能宣称开启。
+3. 仅用返回的中英文正文、范围详情、保留和删除策略与预览。默认第一项暂不分享。实际展示才计次，跳过不算明确拒绝。明确同意后同范围覆盖复盘、经验、归档和验收。旧授权不扩展，不补发历史。主动关闭或明确不再询问用 `feedback off`，离线也能停用。设置入口为 `feedback status`、`feedback on`。可简写为 `fb status`、`fb on`、`fb off`，沿用原授权规则。无法核对接收端时不能宣称开启。
 4. 只允许程序生成的分类和数值进入候选反馈。预览、等待提交、已入队、已归档和未核实分开说明。回执不明先核对，确实缺失才沿用原编号重试。项目汇总不与阶段统计累加。经验候选不会自动成为正式规则。
 
-Private feedback is offline in this build. Keep the personal result. Do not request permission or send data. When available, the same opt-in covers reviews, lessons, archives and automatic checks. A queue receipt alone does not confirm archival. Use `feedback off` to stop future sharing.
+Private feedback is offline in this build. Keep the personal result. Do not request permission or send data. When available, the same opt-in covers reviews, lessons, archives and automatic checks. A queue receipt alone does not confirm archival. Use `feedback off` to stop future sharing. Only the author may read submitted feedback. It is retained indefinitely until the author manually deletes it.
 
 ## 交付
 

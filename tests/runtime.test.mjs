@@ -10,12 +10,12 @@ import {cli,hook,pathsFor} from '../plugins/sld/skills/sld/scripts/sld.mjs'
 import {observe,scan,update,alertLevel} from '../plugins/sld/hooks/monitor.mjs'
 import {classify} from '../plugins/sld/skills/sld/scripts/router.mjs'
 
-function setup(t,mode='extend'){
+function setup(t,mode='extend',host){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'sld-rt-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const env={SLD_HOME:path.join(root,'local')}
   const id='a'.repeat(40),prd=mode==='prd'
-  const runAs=(who,...args)=>cli([...args,'--session='+who],env,root,()=>({root,id,prd}))
+  const runAs=(who,...args)=>cli([...args,'--session='+who],env,root,()=>({root,id,prd}),undefined,host)
   const run=(...args)=>runAs('old',...args)
   fs.writeFileSync(path.join(root,'entry.md'),'short entry')
   fs.writeFileSync(path.join(root,'review.md'),'check this revision')
@@ -587,6 +587,19 @@ test('screenshot and tool failure reasons remain visible until fresh proof, with
   assert.match(f.pass(),/记录为通过/)
 })
 
+function boardEvidence(all){
+  return {prototypeEvidence:({target,revision})=>{
+    const shared={target,revision,requirement:'Favorites'}
+    const expected=[['01.c','empty','success',0,'暂无收藏'],['01.d','loading','loading',null,'加载中'],
+      ['01.e','failed','failed',null,'连接中断'],['01.f','forbidden','forbidden',null,'无查看权限']].slice(0,all?4:1)
+    const actions=id=>id==='01.e'?[{name:'重新加载',target:'reload',back:'list'}]:[]
+    const rows=expected.map(([id,condition,,,visibleText])=>({id,condition,node:id,visibleText,actions:actions(id)}))
+    return {plan:{...shared,source:'plan',actor:'author',rows},snapshot:()=>({...shared,current:true,source:'confirmed',
+      conditions:expected.map(([id,,request,count,label])=>({id,request,count,node:id,allowedText:[label],actions:actions(id)}))}),
+      inspect:()=>({...shared,actor:'other',source:'readback',
+        rows:rows.map(x=>({...x,visible:true,exclusive:true,evidence:'independent fixture'}))})}
+  }}
+}
 const savedSlots=[
   {id:'01.a',kind:'icon',label:'搜索'},
   {id:'01.b',kind:'image',ratio:'4:3',label:'封面图'},
@@ -601,7 +614,7 @@ function evidence(f){
   for(const part of ['structure','render'])f.run('evidence',part,'通过','按当前版图文核对')
 }
 test('first flow needs only intent, entry, action and visible outcome, supports a provisional sample',t=>{
-  const f=setup(t,'prd'),{run}=f
+  const f=setup(t,'prd',boardEvidence(true)),{run}=f
   assert.throws(()=>run('round','first',JSON.stringify({...initial,result:''})),/可见结果/)
   run('decision','Q01','open','详情字段')
   run('decision','Q02','deferred','排序规则')
@@ -628,7 +641,7 @@ test('a clean first flow requires actual sample approval before final submission
   assert.match(run('finish','通过','verified'),/记录为通过/)
 })
 test('later conflicting observation invalidates an earlier successful slot check',t=>{
-  const f=setup(t,'prd'),{run}=f
+  const f=setup(t,'prd',boardEvidence(false)),{run}=f
   approve(run,{...revision,slots:[savedSlots[2]]})
   run('change','show empty')
   evidence(f);run('round','check',seen([savedSlots[2]]))
@@ -871,4 +884,21 @@ test('pre-write hook surfaces local guidance without recording automatic adoptio
   assert.match(answer.additionalContext||answer.permissionDecisionReason,/保持图标槽固定/)
   assert.equal(f.log()[0].choice,'unconfirmed')
   assert.equal(f.log()[0].outcome,'unverified')
+})
+
+test('F a correctly labeled mark without independent evidence cannot pass',t=>{
+  const f=setup(t,'prd'),{run}=f
+  approve(run,{...revision,slots:[savedSlots[2]]})
+  run('change','show empty')
+  evidence(f);run('round','check',seen([savedSlots[2]]))
+  assert.throws(()=>run('finish','通过','claimed'),/缺少独立/)
+  assert.match(run('finish','未验证','缺独立回读'),/未验证/)
+})
+test('F planned and observed error text cannot impersonate an empty result',t=>{
+  const f=setup(t,'prd',boardEvidence(true)),{run}=f
+  const wrong={...savedSlots[4],label:'暂无收藏'}
+  approve(run,{...revision,slots:[wrong]})
+  run('change','show error')
+  evidence(f);run('round','check',seen([wrong]))
+  assert.throws(()=>run('finish','通过','claimed'),/业务条件不符/)
 })

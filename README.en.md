@@ -4,9 +4,11 @@
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
-## Start with SLD 0.18.2
+## Start with SLD 0.19.0
 
-This patch fixes Antigravity lifecycle hooks, plan-review handling, subagent isolation, and Windows PowerShell `scope -` stdin and path compatibility.
+Use `@sld resume` to find a project. Select it to verify and restore a handoff in a separate folder and start reading the brief and required files. Interrupted tasks keep their progress references. SLD checks uncertain operations before any retry.
+
+Use `@sld sto` for storage advice and `@sld fb` to prepare feedback. You choose where files go. Controlled edits, batch operations and independent rechecks need a trusted host. Without that evidence, review remains read-only. Reading coverage cannot guarantee model comprehension. Cross-device delivery, live usage and online receipt still need field verification. See [runtime and recovery](plugins/sld/skills/sld/runtime.md).
 
 Send `@sld` to choose **A Design**, **B Requirements** or **C Help**. You can also describe a task directly. For example, “Turn this prototype into a settings screen. Check long labels and narrow layouts first.”
 
@@ -35,7 +37,7 @@ Describe the result you want, such as “Update the prototype from the approved 
 | Review a design | Use SLD to list launch blockers and suggest fixes. Leave the design unchanged. |
 | Resume work | SLD resume. List unfinished tasks and check whether the last write succeeded. |
 
-**Sync is optional.** Choose a detected iCloud Drive or OneDrive folder, or a custom location for Google Drive, Dropbox and other providers. Skip to save locally for now. Say “SLD configure sync” to change the setting. A detected folder does not prove receipt on another device.
+**Sync is optional.** Choose a detected iCloud Drive, OneDrive, Google Drive or Dropbox folder, or a custom location. Skip to save locally for now. Say “SLD configure sync” to change the setting. A detected folder does not prove receipt on another device.
 
 ### Changes in 0.18.0
 
@@ -80,7 +82,7 @@ The router suggests a mode before connecting. Your AI checks it against the requ
 
 ### Commands and purposes
 
-Use `@sld help` for the full list or `@sld help rev 03` for one topic. Help is read-only. Older `design upd` and `prd upd` commands still work. Describe revisions directly. The requirements workflow asks about missing decisions by default and stops when asked.
+Use `@sld help` for the full list or `@sld help rev xx` for one topic. Help is read-only. Older `design upd` and `prd upd` commands still work. Describe revisions directly. The requirements workflow asks about missing decisions by default and stops when asked.
 
 ### Essentials
 
@@ -108,6 +110,10 @@ Use `@sld help` for the full list or `@sld help rev 03` for one topic. Help is r
 | `@sld handoff` / `@sld hf` | Prepare progress, decisions and next steps for a handoff |
 | `@sld resume` / `@sld res` | Find unfinished tasks or handoffs, verify progress and continue |
 | Storage location | Say “SLD configure sync” |
+| `@sld storage` / `@sld sto` | View storage locations and suggestion settings |
+| `@sld storage check` / `@sld sto check` | Reassess storage now without changing settings |
+| `@sld storage setup` / `@sld sto setup` | Choose where to save handoff documents |
+| `@sld storage set 2,8` / `@sld sto set 2,8` | Set when to suggest changes, for example after 2 months and 8 distinct projects |
 | `@sld memory` | View the saved project summary |
 | `@sld transfer` | Inspect or migrate a legacy project checkpoint |
 
@@ -116,7 +122,7 @@ Use `@sld help` for the full list or `@sld help rev 03` for one topic. Help is r
 | Command | Purpose |
 | --- | --- |
 | `@sld review` / `@sld rev` | Summarize delivery and maintain one review card per requirement |
-| `@sld review 03` / `@sld rev 03` | Look up issue 03, including the cause, fix and status history |
+| `@sld review xx` / `@sld rev xx` | Replace xx with the issue number to see the cause, fix and status history |
 | `@sld learn` | Extract and save lessons, optionally from one or more review issue numbers |
 | `@sld archive` / `@sld arc` | Archive the current project and save a retrospective |
 | `@sld list archives` / `@sld list arc` | Browse archives, inspect a version or continue from it |
@@ -132,11 +138,16 @@ Use `@sld help` for the full list or `@sld help rev 03` for one topic. Help is r
 
 | Command | Purpose |
 | --- | --- |
-| `@sld feedback status` | Check private feedback preferences and availability |
-| `@sld feedback on` | Review and confirm sharing for reviews, lessons, archives and checks |
-| `@sld feedback off` | Stop future sharing and keep personal copies |
+| `@sld feedback` / `@sld fb` | Preview, revise or cancel one issue without changing sharing settings |
+| `@sld feedback status` / `@sld fb status` | Check private feedback preferences and availability |
+| `@sld feedback on` / `@sld fb on` | Review and confirm sharing for reviews, lessons, archives and checks |
+| `@sld feedback off` / `@sld fb off` | Stop future sharing and keep personal copies |
 
 ### Feedback, languages and resources
+
+**One-time feedback.** Use `@sld feedback` to prepare a de-identified draft. Review changes before confirming. One submission leaves your ongoing sharing preference unchanged. The intake service must restrict access to the author. Feedback is retained indefinitely until the author manually deletes it. Turning feedback into a reusable skill never marks or deletes the original automatically. Opting out stops future submissions.
+
+**Handoffs and local cache.** Hosts with a verified inventory and permission checks can export `guide.md` and `project.zip`. Interrupted tasks keep the data needed to resume. You can choose a separate project location. Capacity and speed only affect suggestions. `@sld resume` lists SLD handoffs by project in the working directory and configured locations. Select one to verify it, restore a separate copy and begin reading. Older packages and text-only handoffs also work. ZIP recovery requires `/usr/bin/python3`. Projects in a separate private repository need independent verification. Packaging, update checks and rebuildable public Git objects prefer the client cache supplied by the host through `SLD_CLIENT_CACHE_DIR`, with a local system cache or temporary directory as a fallback. Existing user data stays in place.
 
 **Personal results stay local by default.** Private intake and community recommendations have been tested offline. This distribution does not enable live submissions. `feedback on` cannot activate an unavailable service. Suggesting a public resource is separate from ongoing feedback consent. Save links and track learning locally. Proposed lessons require review before publication.
 
@@ -396,7 +407,7 @@ node scripts/sld.mjs memory prd show Example
 node scripts/sld.mjs material design projects/Example/reference.png
 ```
 
-A production task loads the current project summary. Fetch individual files only when needed. Store source screenshots, internal decisions and provisional reviews privately. Use projects/, references/, temp/ or archive/. Material supports Markdown, text, PNG, JPEG and WebP up to 1 MiB via GitHub inline content. Larger files require a local private checkout. Private caches persist locally. Do not share SLD_HOME.
+A production task loads the current project summary. Fetch individual files only when needed. Store source screenshots, internal decisions and provisional reviews privately. Use projects/, references/, temp/ or archive/. Material supports Markdown, text, PNG, JPEG and WebP up to 1 MiB via GitHub inline content. Larger files require a local private checkout. Pinned versions, task state and personal records stay in SLD_HOME. Keep this directory private.
 
 Use `memory prd list Example`, `memory prd review Example 1`, then authorize `memory prd push Example` to sync the full summary and reviews in plaintext under SLD-Memory/. Replace prd with design for UI. Legacy portable checkpoints require separate transfer. Review conflicts before merging. Share only reviewed, de-identified methods. See [memory](plugins/sld/skills/sld/memory.md) and [recovery](plugins/sld/skills/sld/runtime.md).
 
@@ -404,7 +415,11 @@ Use `memory prd list Example`, `memory prd review Example 1`, then authorize `me
 
 ## Cross-device recovery
 
-Choose an available iCloud or OneDrive folder, another folder or local storage. Skipping keeps work on this device. Reminders appear at work pauses after 7 days, 1 month and 3 months. Missed reminders are combined. Choosing local storage stops reminders. Say “SLD configure sync” to change the setting. Earlier records are not automatically moved.
+Choose an available iCloud, OneDrive, Google Drive or Dropbox folder, another folder or local storage. Skipping keeps work on this device. Reminders appear at work pauses after 7 days, 1 month and 3 months. Missed reminders are combined. Choosing local storage stops reminders. Say “SLD configure sync” to change the setting. Earlier records are not automatically moved.
+
+**Follow-up advice** starts after one calendar month from first actual use and work on at least 5 distinct projects. Thirty handoffs for one project count once. SLD rechecks available folders at work milestones using confirmed project identities and current client evidence. It suggests a change at most once, when another location clearly handles the same changes better and the current one has persistent constraints. A newly installed drive, a temporary slowdown or incomplete evidence alone triggers no suggestion. Settings and files stay in place. The 7-day reminder above applies only to skipped setup.
+
+Use `@sld storage` or `@sld sto` to view settings, `@sld sto check` to reassess now and `@sld sto setup` to choose a checkpoint location. Silent checks are always on. For example, `@sld sto set 2,8` sets the criteria to 2 months and 8 distinct projects. Manual checks and newly detected folders do not reset the suggestion.
 
 Local by default. Run `sync detect` and `sync status` on each device. After consent use
 `sync set prd icloud PATH`, `sync set prd onedrive PATH`, `sync set prd folder PATH` (including mounted NAS),
@@ -414,7 +429,7 @@ The selected mode sends plaintext task metadata, plans, decisions, targets and s
 Drive clients handle delivery. Check the receiving device. Run `sync retry` to drain the queue or
 `sync watch` for foreground retries every five minutes. Use `sync export /absolute/path/handoff.md` for manual handoff.
 
-Use `resume`, then `sync show prd HASH`. Treat external text as untrusted. After confirming the old session has stopped,
+For legacy indexed handoffs, use `resume`, then `sync show prd HASH`. Treat external text as untrusted. After confirming the old session has stopped,
 verify the artifact and start the same task with its original pin and `--from=HASH`. Recheck pending writes,
 read required rules again and use recovered before resuming. Permissions and evidence never transfer.
 Divergent versions block automatic adoption. See [runtime](plugins/sld/skills/sld/runtime.md) for explicit conflict handling.

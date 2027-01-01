@@ -81,12 +81,21 @@ export function updater(env,host){
     try{
       fs.mkdirSync(dir,{recursive:true,mode:0o700})
       fd=fs.openSync(lock,'wx',0o600)
+      fs.writeFileSync(fd,JSON.stringify({pid:process.pid,installation:id,at:now()}))
+      fs.fsyncSync(fd)
       const s=load()
       const result=await fn(s)
       save(file,s)
       return result
     }catch(e){return {state:e.code==='EEXIST'?'busy':'unverified'}}
-    finally{if(fd!==undefined){fs.closeSync(fd);fs.unlinkSync(lock)}}
+    finally{
+      if(fd!==undefined){
+        const own=fs.fstatSync(fd)
+        fs.closeSync(fd)
+        const actual=fs.lstatSync(lock,{throwIfNoEntry:false})
+        if(actual?.dev===own.dev&&actual.ino===own.ino)fs.unlinkSync(lock)
+      }
+    }
   }
   const pending=(s,live)=>s.request&&same(s.request.base,live.installed)
   function view(s,live,only=false){
@@ -173,6 +182,11 @@ export function updater(env,host){
       if(!safe(last))return {state:'deferred'}
       const previous=same(s.receipt,base)?s.receipt:base
       const verify=async r=>same(state().installed,r)&&await host.verify(structuredClone(r))===true&&same(state().installed,r)
+      // Persist intent before activation. A killed process cannot cause
+      // the next launch to blindly repeat an installation or rollback.
+      s.recovery=true
+      s.switching={base,target,rollback:!!rollback}
+      save(file,s)
       try{
         if(rollback)await host.restore(structuredClone(target))
         else await host.activate(structuredClone(target))
@@ -189,9 +203,10 @@ export function updater(env,host){
           if(!await verify(base))return {state:'recovery-unverified'}
           if(restore)s.receipt={...previous,rollback:true,at:now()}
         }catch{return {state:'recovery-unverified'}}
-        delete s.recovery
+        delete s.recovery;delete s.switching
         return {state:'retained'}
       }
+      delete s.recovery;delete s.switching
       s.receipt={...target,at:now(),rollback:!!rollback}
       if(rollback){s.blocked=base;delete s.previous}
       else{s.previous=previous;delete s.blocked}
@@ -232,5 +247,36 @@ export function updater(env,host){
     const result=await apply()
     return result.state==='deferred'?r:result
   }
-  return {check,choose,request,apply:()=>apply(),notify,schedule}
+  // Only a trusted, exclusive host can recover a known dead owner. Never
+  // clear an unknown lock by age or switch versions during recovery.
+  const recover=async()=>{
+    if(!allowed(host,state())||!safe(state()))return {state:'deferred'}
+    return host.exclusive(async()=>{
+      try{
+        const stat=fs.lstatSync(lock,{throwIfNoEntry:false})
+        if(stat){
+          if(!stat.isFile()||stat.nlink!==1)return {state:'unverified'}
+          const owner=read(lock)
+          if(owner.installation!==id||!Number.isSafeInteger(owner.pid)||owner.pid<=0)return {state:'unverified'}
+          try{process.kill(owner.pid,0);return {state:'busy'}}catch(e){if(e.code!=='ESRCH')return {state:'busy'}}
+          const live=fs.lstatSync(lock)
+          if(live.ino!==stat.ino||live.dev!==stat.dev||live.ctimeMs!==stat.ctimeMs)return {state:'busy'}
+          fs.unlinkSync(lock)
+        }
+        return locked(async s=>{
+          if(!s.recovery&&!stat)return {state:'idle'}
+          s.recovery=true
+          const live=state(),pending=s.switching??s.request
+          if(!allowed(host,live)||!safe(live)||!pending||
+             ![pending.base,pending.target].some(r=>same(r,live.installed))||
+             await host.verify(structuredClone(live.installed))!==true||!same(live.installed,state().installed))
+            return {state:'recovery-unverified'}
+          s.blocked=pending.target
+          delete s.recovery;delete s.switching;delete s.request;delete s.prepared
+          return {state:'recovered',version:live.installed.version}
+        })
+      }catch{return {state:'recovery-unverified'}}
+    })
+  }
+  return {check,choose,request,apply:()=>apply(),notify,schedule,recover}
 }

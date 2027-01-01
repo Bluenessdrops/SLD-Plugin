@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import {observe} from './monitor.mjs'
-import {hook} from '../skills/sld/scripts/sld.mjs'
+import {dispatch} from './bridge.mjs'
 let e
 try{
   e=JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,''))
@@ -8,7 +8,7 @@ try{
   if(diagnostic||e.hook_event_name==='Stop'){
     try{observe(e)}catch{/* Monitoring must never block the task. */}
   }
-  console.log(JSON.stringify(diagnostic?{}:hook(e,process.env,{client:'codex'})))
+  console.log(JSON.stringify(diagnostic&&e.hook_event_name!=='Interrupt'?{}:await dispatch(e,process.env)))
 }catch(error){
   const msg='SLD 无法读取当前任务，请核实状态。'+error.message
   const out=e?.hook_event_name==='PreToolUse'?

@@ -1,17 +1,17 @@
 // Isolated fake receiver. No transport, file I/O or publishing capability.
-import {destination,consentScope} from '../plugins/sld/skills/sld/scripts/sharing.mjs'
+import {destination,consentScope,feedbackPolicy} from '../plugins/sld/skills/sld/scripts/sharing.mjs'
 import {validateReport} from '../plugins/sld/skills/sld/scripts/feedback-report.mjs'
 import {hash,check} from '../plugins/sld/skills/sld/scripts/notes.mjs'
 export function intake(){
   const config={repository:destination,scope:consentScope,id:1507096274,owner:38276497,
-    ready:true,account:'synthetic-guest',audience:'community',private:true,retentionDays:7}
+    ready:true,account:'synthetic-guest',audience:'community',private:true,...feedbackPolicy}
   const queue=new Map(),archive=new Map()
   const receipts=new Map()
   const active=()=>check(config.ready&&config.private&&config.repository===destination&&config.scope===consentScope,'unavailable')
   const status=id=>{
     active()
     const r=receipts.get(id)
-    return r?{...r}:{id,state:'absent'}
+    return r?{...r}:{id,state:'absent',authoritative:true}
   }
   function enqueue(input){
     active()

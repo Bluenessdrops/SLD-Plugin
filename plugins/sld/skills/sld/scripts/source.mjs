@@ -39,6 +39,45 @@ export function home(env){
   assert(path.isAbsolute(base),'SLD_HOME 必须为用户私有目录的绝对路径。')
   return path.resolve(base)
 }
+// A host may provide the client's private local cache root. Do not infer a
+// ChatGPT sandbox path from an app name or put these files in plugin installs.
+export function localCache(env=process.env,options={}){
+  const base=env.HOME||env.USERPROFILE||os.homedir()
+  const codex=env.CODEX_HOME||(options.client==='codex'?path.join(base,'.codex'):null)
+  const system=process.platform==='darwin'?path.join(base,'Library','Caches'):
+    process.platform==='win32'?env.LOCALAPPDATA:env.XDG_CACHE_HOME||path.join(base,'.cache')
+  const roots=[options.clientCacheDir,env.SLD_CLIENT_CACHE_DIR,
+    codex&&path.join(codex,'cache'),system,env.TMPDIR||os.tmpdir()]
+  const separated=(x,y)=>{
+    const r=path.relative(x,y)
+    return path.isAbsolute(r)||r==='..'||r.startsWith('..'+path.sep)
+  }
+  const blocked=[home(env),...(options.exclude||[]),env.OneDrive,env.OneDriveCommercial,
+    path.join(base,'Library','CloudStorage'),path.join(base,'Library','Mobile Documents'),
+    path.join(base,'Library','Mobile Documents','com~apple~CloudDocs','Documents')].filter(Boolean)
+    .map(p=>fs.existsSync(p)?fs.realpathSync(p):path.resolve(p))
+  const safe=p=>!/^[/\\]{2}/.test(p)&&!/(^|[/\\])(CloudStorage|Mobile Documents|OneDrive(?: - [^/\\]+)?|Dropbox|iCloudDrive|SLD-bundles-v1|SLD-delivery)([/\\]|$)/i.test(p)&&
+    blocked.every(b=>separated(b,p)&&separated(p,b))
+  for(const root of roots){
+    if(typeof root!=='string'||!path.isAbsolute(root))continue
+    try{
+      const sub='SelfLearningDesign'
+      const dir=path.resolve(root,sub)
+      if(!safe(dir))continue
+      let existing=root
+      while(!fs.existsSync(existing)&&existing!==path.dirname(existing))existing=path.dirname(existing)
+      const canonical=path.resolve(fs.realpathSync(existing),path.relative(existing,dir))
+      if(!safe(canonical))continue
+      mkdir(dir)
+      if(!fs.lstatSync(dir).isDirectory()||fs.realpathSync(dir)!==canonical)continue
+      if(process.getuid&&fs.statSync(dir).uid!==process.getuid())continue
+      if(process.platform!=='win32'&&(fs.statSync(dir).mode&0o077))continue
+      fs.accessSync(dir,fs.constants.W_OK)
+      return canonical
+    }catch{ /* Try the next local cache root. Never redirect into project storage. */ }
+  }
+  throw Error('找不到可用的本机缓存目录，已保留原件。')
+}
 export function profile(env,mode='design'){
   assert(['design','prd'].includes(mode),'请选择 prd 或 design。')
   // Legacy profiles can name private repositories. Never use them as rule sources.
@@ -165,12 +204,15 @@ function snapshot(dir,id,p){
   assert(fs.existsSync(path.join(root,'.plan.json'))&&fs.existsSync(path.join(root,entry(p))),'本机没有该知识库的完整版本。')
   return {id,root}
 }
-function fetchDocs(dir,url,id,p){
+function fetchDocs(dir,url,id,p,env){
+  const cache=path.join(localCache(env),'git-'+digest(JSON.stringify([home(env),url])))
+  mkdir(cache)
+  assert(fs.lstatSync(cache).isDirectory()&&fs.realpathSync(cache)===cache,'资料缓存目录不可用。')
   // Keep GIT_DIR relative to the cache cwd even with long Windows workspace names.
   const db='objects.git'
-  if(!fs.existsSync(path.join(dir,db,'HEAD')))git(dir,['init','--bare',db])
-  const cmd=(args,input)=>git(dir,['--git-dir='+db,...args],input,false)
-  gitRemote(dir,['--git-dir='+db,'fetch','--no-tags','--no-write-fetch-head','--depth=1','--no-recurse-submodules',url,id],undefined,isPublic(p))
+  if(!fs.existsSync(path.join(cache,db,'HEAD')))git(cache,['init','--bare',db])
+  const cmd=(args,input)=>git(cache,['--git-dir='+db,...args],input,false)
+  gitRemote(cache,['--git-dir='+db,'fetch','--no-tags','--no-write-fetch-head','--depth=1','--no-recurse-submodules',url,id],undefined,isPublic(p))
   const listing=cmd(['ls-tree','-rz','-l',id]).toString('utf8')
   const items=[],names=new Set()
   let total=0
@@ -192,20 +234,22 @@ function fetchDocs(dir,url,id,p){
   const raw=cmd(['cat-file','--batch'],items.map(x=>x.oid).join('\n')+'\n')
   const tmp=path.join(dir,'tmp-'+randomUUID())
   mkdir(tmp)
-  let pos=0
-  for(const {oid,size,name} of items){
-    const end=raw.indexOf(10,pos)
-    assert(end>=0&&raw.toString('ascii',pos,end)===oid+' blob '+size&&end+1+size<raw.length,'Git 数据不完整。')
-    const target=path.resolve(tmp,name)
-    assert(target.startsWith(tmp+path.sep),'资料路径越界。')
-    mkdir(path.dirname(target))
-    fs.writeFileSync(target,raw.subarray(end+1,end+1+size),{flag:'wx',mode:0o600})
-    pos=end+2+size
-  }
-  fs.writeFileSync(path.join(tmp,'.plan.json'),JSON.stringify(planFor(tmp,p)),{flag:'wx',mode:0o600})
-  const dest=path.join(dir,id)
-  assert(path.dirname(dest)===dir&&path.dirname(tmp)===dir,'版本路径错误。')
-  fs.renameSync(tmp,dest)
+  try{
+    let pos=0
+    for(const {oid,size,name} of items){
+      const end=raw.indexOf(10,pos)
+      assert(end>=0&&raw.toString('ascii',pos,end)===oid+' blob '+size&&end+1+size<raw.length,'Git 数据不完整。')
+      const target=path.resolve(tmp,name)
+      assert(target.startsWith(tmp+path.sep),'资料路径越界。')
+      mkdir(path.dirname(target))
+      fs.writeFileSync(target,raw.subarray(end+1,end+1+size),{flag:'wx',mode:0o600})
+      pos=end+2+size
+    }
+    fs.writeFileSync(path.join(tmp,'.plan.json'),JSON.stringify(planFor(tmp,p)),{flag:'wx',mode:0o600})
+    const dest=path.join(dir,id)
+    assert(path.dirname(dest)===dir&&path.dirname(tmp)===dir,'版本路径错误。')
+    fs.renameSync(tmp,dest)
+  }finally{if(fs.existsSync(tmp))fs.rmSync(tmp,{recursive:true,force:true})}
 }
 function refresh(env,p,pin){
   const dir=storage(env,p)
@@ -219,7 +263,7 @@ function refresh(env,p,pin){
     assert(sha.test(head),'未取得默认分支提交号。')
     const id=pin||head
     assert(sha.test(id),'无效版本。')
-    if(id===head&&!fs.existsSync(path.join(dir,id)))fetchDocs(dir,url,id,p)
+    if(id===head&&!fs.existsSync(path.join(dir,id)))fetchDocs(dir,url,id,p,env)
     return {...snapshot(dir,id,p),mode:pin?'pinned':'online'}
   }finally{fs.closeSync(fd);fs.unlinkSync(lock)}
 }

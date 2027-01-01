@@ -1,3 +1,4 @@
+import {testHost} from './reading-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -20,7 +21,7 @@ function setup(t){
   fs.mkdirSync(cwd)
   const env={HOME:root,SLD_HOME:path.join(root,'local')}
   const pin='a'.repeat(40)
-  const run=(...args)=>cli(args,env,cwd,()=>({root:cwd,id:pin,prd:true}))
+  const run=(...args)=>cli(args,env,cwd,()=>({root:cwd,id:pin,prd:true}),undefined,['relay','hf'].includes(args[0])&&args.some(v=>v.startsWith('--from='))?testHost(env):undefined)
   const task=(goal='Demo',from,files)=>{
     const result=run('relay','standard',JSON.stringify({goal,done:'完成',next:'核对交付',constraints:'约束',refs:'资料',files}),...(from?['--from='+from]:[]))
     return result.match(/版本 ([a-f0-9]{64})/)[1]

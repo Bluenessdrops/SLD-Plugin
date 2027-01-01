@@ -57,8 +57,9 @@ test('help translation has no issue number and cannot change aliases or Markdown
   let request
   const t=commandTable('rev 819037','it',p=>{request=p;return fake(p)})
   assert(!JSON.stringify(request).includes('819037'))
-  assert.match(t,/@sld review 819037/)
-  assert.match(t,/訳 Look up issue 819037/)
+  assert.doesNotMatch(t,/819037/)
+  assert.match(t,/@sld review xx.*@sld rev xx/)
+  assert.match(t,/訳 Replace xx with the issue number/)
   const help=commandTable('','de',fake)
   assert.match(help,/### 訳/)
   assert.deepEqual(help.match(/@sld [^\x60]+/g),commandTable().match(/@sld [^\x60]+/g))

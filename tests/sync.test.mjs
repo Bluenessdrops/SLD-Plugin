@@ -1,3 +1,4 @@
+import {testHost} from './reading-fixture.mjs'
 import {approve,initial,revision,propose,seen} from './prd-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,7 +19,7 @@ function fixture(t){
   fs.writeFileSync(path.join(root,'.plan.json'),JSON.stringify({base:['entry.md'],products:'products',records:[],notes:'notes',extras:{},packs:{board:[],review:[]}}))
   function machine(name){
     const env={HOME:root,SLD_HOME:path.join(root,name)}
-    const run=(...args)=>cli(args,env,root,()=>({root,id,prd:true}))
+    const run=(...args)=>cli(args,env,root,()=>({root,id,prd:true}),undefined,['relay','hf'].includes(args[0])&&args.some(v=>v.startsWith('--from='))?testHost(env):undefined)
     const start=(...args)=>run('start','prd','Example','F','board','--pin=prd:'+id,...args)
     const state=()=>JSON.parse(fs.readFileSync(pathsFor(root,'manual',env).file))
     return {env,run,start,state}
@@ -191,7 +192,9 @@ test('first offer detects local candidates once without enabling sync',t=>{
   fs.mkdirSync(path.join(root,'Dropbox'))
   const hint=a.start()
   for(const label of ['Another cloud drive or folder','OneDrive','Skip and save on this device for now'])assert(hint.includes(label))
-  assert.doesNotMatch(hint,/Google Drive|Dropbox/)
+  assert.match(hint,/Google Drive/)
+  assert.match(hint,/Dropbox/)
+  assert.deepEqual(fs.readdirSync(path.join(root,'Dropbox')),[])
   assert.match(a.run('sync','detect'),/Google Drive/)
   assert.deepEqual(fs.readdirSync(cloud),[])
   assert.deepEqual(fs.readdirSync(google),[])
@@ -247,7 +250,7 @@ test('checklists survive repeat listing, summary edits and device switches witho
     assert.match(msg,/🔴 待办与未验证 · 5 项/)
     for(const name of tasks)assert.ok(msg.includes('• '+name))
   }
-  assert.doesNotMatch(b.run('resume',other),/命名/)
+  assert.doesNotMatch(b.run('resume','preview',other),/命名/)
   const v2=ver(b.run('relay','standard',brief('new summary'), '--from='+id))
   assert.doesNotMatch(a.run('resume'),new RegExp(id))
   assert.match(a.run('resume',v2),/5 项/)

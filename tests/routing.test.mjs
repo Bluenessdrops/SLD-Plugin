@@ -429,7 +429,7 @@ test('single command help handles aliases and issue numbers without running the 
     ['@sld help prd update','prd upd'],['@sld prd upd from UI --help','prd upd'],
     ['@sld design update --help','design upd'],['@sld help design upd from PRD','design upd'],
     ['@sld help feedback on','feedback on'],['@sld help update','upd'],
-    ['@sld help review #09','review 09'],['@sld help help','help']
+    ['@sld help review #09','review xx'],['@sld help help','help']
   ]){
     const msg=event('UserPromptSubmit',{prompt:input},{runtime:{uiLocale:'zh-Hans'}}).hookSpecificOutput.additionalContext
     assert.ok(msg.includes('`@sld '+label+'`'),input)
@@ -473,7 +473,9 @@ test('resume is the single recovery command, including handoffs and plugin menti
   for(const input of ['@sld resume','SLD 接棒','请用 SLD 接棒','/sld:sld RESUME',
     '[@SLD · SelfLearningDesign](plugin://sld@selflearning-design) resume',
     'Use SLD resume\nActivate the sld skill and follow the selected workflow.']){
-    assert.match(prompt(input),/先用 resume .*活动任务.*交接摘要/,input)
+    const instruction=prompt(input)
+    assert.match(instruction,/先用 resume .*活动任务.*交接摘要/,input)
+    assert.match(instruction,/resume pair .*verify --from=.*必读原文/,input)
   }
   const help=event('UserPromptSubmit',{prompt:'@sld help resume',ui_locale:'zh-CN'}).hookSpecificOutput.additionalContext
   assert.match(help,/查找中断任务或交接摘要/)
@@ -520,4 +522,27 @@ test('explicit res and hf request visible project-specific open items',t=>{
   const {prompt}=fixture(t)
   for(const name of ['res','resume'])assert.match(prompt('@sld '+name),/高亮待办和未验证事项/)
   for(const name of ['hf','handoff'])assert.match(prompt('@sld '+name),/当前项目未完成清单/)
+})
+test('storage and feedback topic help mirrors all main help rows without changing settings',t=>{
+  const {event,env,calls}=fixture(t)
+  const ask=(prompt,uiLocale)=>event('UserPromptSubmit',{prompt,uiLocale}).hookSpecificOutput.additionalContext
+  for(const [lang,file] of [['zh-CN','README.md'],['en','README.en.md']]){
+    const doc=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8')
+    const main=ask('@sld help',lang)
+    for(const [name,short,sub] of [['storage','sto',['',' check',' setup',' set 2,8']],['feedback','fb',['',' status',' on',' off']]]){
+      const detail=ask('@sld help '+short.toUpperCase(),lang)
+      assert.equal(detail,ask('@sld '+name+' --help',lang))
+      const rows=detail.split('\n').filter(r=>r.startsWith('| `'))
+      assert.equal(rows.length,sub.length)
+      for(const [i,suffix] of sub.entries()){
+        const row=rows[i]
+        assert.ok(row.includes('`@sld '+name+suffix+'` / `@sld '+short+suffix+'`'))
+        assert.ok(doc.includes(row)&&main.includes(row))
+        assert.ok(ask('@sld '+short+suffix+' --help',lang).includes(row))
+      }
+    }
+    assert.equal(ask('@sld help sto set',lang),ask('@sld help storage set 2,8',lang))
+  }
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(calls,[])
 })

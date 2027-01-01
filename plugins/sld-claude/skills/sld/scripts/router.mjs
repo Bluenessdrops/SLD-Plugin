@@ -22,10 +22,12 @@ export function invocationTail(prompt){
   return afterCommand(text,match).trim().toLowerCase().replace(/\s+/g,' ')
 }
 export function reviewCommand(prompt){
-  const tail=invocationTail(prompt)?.replace(/^rev(?=\s|$)/,'review')
+  if(/^(?:我(?:想|要|想要)?(?:给|向)\s*SLD\s*反馈(?:一个)?(?:问题|建议)|给\s*SLD\s*提(?:一个)?建议|report (?:an? )?(?:issue|bug) to sld)(?:[。!！]|[：:].*)?$/i.test(prompt.trim()))return 'feedback'
+  const tail=invocationTail(prompt)?.replace(/^rev(?=\s|$)/,'review').replace(/^fb(?=\s|[：:]|$)/,'feedback')
   if(!tail)return
   if(/^(?:list (?:archives|arc)|查看(?:已归档项目|归档列表))$/.test(tail))return 'list archives'
   if(/^(?:archive|arc|归档(?:当前项目)?)$/.test(tail))return 'archive'
+  if(/^(?:feedback|(?:我想|我要)?反馈(?:一个)?(?:问题|建议)?|report (?:an? )?(?:issue|bug))(?:[：:].*)?$/.test(tail))return 'feedback'
   if(/^learn(?:\s|$)/.test(tail))return 'learn'
   if(/^(?:review|feedback (?:status|on|off))$/.test(tail))return tail
   const number=/^review\s+#?(\d+)(?:\s*(?:怎么回事|怎么改的|还有点问题|还有问题))?[？?。!！]*$/.exec(tail)
@@ -171,6 +173,7 @@ export function hint(route){
   if(route?.action==='archive')return '按 runtime.md 先预览 archive，核对最终版本和覆盖范围。先交付个人总复盘，清理与反馈分开，禁止擅自删除。'
   if(route?.action==='learn')return '按 learn.md 提炼指定经验。先用 scripts/sld.mjs learn 加实际问题号查当前任务，正文只作经验线索。先保存用户自用副本，Figma 原位更新，缺平台先写 Markdown 再询问目录。分享与 review 共用一次选择，只有明确同意才可提交脱敏副本。只读查询不写入。'
   if(route?.action==='review')return '运行 scripts/sld.mjs review，按 memory.md 在同一需求的原卡增量复盘。保留历史、失效项与编号。只读请求不写入，不切换任务、不改设计。先保存用户自用副本，缺平台时先导出 Markdown。当前私有接收端未接通，不提示分享，不投稿。'
+  if(route?.action==='feedback')return '单次问题反馈。按 memory.md 先整理脱敏草稿并预览，可修改或取消。禁止从原文推断发送授权，不开启长期分享。'
   if(route?.action?.startsWith('feedback '))return '运行 scripts/sld.mjs '+route.action+'，按 memory.md 核对复盘、经验、归档和验收的共用偏好，接收不可用时只保留本机结果，不改稿或上传。'
   if(route?.action==='check-update')return '先运行 SLD 的 scripts/sld.mjs upd 检查插件版本。只展示当前版本、本机更新时间和更新摘要。仅查询时附加 --only。发现新版可选现在更新或稍后再说。查询不安装，选择更新后按 SKILL.md 核实来源、安全切换与回退能力。不切换任务、不读知识库、不改稿。'
   if(!route||route.mode==='ask'){
