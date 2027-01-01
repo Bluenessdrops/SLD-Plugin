@@ -26,7 +26,7 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 `@sld storage` 可简写为 `@sld sto`，用于查看保存位置和建议设置。静默评估始终开启。`@sld sto check` 随时复查，`@sld sto setup` 打开位置选择，`@sld sto set 2,8` 将建议时机设为满 2 个月且已参与 8 个不同项目。仅在收到独立明确指令时更改设置。有钩子结果时只展示一次。无钩子时按 runtime.md 的「首次使用与提示」执行。
 
-首次恢复、交接或制作时如有保存位置面板，先展示一次，不预选。用 guide choose 提交明确选择，多账号或自定义目录按返回面板逐步确认。设置或跳过后自动继续原请求，已有项目列表就直接展示。不要重复提交钩子已处理的答案。用户明确选定前只存本机。配置、延后提醒、功能发现按 runtime.md 的「首次使用与提示」处理。
+每次 SLD 任务先静默核对当前模式的主存储。正常时不提示。未设置时只展示保存位置选择，不预选。没有钩子时先运行 storage 检查，未设置则用 guide storage。用 guide choose 提交明确选择。多账号和自定义目录逐步核对，取消或未明确选择就暂停，不查资料、不列断点、不启动或保存。已有 listing 直接展示。主位置不可用时保留配置并暂停，不切换到本机。工程文件位置可另设。
 
 交接文档沿用主位置。工程文件可单独设置，即使很小也沿用用户已选的位置。容量和速度只用来推荐，不能自动换位置或每次追问。临时选择只管本次。单次反馈、工程位置设置和恢复按 [交接流程](memory.md) 执行。
 
@@ -110,7 +110,7 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 ## 私有项目资料与记忆
 
-用户要项目交接、查看历史、阶段复盘或归纳时读[记忆操作](memory.md)。复盘针对已做的工作，视觉评审仍按设计流程。只读咨询不写档，PRD 用 memory prd，设计用 memory design，禁止跨模式读取。配置跨设备恢复、导出接力文件或 SLD resume 先读 [断点同步](runtime.md)，使用 sync 和 resume。旧版 transfer 保留。仅在用户选定同步方式后开启明文自动同步，默认本地。
+用户要项目交接、查看历史、阶段复盘或归纳时读[记忆操作](memory.md)。复盘针对已做的工作，视觉评审仍按设计流程。只读咨询不写档，PRD 用 memory prd，设计用 memory design，禁止跨模式读取。配置跨设备恢复、导出接力文件或 SLD resume 先读 [断点同步](runtime.md)，使用 sync 和 resume。旧版 transfer 保留。本机存储也须明确选择。仅在用户选定外部同步方式后开启明文自动同步。
 
 ## 来源和边界
 

@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -22,6 +23,7 @@ function fixture(t){
   const root=fs.mkdtempSync(path.join(tmpdir(),'sld-c2-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const env={HOME:root,SLD_HOME:path.join(root,'state'),SLD_NO_UPDATE_CHECK:'1'}
+  chooseLocal(env)
   const workflow='general'
   function add(title='接续',parent,next='- [ ] 🔴 手改不可覆盖\n- [ ] 检查引用'){
     const pack=relay('standard',{goal:title,done:'private placeholder',next,constraints:'keep',refs:'registered',

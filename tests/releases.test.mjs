@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -194,6 +195,7 @@ test('requirements already resolved before delivery are not announced',async t=>
 })
 test('a help request never schedules work and a new task returns before lookup',async t=>{
   const {root,env,host,cfg,live}=setup(t)
+  chooseLocal(env)
   const ask=prompt=>hook({session_id:'S',cwd:root,hook_event_name:'UserPromptSubmit',prompt},env,{updates:host})
   ask('@sld help')
   assert.equal(cfg.work.length,0)

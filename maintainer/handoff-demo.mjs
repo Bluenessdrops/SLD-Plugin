@@ -30,40 +30,40 @@ function event(data){
  const e={cwd:root,session_id:'demo',turn_id:'t',ui_locale:'zh-CN',...data}
  const out=JSON.parse(node(hook,[],env,JSON.stringify(e)))
  assert(!out.systemMessage,out.systemMessage)
+ if(data.hook_event_name==='Stop')return out
  return out.hookSpecificOutput||{}
 }
 const ask=prompt=>event({hook_event_name:'UserPromptSubmit',prompt}).additionalContext
-const blocked=cmd=>event({hook_event_name:'PreToolUse',tool_name:'exec_command',tool_use_id:'one',
- tool_input:{cmd,workdir:root}}).permissionDecision==='deny'
+const stop=()=>event({hook_event_name:'Stop'})
 try{
  fs.mkdirSync(drive,{recursive:true})
- console.log('SLD 0.19.1 · 验收包 2 · 临时目录模拟两个设备，不使用个人项目和真实云盘。')
+ console.log('SLD 0.19.2 · 验收包 2 · 临时目录模拟两个设备，不使用个人项目和真实云盘。')
  node(entry,['sync','set','general','folder',drive],writer)
  const raw={goal:'SLD 临时验收样本',done:'保留原文',next:'- [ ] 🔴 原待办 A\n- [ ] 🔴 原待办 B\n- [ ] 🔴 原待办 C',
    constraints:'仅修改这份临时样本。',refs:'无外部引用'}
  const id=node(entry,['relay','standard','-'],writer,JSON.stringify(raw)).match(/版本 ([a-f0-9]{64})/)[1]
  assert.match(ask('@sld res'),/iCloud Drive/)
- assert(ask('A').includes(id))
+ const listing=ask('A')
+ assert(listing.includes('| 01 | '+raw.goal+' | 1 |'),listing)
+ assert.deepEqual(projectHeads(env,'general').heads.map(h=>h.id),[id])
  console.log('✓ 选择保存位置后自动列出已有交接。')
  let body=node(entry,['resume',id])
- const verify=(...args)=>{
-   const argv=['verify','--from='+id,...args,'--session=demo']
-   for(const exe of new Set([entry,entry.replaceAll('\\','/')])){
-     const command='node "'+exe+'" '+argv.join(' ')
-     assert(!blocked(command),'未识别插件入口，请检查是否解压到带特殊字符的目录。')
-     assert(blocked(command+' | more'))
-     assert(blocked(command.replace('--session=demo','--session=other')))
-   }
-   return node(entry,argv)
- }
+ const verify=(...args)=>node(entry,['verify','--from='+id,...args,'--session=demo'])
+ const pending=stop()
+ assert.equal(pending.decision,'block')
+ assert(pending.reason.includes(id))
+ // A shell tool event alone cannot acknowledge reading the selected handoff.
+ event({hook_event_name:'PreToolUse',tool_name:'exec_command',tool_use_id:'one',
+   tool_input:{cmd:'node "'+entry+'" verify --from='+id+' --session=other',workdir:root}})
+ assert.equal(JSON.parse(verify('--status-json')).covered,false)
  for(let i=0;i<12;i++){
    const token=body.match(/【尾码】.* read ([a-f0-9]{10})/)?.[1]
    if(!token)break
    body=verify('read',token)
  }
  assert(JSON.parse(verify('--status-json')).covered)
- assert(blocked('echo blocked > another.txt'))
- console.log('✓ 完整逐段阅读。钩子拒绝错误会话、管道和普通写命令。')
+ assert.deepEqual(stop(),{})
+ console.log('✓ 已逐段核对。未读完时 Stop 钩子要求继续阅读，普通命令事件不能代替核对。')
  if(review){
    if(process.platform==='win32')console.log('Windows 窗口启动共 4 步。若没有弹窗，请记下最后一步和提示。')
    console.log('请核对弹窗中的三条新增待办。勾选后点「确认追加」测试保存，点「取消」测试放弃。')

@@ -1,3 +1,4 @@
+import {localProfile} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
@@ -204,12 +205,13 @@ test('untrusted, changed, unobserved and contradictory conditions fail closed fo
   assert.equal(x.read().reason,'invalid_decision')
   assert.equal(recallLessons().status,'incomplete')
 })
-test('both CLI comparisons are read only and expose only the allowed view',()=>{
+test('both CLI comparisons are read only and expose only the allowed view',t=>{
+  const env=localProfile(t)
   const x=packet(true)
   for(const [name,input,expected] of [['recall-lessons',x.input,x.read()],
     ['check-lesson-plan',{input:x.input,plan:{scope:x.scope,action:x.current.action},receipt:x.receipt},checkLessonPlan(x.input,{scope:x.scope,action:x.current.action},x.receipt)],
     ['check-lesson-use',{input:x.input,run:x.run,receipt:x.receipt},x.check()]]){
-    const child=spawnSync(process.execPath,[script,name,'-'],{encoding:'utf8',input:JSON.stringify(input)})
+    const child=spawnSync(process.execPath,[script,name,'-'],{env,encoding:'utf8',input:JSON.stringify(input)})
     assert.equal(child.status,0,child.stderr)
     assert.deepEqual(JSON.parse(child.stdout),expected)
     assert.doesNotMatch(child.stdout,/private|my notes|req-copy|session-1/)

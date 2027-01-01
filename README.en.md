@@ -6,9 +6,11 @@ SLD checks handoff reading receipts, historical requirements and checkpoint owne
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
-## Start with SLD 0.19.1
+## Start with SLD 0.19.2
 
-On a new device, enter `@sld res` and choose the folder with your existing handoffs. SLD lists the projects after your choice. Cloud copies use plain text. Choose local storage to stop reminders or skip to decide later.
+On a new device, enter `@sld res` and choose the folder with your existing handoffs. SLD lists the projects after your choice. Cloud copies use plain text. SLD silently checks the primary storage location each time you start or resume work. If it is missing, choose a location to proceed. Cancelling pauses the request.
+
+The resume list groups checkpoints by project ID and uses the project folders on configured drives when present. Matching names alone never merge projects.
 
 For an ordinary local session, ask to save a checkpoint after selecting the project. The new version inherits open tasks and file references. Saving does not mark material as read or grant permission to edit project files.
 
@@ -53,7 +55,7 @@ Describe the result you want, such as “Update the prototype from the approved 
 | Review a design | Use SLD to list launch blockers and suggest fixes. Leave the design unchanged. |
 | Resume work | SLD resume. List unfinished tasks and check whether the last write succeeded. |
 
-**Sync is optional.** Choose a detected iCloud Drive, OneDrive, Google Drive or Dropbox folder, or a custom location. Skip to save locally for now. Say “SLD configure sync” to change the setting. A detected folder does not prove receipt on another device.
+**Choose a primary storage location. Cross-device sync is optional.** Select local storage, a detected iCloud Drive, OneDrive, Google Drive or Dropbox folder, or a custom location. Say “SLD configure sync” to change the setting. A detected folder does not prove receipt on another device.
 
 ### Changes in 0.18.0
 
@@ -431,13 +433,13 @@ Use `memory prd list Example`, `memory prd review Example 1`, then authorize `me
 
 ## Cross-device recovery
 
-Choose an available iCloud, OneDrive, Google Drive or Dropbox folder, another folder or local storage. Skipping keeps work on this device. Reminders appear at work pauses after 7 days, 1 month and 3 months. Missed reminders are combined. Choosing local storage stops reminders. Say “SLD configure sync” to change the setting. Earlier records are not automatically moved.
+SLD checks storage for the current workflow before resuming, saving a handoff or starting work. If settings are missing, even after a reinstall or an earlier skip, choose a location first. If a folder becomes unavailable, SLD pauses and keeps the original setting without switching to local storage. Project files can follow the primary location or use an optional second location. Say “SLD configure sync” to change the setting. Earlier records are not automatically moved.
 
-**Follow-up advice** starts after one calendar month from first actual use and work on at least 5 distinct projects. Thirty handoffs for one project count once. SLD rechecks available folders at work milestones using confirmed project identities and current client evidence. It suggests a change at most once, when another location clearly handles the same changes better and the current one has persistent constraints. A newly installed drive, a temporary slowdown or incomplete evidence alone triggers no suggestion. Settings and files stay in place. The 7-day reminder above applies only to skipped setup.
+**Follow-up advice** starts after one calendar month from first actual use and work on at least 5 distinct projects. Thirty handoffs for one project count once. SLD rechecks available folders at work milestones using confirmed project identities and current client evidence. It suggests a change at most once, when another location clearly handles the same changes better and the current one has persistent constraints. A newly installed drive, a temporary slowdown or incomplete evidence alone triggers no suggestion. Settings and files stay in place.
 
 Use `@sld storage` or `@sld sto` to view settings, `@sld sto check` to reassess now and `@sld sto setup` to choose a checkpoint location. Silent checks are always on. For example, `@sld sto set 2,8` sets the criteria to 2 months and 8 distinct projects. Manual checks and newly detected folders do not reset the suggestion.
 
-Local by default. Run `sync detect` and `sync status` on each device. After consent use
+Run `sync detect` and `sync status` on each device. After consent use
 `sync set prd icloud PATH`, `sync set prd onedrive PATH`, `sync set prd folder PATH` (including mounted NAS),
 or `sync set prd github OWNER/REPO` with an owned private repository. Replace prd with design for design tasks.
 Both modes can share a checkpoint repository. Use `sync set prd local` to disable future uploads.

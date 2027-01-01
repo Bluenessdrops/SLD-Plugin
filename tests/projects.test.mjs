@@ -18,6 +18,7 @@ function fixture(t){
   const env={HOME:root,SLD_HOME:join(root,'state'),SLD_NO_UPDATE_CHECK:'1'}
   const ledger=join(env.SLD_HOME,'project-bindings-v1','general')
   const run=(...args)=>cli(args,env,root)
+  run('sync','set','general','local')
   const list=()=>listProjects(env)
   const resolve=q=>resolveProject(env,'general',q)
   const preview=x=>previewProject(env,'general',x)
@@ -431,4 +432,24 @@ test('C5 project menu groups confirmed projects only and prints reminders',t=>{
   assert.equal(m.split(p).length,2)
   assert.match(m,/verify all/)
   assert.match(m,/未归属/)
+})
+test('index separates identical names and uses the same project ID across modes',async t=>{
+ const x=fixture(t),a=x.create([x.add('first')])
+ x.create([x.add('second')])
+ const index=()=>x.run('resume','index').split('\n').filter(l=>l.includes('| SLD |'))
+ assert.equal(index().length,2)
+ x.run('sync','set','prd','local')
+ const {snapshot}=await import('../plugins/sld/skills/sld/scripts/sync.mjs')
+ const task={id:randomUUID(),mode:'prd',source:{id:'b'.repeat(40)},stage:'draft',product:'PRD',file:'F',rev:2,active:true}
+ const folder=snapshot(x.env,task)
+ fs.writeFileSync(join(folder,'continued'),'')
+ const bind=input=>applyProject(x.env,previewProject(x.env,'prd',input),yes)
+ const orig=bind({action:'create',name:'SLD',versions:[task.portable.id]}).projectId
+ assert.equal(index().length,3)
+ const ticket=bind({action:'align',projectId:orig,target:a})
+ assert.equal(resolveProject(x.env,'prd',{version:task.portable.id}).projectId,a)
+ assert.equal(index().length,2)
+ assert(index().some(line=>line.endsWith('| 2 |')))
+ bind({action:'undo',projectId:orig,target:ticket.id})
+ assert.equal(index().length,3)
 })

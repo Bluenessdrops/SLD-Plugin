@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import os from 'node:os'
@@ -19,6 +20,7 @@ function temp(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'sld-card-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const env={SLD_HOME:root},cwd=root
+  chooseLocal(env)
   const call=(op,payload,section='10:1',key='pet')=>reviewCard(root,'App','FILE',
     [op,section,key,op==='show'?payload:'-'],()=>JSON.stringify(payload))
   return {root,env,cwd,call,apply:input=>call('apply',input),show:n=>call('show',n),ack:r=>call('receipt',r)}

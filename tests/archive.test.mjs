@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import {testHost} from './reading-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -20,6 +21,7 @@ function setup(t){
   const cwd=path.join(root,'project')
   fs.mkdirSync(cwd)
   const env={HOME:root,SLD_HOME:path.join(root,'local')}
+  chooseLocal(env)
   const pin='a'.repeat(40)
   const run=(...args)=>cli(args,env,cwd,()=>({root:cwd,id:pin,prd:true}),undefined,['relay','hf'].includes(args[0])&&args.some(v=>v.startsWith('--from='))?testHost(env):undefined)
   const task=(goal='Demo',from,files)=>{
@@ -38,7 +40,7 @@ function setup(t){
   const seal=(input,s={})=>preview({...input,confirm:preview(input,s).confirm},s)
   return {env,root,cwd,run,task,get,start,state,preview,seal}
 }
-test('list and short aliases use read-only routing even on an empty installation',t=>{
+test('list and short aliases use read-only routing with no existing archives',t=>{
   const f=setup(t)
   for(const cmd of ['list arc','list archives','LIST ARC','查看归档列表']){
     const prompt='@sld '+cmd
@@ -51,7 +53,7 @@ test('list and short aliases use read-only routing even on an empty installation
   assert.match(commandTable('arc','zh-CN'),/总复盘/)
   assert.deepEqual(JSON.parse(f.run('list','arc')).items,[])
   assert.throws(()=>f.run('list','archive'))
-  assert.equal(fs.existsSync(f.env.SLD_HOME),false)
+  assert.deepEqual(fs.readdirSync(f.env.SLD_HOME),['portable'])
 })
 test('CLI requires a matching preview, preserves other projects and retries without a duplicate receipt',t=>{
   const f=setup(t),head=f.task(),other=f.task()

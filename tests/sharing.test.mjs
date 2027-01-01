@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -35,13 +36,14 @@ function setup(t){
 }
 test('default CLI and unconfigured hosts never contact GitHub, ask, or import old consent',t=>{
   const f=setup(t)
+  chooseLocal(f.env)
   for(const action of ['ask','status','submit','on']){
     const value=JSON.parse(cli(['feedback',action],f.env,f.root))
     assert.equal(value.state,'unavailable')
     assert(!value.question)
   }
   assert.equal(feedback(f.env,'submit').state,'unavailable')
-  assert.equal(fs.existsSync(f.env.SLD_HOME),false)
+  assert.deepEqual(fs.readdirSync(f.env.SLD_HOME),['portable'])
   const dir=path.join(f.env.SLD_HOME,'feedback')
   fs.mkdirSync(dir,{recursive:true})
   fs.writeFileSync(path.join(dir,'old.json'),JSON.stringify({consent:'on'}))
@@ -296,6 +298,7 @@ test('project snapshots include only consented observations and separate new inc
 })
 test('only an actual delivered project report qualifies, repeat and list are silent',t=>{
   const f=setup(t)
+  chooseLocal(f.env)
   fs.mkdirSync(f.env.SLD_HOME,{recursive:true})
   const cwd=path.join(f.root,'work')
   fs.mkdirSync(cwd)
@@ -331,6 +334,7 @@ test('only new lessons are summarized and raw rules never leave the project',t=>
 })
 test('review callback only runs after the host confirms delivery, rejects repeats, leaves the personal output intact',t=>{
   const f=setup(t),calls=[]
+  chooseLocal(f.env)
   const read=fs.readFileSync
   t.mock.method(fs,'readFileSync',(file,...rest)=>file===0?
     JSON.stringify({body:'my private card',product:'My product',requirement:'section'}):read(file,...rest))

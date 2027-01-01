@@ -1,3 +1,4 @@
+import {localProfile} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
@@ -140,9 +141,10 @@ for(const [name,mutate,reason] of [
   assert.equal(r.proposal,undefined)
 })
 
-test('the read-only CLI emits the same draft and accepts no approval flag',()=>{
+test('the read-only CLI emits the same draft and accepts no approval flag',t=>{
+  const env=localProfile(t)
   const x=setup(),input=JSON.stringify(x.suite)
-  const run=(...args)=>spawnSync(process.execPath,[cli,'propose-revision','-',...args],{input,encoding:'utf8'})
+  const run=(...args)=>spawnSync(process.execPath,[cli,'propose-revision','-',...args],{env,input,encoding:'utf8'})
   assert.deepEqual(JSON.parse(run().stdout),proposeRevision(x.suite))
   assert.notEqual(run('approve').status,0)
 })

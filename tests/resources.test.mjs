@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -54,6 +55,7 @@ test('Chinese and English requests distinguish collection, study, reference and 
 })
 test('help and hooks use fixed copy and never touch a project or echo a pasted token',t=>{
   const {env}=setup(t)
+  chooseLocal(env)
   assert.match(commandTable('','en'),/recommend to SLD/)
   assert.match(commandTable('learn','zh-CN'),/推荐给 SLD/)
   const event=prompt=>hook({session_id:'s',cwd:env.SLD_HOME,hook_event_name:'UserPromptSubmit',prompt},env)
@@ -61,15 +63,16 @@ test('help and hooks use fixed copy and never touch a project or echo a pasted t
   assert.match(out,/按范围学习/)
   assert.doesNotMatch(out,/hidden/)
   assert.match(event('@sld 推荐给 SLD '+url).hookSpecificOutput.additionalContext,/本次推荐/)
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
 })
 test('CLI stores only a local unverified link without an injected source reader',t=>{
   const {env}=setup(t)
+  chooseLocal(env)
   const script=fileURLToPath(new URL('../plugins/sld/skills/sld/scripts/sld.mjs',import.meta.url))
   const r=spawnSync(process.execPath,[script,'external','save','-'],{env:{...process.env,...env},input:JSON.stringify({urls:[url]}),encoding:'utf8'})
   assert.equal(r.status,0,r.stderr)
   assert.equal(JSON.parse(r.stdout)[0].status,'来源待核实')
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['external-skills'])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME).sort(),['external-skills','portable'])
 })
 test('canonical sources merge the verified default branch but retain pinned refs and different subfolders',t=>{
   const {op,env}=setup(t)
@@ -369,6 +372,7 @@ test('marking community proposals for research does not approve rules or copy da
 })
 test('simulated host combines user candidates after actual delivery and defers to important prompts',async t=>{
   const {env,api}=setup(t)
+  chooseLocal(env)
   const {resourceEvent}=await import('../plugins/sld/skills/sld/scripts/recommend.mjs')
   const shown=[]
   let now=0

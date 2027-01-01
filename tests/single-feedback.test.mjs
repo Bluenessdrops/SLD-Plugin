@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -16,6 +17,7 @@ function setup(t){
  const temp=fs.mkdtempSync(path.join(tmpdir(),'sld-draft-'))
  t.after(()=>fs.rmSync(temp,{recursive:true,force:true}))
  const env={HOME:temp,SLD_HOME:path.join(temp,'private'),SLD_NO_UPDATE_CHECK:'1'}
+ chooseLocal(env)
  const root=path.join(temp,'service');fs.mkdirSync(root)
  const opt={root,account:'guest'}
  const host={issueIntake:privateInbox(opt),confirmIssue:()=>true}

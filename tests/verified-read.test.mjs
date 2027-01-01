@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -10,6 +11,7 @@ function setup(t,name='当班安排.md'){
  const home=fs.mkdtempSync(path.join(tmpdir(),'sld-check-'))
  t.after(()=>fs.rmSync(home,{recursive:true,force:true}))
  const root=fs.realpathSync(home),env={HOME:home,SLD_HOME:path.join(home,'store'),SLD_SESSION_ID:'s1',SLD_NO_UPDATE_CHECK:'1'}
+ chooseLocal(env)
  const source='工单'.repeat(2600)+'撤回北栈的修改。'
  fs.writeFileSync(path.join(root,name),source)
  const pack={goal:'交班',done:'校对',next:'核对草稿',refs:name,constraints:'约束。'.repeat(1468),

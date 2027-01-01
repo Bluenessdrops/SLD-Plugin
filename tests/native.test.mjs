@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import {baseline,card} from './ui-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -45,6 +46,7 @@ test('tracked distributions match the core and contain only the selected entry p
 
 test('manual skill targets are independent, portable and refuse to overwrite edits',async t=>{
   const cwd=temp(t),dirs=destinations(cwd,{})
+  chooseLocal({SLD_HOME:cwd})
   assert.equal(dirs.cursor,path.join(cwd,'.cursor','plugins','local'))
   for(const client of ['copilot','opencode','cline','kiro','qwen','openclaw','devin','windsurf']){
     const {target}=install(client,dirs[client])
@@ -67,6 +69,7 @@ test('manual skill targets are independent, portable and refuse to overwrite edi
 
 async function setup(client,t){
   const cwd=temp(t),env={SLD_HOME:path.join(cwd,'store')}
+  chooseLocal(env)
   const cursor=client==='cursor',gemini=client==='gemini'
   const dir=cursor?install(client,path.join(cwd,'local')).target:gemini?repo:path.join(repo,'plugins/sld-claude')
   const settings=json(path.join(dir,'hooks/hooks.json')).hooks

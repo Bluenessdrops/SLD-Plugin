@@ -1,3 +1,4 @@
+import {chooseLocal,localProfile} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -112,14 +113,14 @@ test('tool success does not outrank independent readback, false acceptance stays
   assert.deepEqual(d.deviations,['result','acceptance'])
   assert.deepEqual(step(d,'acceptance').earlier,['result'])
 })
-test('CLI receives data only, returns no raw target, material, opinion, or extra fields',()=>{
+test('CLI receives data only, returns no raw target, material, opinion, or extra fields',t=>{
   const r=run()
   row(r,'result').value='PRIVATE_RAW'
   row(r,'delivery').value.push('PRIVATE_RAW')
   r.events[0].id='PRIVATE_RAW'
   r.scope.target='PRIVATE_RAW'
   r.events.forEach(e=>e.scope.target=r.scope.target)
-  const res=spawnSync(process.execPath,[script,'diagnose','-'],{encoding:'utf8',input:JSON.stringify(r)})
+  const res=spawnSync(process.execPath,[script,'diagnose','-'],{env:localProfile(t),encoding:'utf8',input:JSON.stringify(r)})
   assert.equal(res.status,0,res.stderr)
   assert(!res.stdout.includes('PRIVATE_RAW'))
   assert.deepEqual(JSON.parse(res.stdout),diagnoseRun(r))
@@ -161,6 +162,7 @@ function handoff(t) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'b2-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const env={HOME:root,SLD_HOME:path.join(root,'local'),SLD_NO_UPDATE_CHECK:'1'}
+  chooseLocal(env)
   const call=(...args)=>cli(args,env,root)
   const put=text=>fs.writeFileSync(path.join(root,'ref.md'),text)
   put('PRIVATE_RAW'+'页'.repeat(9000)+'最后仅给方案')

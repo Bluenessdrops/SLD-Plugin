@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -101,6 +102,7 @@ test('changing, omitting, duplicating and reordering immutable tokens fails clos
 })
 test('native entry and choice resolve the original IDs after reordered replies',t=>{
   const env=fixture(t),cards=[]
+  chooseLocal(env)
   const ask=prompt=>hook({hook_event_name:'UserPromptSubmit',cwd:env.HOME,session_id:'S',prompt,ui_locale:'ja-JP'},
     env,{translate:fake,presentGuide:p=>{cards.push(p);return true}})
   ask('@sld')

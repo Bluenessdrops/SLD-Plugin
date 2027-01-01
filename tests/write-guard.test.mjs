@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -16,6 +17,7 @@ function fixture(t){
  const root=fs.realpathSync(dir)
  t.after(()=>fs.rmSync(temp,{recursive:true,force:true}))
  const env={HOME:temp,SLD_HOME:path.join(temp,'sld'),SLD_NO_UPDATE_CHECK:'1',SLD_SESSION_ID:'sess'}
+ chooseLocal(env)
  const run=(...args)=>cli(args,env,root)
  const pack={goal:'只检查',done:'prepared',refs:'none',next:'只改副本',constraints:'原件只读'}
  const id=run('relay','standard',JSON.stringify(pack)).match(/版本 ([a-f0-9]{64})/)[1]

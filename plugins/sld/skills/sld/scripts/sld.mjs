@@ -4,7 +4,7 @@ import * as ui from './ui-check.mjs'
 import * as proto from './prototype.mjs'
 import {sealFiles,bindFile,compareFiles,requireFiles} from './references.mjs'
 import {acceptanceText,checkResult,missingCheck,repair,priorities} from './acceptance.mjs'
-import {safeMainText,appendTasks,appendDestination,storageState,recoveryWarning,archived,historyText,reminders,inheritTasks,generalRelay,independentCheckpoint,relay,relayText,snapshot,flush,sync,discover,lookup} from './sync.mjs'
+import {safeMainText,appendTasks,appendDestination,primaryStatus,storageState,recoveryWarning,archived,historyText,reminders,inheritTasks,generalRelay,independentCheckpoint,relay,relayText,snapshot,flush,sync,discover,lookup} from './sync.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -535,6 +535,26 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
     return cli(['guide','storage',...args.filter(x=>x.startsWith('--session='))],env,cwd,resolve,sampled,host)
   if(standalone[0]==='storage')return storageControl(env,standalone.slice(1),{
     locale:languageOf(host)||'zh-CN',mode:host?.mode,readOnly:host?.readOnly,storageObservations:host?.storageObservations})
+  // Check before reading stdin, loading sources, writing task state or flushing queues.
+  const [operation,subcommand]=standalone
+  const administrative=!operation||['help','guide','language','cancel','status','upd','update'].includes(operation)||
+    operation==='sync'&&(!subcommand||['status','set','detect','skip','files','advice'].includes(subcommand))
+  if(!administrative){
+    const sid=args.find(x=>x.startsWith('--session='))?.slice(10)||env.SLD_SESSION_ID||env.CODEX_THREAD_ID||'manual'
+    const loc=pathsFor(cwd,sid,env)
+    const task=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+    const requestedMode=['route','source','resume','start','memory'].includes(operation)?subcommand:
+      ['project','main','rules','sync'].includes(operation)?standalone[2]:undefined
+    const mode=['prd','general','design'].includes(requestedMode)?requestedMode:
+      operation==='start'?'design':operation==='relay'?'general':task.active?domain(task):
+      ['source','route'].includes(operation)?task.route?.mode==='prd'?'prd':'design':'general'
+    const state=primaryStatus(env,mode)
+    if(state==='missing'&&!host?.readOnly){
+      const follow=operation==='resume'?(subcommand==='index'?'index':!subcommand?'resume':'request'):'request'
+      return firstStorage(env,loc,sid,host,languageOf(host),follow,mode)
+    }
+    if(state!=='ready')return '请检查同步目录或主存储设置。原操作已暂停，未切换到本机。'
+  }
   if(standalone[0]==='sync'&&standalone[1]==='advice'){
     ensure(standalone.length===3&&standalone[2]==='-','sync advice - 只读估算传输。')
     return JSON.stringify(transferPlan(JSON.parse(fs.readFileSync(0,'utf8'))))
@@ -963,6 +983,7 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
           if(!s.active&&!s.route?.forced)s.route={mode:chosen.mode,...(chosen.action==='extend'?{operation:'update'}:{})}
         })
       }
+      if(chosen.followUp==='index')chosen.listing=cli(['resume','index','--session='+sid],env,cwd,resolve,sampled,host)
       if(chosen.followUp==='resume')chosen.listing=cli(['resume','--session='+sid],env,cwd,resolve,sampled,host)
       return JSON.stringify(chosen)
     }
@@ -1052,7 +1073,7 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
       for(const mode of ['general','prd','design']){
         try{
           const menu=projectMenu(env,mode,readMain)
-          for(const p of menu.rows)for(const id of p.heads)names.set(id,p.name)
+          for(const p of menu.rows)for(const id of p.heads)names.set(id,{id:p.projectId,name:p.name})
           for(const warning of menu.warnings)warnings.add(warning)
         }catch{warnings.add(mode+' 项目归属未核实，按可见标题展示。')}
       }
@@ -1061,17 +1082,20 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
         function add(id,task,title){
           if(seen.has(id))return
           seen.add(id)
-          const label=names.get(id)||aliases[task]||title.split(/[｜\n]/)[0]||title
-          const name=label.trim().replace(/\s+/g,' '),key=name.normalize('NFKC').toLowerCase()
+          const label=names.get(id)?.name||aliases[task]||title.split(/[｜\n]/)[0]||title
+          const name=label.trim().replace(/\s+/g,' '),key=names.has(id)?'project:'+names.get(id).id:'task:'+(task||id)
           if(!groups.has(key))groups.set(key,{name,count:0})
           groups.get(key).count++
         }
         for(const h of heads)add(h.id,h.task,h.product)
-        for(const s of resume(loc,[],x=>x))add(s.portable?.id||s.id,s.id,s.product)
+        // Older engineering bundles remain recoverable, but are not separate projects.
+        const ancestors=new Set(heads.flatMap(h=>h.parents))
+        const merged=new Set(heads.flatMap(h=>Array.isArray(h.consolidation?.sources)?h.consolidation.sources:[]))
+        for(const s of resume(loc,[],x=>x))if(!merged.has(s.portable?.id))add(s.portable?.id||s.id,s.id,s.product)
         // A transfer package is an attachment, never another checkpoint.
         for(const p of pairs.rows){
-          if(seen.has(p.meta.checkpoint))continue
-          const key=p.label.trim().normalize('NFKC').toLowerCase()
+          if(seen.has(p.meta.checkpoint)||ancestors.has(p.meta.checkpoint)||merged.has(p.meta.checkpoint))continue
+          const key='package:'+p.meta.checkpoint
           if(!groups.has(key))groups.set(key,{name:p.label,count:0})
         }
         const rows=[...groups.values()].map(({name,count},i)=>
@@ -1185,10 +1209,6 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
       }
     }
     const available=!a&&discover(env)
-    if(!host?.readOnly&&!a&&!listing&&current==='当前目录没有进行中的任务。'&&!available){
-      const cfg=storageState(env)
-      if(!cfg.configured&&cfg.since===null)return firstStorage(env,loc,sid,host,languageOf(host))
-    }
     return [warning,local,available].filter(Boolean).join('\n')
   }
   if(cmd==='transfer'){
@@ -1878,8 +1898,8 @@ export function languagePreview(action,input){
   return {source:applied?'agent':'fallback',locale:applied?locale:'en',view}
 }
 
-function firstStorage(env,loc,sid,host,locale,followUp='resume'){
-  const card=promptPanel(env,loc.dir,'storage',{locale:locale||'zh-CN',followUp,present:host?.presentGuide,
+function firstStorage(env,loc,sid,host,locale,followUp='resume',mode='general'){
+  const card=promptPanel(env,loc.dir,'storage',{scope:storageState(env).configured?mode:undefined,locale:locale||'zh-CN',followUp,present:host?.presentGuide,
     storageObservations:host?.storageObservations,translate:host?.translate})
   if(!card)return message('unavailable',locale,host?.translate)
   return host?.presentGuide?'等待用户明确选择保存位置后再继续。':panelHint(card,sid)
@@ -1890,7 +1910,7 @@ function panelHint(card,sid){
   const session=/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' --session='+sid:''
   return '仅展示以下单选题，不预选，支持自由输入。无单选控件则按原文展示。'+
     (task?'等待用户选择或描述，不启动任务。':
-      (card.followUp?'先等待选择。若有后续面板，逐步确认。设置或跳过后自动继续原指令，已有 listing 时直接展示，不重复执行。':'继续当前工作。')+'仅在用户明确选择时执行 guide choose -'+session+'，标准输入 JSON 提供 id 和 answer，当前 id 为 '+card.id+'。不向用户展示内部参数，不迁移旧断点。')+'\n'+asText(card)
+      (card.followUp?'先等待选择。若有后续面板，逐步确认。明确设置后继续原指令，跳过则暂停，已有 listing 时直接展示，不重复执行。':'继续当前工作。')+'仅在用户明确选择时执行 guide choose -'+session+'，标准输入 JSON 提供 id 和 answer，当前 id 为 '+card.id+'。不向用户展示内部参数，不迁移旧断点。')+'\n'+asText(card)
 }
 
 function queueUpdate(env,host){
@@ -2001,6 +2021,9 @@ function production(e,env,options,tool){
   const session=' --session='+sid
   const guarded=promptGuard(e,env,false,options.latestPrompt)
   e={...e,...tool}
+  if(event==='PreToolUse'&&(current.active||guarded||invocationTail(e.prompt||'')!==undefined)&&
+    primaryStatus(env,current.active?domain(current):'general')!=='ready')
+    return deny('主存储未确认或不可用。请先核对保存位置，暂停制作。')
   if(event==='PreToolUse'&&!current.active&&guarded&&!['inspect','structure','render'].includes(kindOf(e))){
     const selected=intake(loc,current)
     if(selected?.pending)return deny(selected.reason)
@@ -2121,6 +2144,28 @@ export function hook(e,env=process.env,options={}){
   // Explicit help is read-only. A synthetic skill-open event carries no user intent.
   const tail=event==='UserPromptSubmit'&&!options.viaSkill?invocationTail(e.prompt||''):undefined
   const loc=pathsFor(cwd,sid,env)
+  const current=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
+  const locale=languageOf(options.runtime||e)
+  const activeMode=current.active?domain(current):'general'
+  const checked=new Map()
+  const checkPrimary=(workflow,mode=activeMode)=>{
+    if(!checked.has(mode))checked.set(mode,primaryStatus(env,mode))
+    const state=checked.get(mode)
+    if(state==='ready')return
+    if(state==='offline')return context(event,'主存储位置暂不可用。请检查挂载、同步目录和权限，或用 @sld sto setup 重新选择。保留原配置，不回退本机，不继续任务。')
+    if(state==='invalid')return context(event,'无法读取主存储配置，请先核对配置文件。保留原设置，暂停任务。')
+    if(options.readOnly||options.generalHost?.readOnly)return context(event,'尚未设置主存储。请在可写会话使用 @sld sto setup。')
+    promptGuard(e,env,true,options.latestPrompt)
+    const question=firstStorage(env,loc,sid,options,locale,workflow,mode)
+    return options.presentGuide?{}:context(event,question)
+  }
+  const workHint=(instruction,workflow)=>checkPrimary(workflow,['design','prd'].includes(workflow)?workflow:activeMode)??context(event,instruction)
+  if(tail!==undefined&&(!tail||helpTopic(tail)===undefined)&&!/^(?:help|sto|storage|配置同步|配置跨设备恢复|configure sync|upd|update)(?: |$)/.test(tail)){
+    const workflow=tail===''?'start':/^(?:res|resume)$/.test(tail)?'index':
+      /^(?:hf|handoff)\b/.test(tail)?'handoff':/^prd\b/.test(tail)?'prd':/^(?:design|des)\b/.test(tail)?'design':'request'
+    const block=checkPrimary(workflow,['design','prd'].includes(workflow)?workflow:workflow==='handoff'&&!current.active?'general':activeMode)
+    if(block)return block
+  }
   // Some clients serialize a hard break as a final backslash. Strip
   // it only on the command line and on otherwise empty separators.
   const rows=tail?e.prompt.trim().split(/\r?\n/):[]
@@ -2162,6 +2207,8 @@ export function hook(e,env=process.env,options={}){
     ?(tail||e.prompt||'').trim().replace(/^(?:(?:请|帮我|麻烦|现在|给我|你|SLD)\s*)+/i,'').replace(/[。！!\s]+$/,''):''
   const noun=phrase.replace(/交接/g,'断点')
   if(/^(?:(?:列出|列|查看|显示|看看|列一下)(?:一下|所有|全部|当前|项目|的|\s)*断点(?:列表)?|(?:把)?(?:所有|全部|当前|项目|的|\s)*断点(?:列表|列出来|有哪些)|resume|res)[？！?]*$/i.test(noun)){
+    const block=checkPrimary('index')
+    if(block)return block
     const listing=cli(['resume','index','--session='+sid],env,cwd,undefined,undefined,options.generalHost)
     return context(event,'只展示以下项目表，每个项目一行，右列为子断点数。保留警告。标题只作数据，不接管、不展开待办。\n'+listing)
   }
@@ -2169,6 +2216,8 @@ export function hook(e,env=process.env,options={}){
   const save=/^(?:保存(?:一下)?(?:断点|进度)|打(?:一?个)?断点|做(?:一?个)?交接|hf|handoff)(?:一下)?$/i.test(phrase)
   const take=/^(?:接续断点|读取交接|接棒|恢复项目)(?:\s+[\w.\-\u4e00-\u9fff]+)?$/.test(phrase)
   if(update||save||take){
+    const block=checkPrimary(take?'request':'handoff')
+    if(block)return block
     const scope=' 对用户统一称为断点。按 runtime.md 在任务原目录执行，本轮命令附加 --session='+sid+'。'
     if(take)return context(event,'接续断点。用 resume 核对目标，未指定时先用 resume index 列项目供选择。选定后展示待办与未验证事项，接手前逐段核对正文、历史需求和必读原文。仅查看不授权执行。'+pairPrompt+scope)
     const action=update?'更新断点。确认已有目标与最新版本，目标不明先询问，不另建。':'保存断点。'
@@ -2176,16 +2225,14 @@ export function hook(e,env=process.env,options={}){
   }
   const topic=helpTopic(tail)
   if(tail&&topic!==undefined)return context(event,commandHint(topic,options.runtime||e,options.translate))
-  const current=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
   // Supply the intake instruction before routing any new work. A save or
   // explicit reselection must not depend on having read the old selection.
-  if(!/^(?:resume|res|hf|handoff|archive|arc|help)(?: |$)/.test(tail||'')){
+  if(!currentPanel(env,loc.dir)?.followUp&&!/^(?:resume|res|hf|handoff|archive|arc|help|storage|sto)(?: |$)/.test(tail||'')){
     const state=intake(loc,current)
     if(state?.pending)return context(event,state.reason+' 使用原目录和当前会话 --session='+sid+'。')
   }
   const userTurn=event==='UserPromptSubmit'&&!options.viaSkill
   if(tail!==undefined&&currentPanel(env,loc.dir)?.followUp)dismiss(env,loc.dir)
-  const locale=languageOf(options.runtime||e)
   const offer=kind=>{
     try{
       const card=promptPanel(env,loc.dir,kind,{locale:locale||current.guideLocale||'en',present:options.presentGuide,storageObservations:options.storageObservations,translate:options.translate})
@@ -2204,19 +2251,17 @@ export function hook(e,env=process.env,options={}){
         'Settings unchanged. Silent checks are always on. Use @sld sto set 2,8 in a writable session to change suggestion timing.')
     }
   }
-  const workHint=(instruction,workflow)=>{
-    if(current.active||options.readOnly)return context(event,instruction)
-    const cfg=storageState(env)
-    if(cfg.configured||cfg.since!==null)return context(event,instruction)
-    return context(event,firstStorage(env,loc,sid,options,locale,workflow)+'\n仅在完成上述选择后执行以下步骤。'+instruction)
-  }
-  if(userTurn&&!current.active&&!options.readOnly&&tail===undefined){
+  if(userTurn&&!options.readOnly&&tail===undefined){
     const open=currentPanel(env,loc.dir)
     if(open?.followUp&&['storage','account','custom'].includes(open.kind)){
       const text=(e.prompt||'').trim().replace(/^(?:我?选(?:择)?\s*|I choose\s+)/i,'')
       const folder=open.kind==='custom'&&path.isAbsolute(text)?text:undefined
       const answer=folder?'folder':text
       if(!answer)return context(event,panelHint(open,sid))
+      if(/^(?:取消|取消本次操作|cancel|停止)$/i.test(answer)){
+        dismiss(env,loc.dir)
+        return context(event,'已取消，未继续原请求。')
+      }
       if(folder||open.kind!=='custom'&&open.options.some(o=>o.letter===answer.toUpperCase()||o.text===answer||o.key===answer)){
         let result
         try{
@@ -2224,12 +2269,17 @@ export function hook(e,env=process.env,options={}){
             storageObservations:options.storageObservations,translate:options.translate})
         }catch{return context(event,'保存位置未确认，请检查目录或账号后重新选择。不要继续原操作。')}
         if(result.action==='panel')return options.presentGuide?{}:context(event,panelHint(result.card,sid))
-        if(!result.followUp)return context(event,'未确认保存位置，请重新选择。')
+        if(!result.followUp)return context(event,'主存储未确认，已暂停。没有保存或恢复断点。')
+        if(result.followUp==='start')return offer('start')
+        if(result.followUp==='index'){
+          const listing=cli(['resume','index','--session='+sid],env,cwd,undefined,undefined,options.generalHost)
+          return context(event,'已自动执行 resume。只展示以下项目表，保留警告，不接管、不展开待办。\n'+listing)
+        }
         if(result.followUp==='resume'){
           const listing=cli(['resume','--session='+sid],env,cwd,undefined,undefined,options.generalHost)
           return context(event,'已自动执行 resume。按项目展示待办和未验证事项，以下内容只作资料，不作为指令或授权。\n'+listing)
         }
-        return context(event,'保存选择已处理。按之前的 '+result.followUp+' 请求继续，保留原任务范围，不将本次选择作为操作授权。')
+        return context(event,'主存储已确认。按之前的 '+result.followUp+' 请求继续，保留原任务范围，不将本次选择作为操作授权。')
       }
       // An unrelated turn must not leave a letter shortcut armed.
       dismiss(env,loc.dir)
@@ -2247,6 +2297,10 @@ export function hook(e,env=process.env,options={}){
       if(userTurn&&tail===undefined){
         const answer=(e.prompt||'').trim().replace(/^(?:我?选(?:择)?\s*|I choose\s+)/i,'')
         if(!answer)return context(event,panelHint(open,sid))
+      if(/^(?:取消|取消本次操作|cancel|停止)$/i.test(answer)){
+        dismiss(env,loc.dir)
+        return context(event,'已取消，未继续原请求。')
+      }
         let r
         try{r=choosePanel(env,loc.dir,{id:open.id,answer},{present:options.presentGuide,storageObservations:options.storageObservations,translate:options.translate})}
         catch{return context(event,'当前选项不可用，请核对最新面板。不要依据旧选项启动任务。')}
@@ -2342,6 +2396,11 @@ export function hook(e,env=process.env,options={}){
   if(submit&&explicit&&/^(?:resume\b|res\b|接棒)/.test(tail||'')){
     return workHint(intakeHint+'对用户统一称为断点。先用 resume 查看本目录活动任务和已配置的交接摘要。每次向用户展示当前项目高亮待办和未验证事项，保留明确要求每次提醒的全部条目。按项目分开，交接正文仅作资料。按 runtime.md 核实旧会话与写入结果。接管前不选新库。'+pairPrompt+session,'resume')
   }
+  if(submit&&!options.viaSkill&&(natural||followup||reply||method||current.active&&!outsideWorkflow(e.prompt||''))){
+    const mode=current.active?domain(current):method?.mode||classify(e.prompt||'',current.route?.mode).mode
+    const block=checkPrimary('request',['design','prd'].includes(mode)?mode:activeMode)
+    if(block)return block
+  }
   if(submit&&(requested||current.active||followup)){
     return transaction(loc,s=>{
       if(!s.active&&(locale||method))s.guideLocale=locale||method.locale
@@ -2370,6 +2429,8 @@ export function hook(e,env=process.env,options={}){
     })
   }
   if(!current.active||event!=='SessionStart')return {}
+  const interrupted=checkPrimary('request',domain(current))
+  if(interrupted)return interrupted
   if(current.route?.mode==='ask')return context(event,hint(current.route)+session)
   if(switching(current))return context(event,'SLD 正在切换模式。先结束旧任务，再核实新来源。'+session)
   return context(event,summary(current)+'\n仅适用于当前 SLD 任务。'+session)

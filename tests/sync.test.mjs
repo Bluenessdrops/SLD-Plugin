@@ -27,8 +27,9 @@ function fixture(t){
   }
   return {root,cloud,a:machine('a'),b:machine('b'),c:machine('c')}
 }
-test('local by default, explicit markdown only, no credentials or raw state',t=>{
+test('explicit local storage, explicit markdown only, no credentials or raw state',t=>{
   const {root,a,cloud}=fixture(t)
+  a.run('sync','set','prd','local')
   assert.match(a.run('sync','detect'),/OneDrive/)
   a.start()
   a.run('decision','Q01','open','待定')
@@ -50,7 +51,10 @@ test('two devices restore exact decisions and no permissions, preserve divergent
   const id=a.state().portable.id
   assert.match(b.run('resume'),new RegExp(id))
   assert.match(b.run('sync','show','prd',id),/权限/)
+  assert.match(b.run('sync','show','design',id),/断点保存在哪里/)
+  b.run('sync','set','design','local')
   assert.throws(()=>b.run('sync','show','design',id))
+  b.run('sync','set','general','onedrive',cloud)
   assert.throws(()=>b.start('--from='+id,'--session=bad','extra'))
   b.start('--from='+id)
   assert.equal(b.state().recovering,true)
@@ -67,9 +71,11 @@ test('offline folder queues and retries, corrupt head exposes history, switching
   a.start()
   const old=a.state().portable.id
   fs.renameSync(cloud,cloud+'-offline')
-  assert.match(a.run('checkpoint','offline'),/待同步/)
+  assert.match(a.run('checkpoint','offline'),/暂停/)
+  assert.equal(a.state().portable.id,old)
   assert.equal(fs.existsSync(cloud),false)
   fs.renameSync(cloud+'-offline',cloud)
+  a.run('checkpoint','reconnected')
   a.run('sync','retry')
   const id=a.state().portable.id
   assert.match(b.run('resume'),new RegExp(id))
@@ -179,34 +185,36 @@ test('general relay inherits common cloud and is readable on a clean second devi
   assert.match(a.run('resume'),/local only/)
   assert.doesNotMatch(b.run('resume'),/local only/)
 })
-test('conflicting targets keep general handoffs local',t=>{
+test('conflicting targets require an explicit choice',t=>{
   const {a,cloud}=fixture(t)
   a.run('sync','set','design','folder',cloud)
   a.run('sync','set','prd','local')
-  assert.match(a.run('relay','standard',JSON.stringify({goal:'dev',done:'d',next:'n',refs:'r',constraints:'c'})),/目标不一致/)
+  assert.match(a.run('relay','standard',JSON.stringify({goal:'dev',done:'d',next:'n',refs:'r',constraints:'c'})),/断点保存在哪里/)
   assert(!fs.existsSync(path.join(cloud,'SLD','general')))
 })
-test('first offer detects local candidates once without enabling sync',t=>{
+test('each unconfigured start asks without enabling sync',t=>{
   const {root,a,b,c,cloud}=fixture(t)
   const google=path.join(root,'Library','CloudStorage','GoogleDrive-example','My Drive')
   fs.mkdirSync(google,{recursive:true})
   fs.mkdirSync(path.join(root,'Dropbox'))
   const hint=a.start()
-  for(const label of ['Another cloud drive or folder','OneDrive','Skip and save on this device for now'])assert(hint.includes(label))
+  assert.match(hint,/断点保存在哪里/)
+  assert.match(hint,/OneDrive/)
+  assert.match(hint,/取消本次操作/)
   assert.match(hint,/Google Drive/)
   assert.match(hint,/Dropbox/)
   assert.deepEqual(fs.readdirSync(path.join(root,'Dropbox')),[])
   assert.match(a.run('sync','detect'),/Google Drive/)
   assert.deepEqual(fs.readdirSync(cloud),[])
   assert.deepEqual(fs.readdirSync(google),[])
-  a.run('cancel','test')
-  assert(!a.start().includes('Skip and save on this device for now'))
+  assert.throws(()=>a.state())
+  assert.match(a.start(),/断点保存在哪里/)
   b.run('sync','skip')
-  assert(!b.start().includes('Skip and save on this device for now'))
+  assert.match(b.start(),/断点保存在哪里/)
   b.run('sync','set','prd','gdrive')
   assert.match(b.run('sync','status'),/My Drive/)
   c.run('sync','set','design','dropbox')
-  assert(!c.start().includes('Skip and save on this device for now'))
+  assert.match(c.start(),/断点保存在哪里/)
   c.run('sync','skip')
   assert.match(c.run('sync','status'),/design dropbox/)
 })
@@ -301,6 +309,7 @@ test('handoff tail and rules must be read before recovered, no summary-only unlo
 
 test('local active handoff reminders cover open and deferred but not confirmed decisions',t=>{
   const {a}=fixture(t)
+  a.run('sync','set','prd','local')
   a.start()
   a.run('decision','Q01','confirmed','old choice')
   a.run('decision','Q02','open','layout')
@@ -320,9 +329,11 @@ test('an offline preview and its alias never deliver a queued snapshot',t=>{
   a.run('sync','set','general','folder',cloud)
   const offline=path.join(root,'offline')
   fs.renameSync(cloud,offline)
-  const result=a.run('relay','standard',brief('- [ ] inspect locally'))
-  const id=ver(result)
+  assert.match(a.run('relay','standard',brief('- [ ] inspect locally')),/暂停/)
   fs.renameSync(offline,cloud)
+  const task={id:randomUUID(),mode:'general',source:{id:''},stage:'handoff',product:'preview',file:'',rev:0,active:true,relay:{level:'standard',data:JSON.parse(brief('- [ ] inspect locally'))}}
+  snapshot(a.env,task)
+  const id=task.portable.id
   const remote=path.join(cloud,'SLD','general','history',id+'.md')
   for(const argv of [['resume'],['res'],['resume',id],['res','general',id]]){
     assert.match(a.run(...argv),/inspect locally/)
@@ -334,6 +345,7 @@ test('an offline preview and its alias never deliver a queued snapshot',t=>{
 
 test('same-machine interrupted session cannot skip the handoff or reuse a stale receipt',t=>{
   const {a,root}=fixture(t)
+  a.run('sync','set','prd','local')
   a.start()
   a.run('relay','standard',brief('- [ ] check latest requirements'))
   const next=(...args)=>a.run('--session=other',...args)
@@ -352,6 +364,7 @@ test('same-machine interrupted session cannot skip the handoff or reuse a stale 
 
 test('pinned items stay visible before the preview limit even after a long new summary',t=>{
   const {a}=fixture(t)
+  a.run('sync','set','general','local')
   const id=ver(a.run('relay','standard',brief('🔴 每次 resume 提醒\n- [ ] first\n- [ ] second\n- [ ] third\n- [ ] fourth\n- [ ] fifth')))
   const backlog=Array.from({length:20},(_,i)=>'- [ ] normal '+i).join('\n')
   const next=ver(a.run('relay','standard',brief(backlog+'\n- [ ] fourth'),'--from='+id))
@@ -392,6 +405,7 @@ test('new device gets all unresolved tasks before complete decision history and 
 })
 test('ordinary uncertain items stay pinned across handoffs and reject multiline checklist injection',t=>{
   const {a}=fixture(t)
+  a.run('sync','set','general','local')
   const data={...JSON.parse(brief('next')),uncertain:Array.from({length:9},(_,i)=>'check-'+i)}
   const v=ver(a.run('hf','standard',JSON.stringify(data)))
   a.run('hf','standard',brief('progress'),'--from='+v)
@@ -476,6 +490,7 @@ test('general bind and coverage are specific to a selected version and local ses
 })
 test('no inbound links are followed and unsafe files cannot be used for binding or declaration',t=>{
   const {a,root}=resources(t)
+  a.run('sync','set','general','local')
   fs.symlinkSync(path.join(root,'需求.md'),path.join(root,'link.md'))
   for(const name of ['../other','/tmp/bad','C:\\bad','https://example.com','link.md','.env','a//b','CON']){
     const data=attached()
@@ -492,6 +507,7 @@ test('no inbound links are followed and unsafe files cannot be used for binding 
 
 test('metadata stays outside legacy text fields and inherited IDs and required roles remain stable',t=>{
   const {a,root}=resources(t)
+  a.run('sync','set','general','local')
   const id=ver(a.run('hf','standard',JSON.stringify(attached())))
   const original=lookup(a.env,'general',id)
   assert.equal(original.relay.files.length,2)
@@ -509,6 +525,7 @@ test('metadata stays outside legacy text fields and inherited IDs and required r
 })
 test('legacy reference text cannot be mistaken for validated material',t=>{
   const {a}=fixture(t)
+  a.run('sync','set','general','local')
   const id=ver(a.run('relay','standard',brief('next')))
   assert.match(drain((...args)=>a.run('verify','--from='+id,...args)),/外部引用未验证/)
 })
@@ -534,4 +551,19 @@ test('a board transfer preserves draft differences and pin identities but never 
   assert.throws(()=>b.run('round','confirm',old.signature,'stale'),/变化/)
   b.run('round','confirm',r.signature,'本轮已核实')
   b.run('change','write once')
+})
+test('project layout preserves independent task identity and subsequent versions without flat history',t=>{
+  const {a,b,cloud}=fixture(t)
+  const root=path.join(cloud,'SLD','项目')
+  fs.mkdirSync(root,{recursive:true})
+  fs.writeFileSync(path.join(root,'layout.json'),'{"schema":1}')
+  for(const client of [a,b])client.run('sync','set','general','folder',cloud)
+  const id=ver(a.run('relay','standard',brief('initial')))
+  const task=lookup(b.env,'general',id).task
+  const dir=path.join(root,'项目 ['+task+']','general',task)
+  assert(fs.existsSync(path.join(dir,id+'.json')))
+  const next=ver(a.run('relay','standard',brief('progress'),'--from='+id))
+  assert(fs.existsSync(path.join(dir,next+'.md')))
+  assert.equal(lookup(b.env,'general',next).task,task)
+  assert.equal(fs.existsSync(path.join(cloud,'SLD','general','history')),false)
 })

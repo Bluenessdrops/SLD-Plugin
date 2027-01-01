@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -13,6 +14,7 @@ function fixture(t){
   const root=fs.mkdtempSync(path.join(tmpdir(),'resume-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const env={HOME:root,SLD_HOME:path.join(root,'state'),SLD_NO_UPDATE_CHECK:'1'}
+  chooseLocal(env)
   const host=testHost(env)
   const run=(...args)=>cli(args,env,root,undefined,undefined,host)
   const plain=(...args)=>cli(args,env,root)

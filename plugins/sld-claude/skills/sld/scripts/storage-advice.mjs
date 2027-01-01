@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {home} from './source.mjs'
 import {check,save,read,hash} from './notes.mjs'
-import {adviceSettings,providers,storageState} from './sync.mjs'
+import {primaryStatus,adviceSettings,providers,storageState} from './sync.mjs'
 import {workedProjects} from './projects.mjs'
 import {transferPlan} from './recovery.mjs'
 import {displayLocale} from './locale.mjs'
@@ -130,7 +130,8 @@ export function storageCommand(env,args,{locale,storageObservations,mode='genera
   }else check(!params.length&&['status','check'].includes(cmd),usage)
   const active=modes.includes(mode)?mode:'general'
   const setting=adviceSettings(env,active)
-  const primary=providerName(setting.primary,zh)
+  const state=primaryStatus(env,active)
+  const primary=state==='missing'?(zh?'未设置':'Not configured'):providerName(setting.primary,zh)+(state==='ready'?'':zh?'（不可用）':' (unavailable)')
   const project=setting.secondary?providerName(setting.secondary,zh):zh?'跟随主位置':'Same as primary'
   const shown=s.shown?(zh?'，已提示过':' (already shown)'):''
   const lines=zh?['交接文档（'+active+'） · '+primary+'　工程文件 · '+project,

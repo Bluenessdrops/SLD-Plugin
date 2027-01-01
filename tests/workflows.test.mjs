@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -108,6 +109,7 @@ test('J a denied URL reaches only reference handling and blocks the later save i
   const root=fs.mkdtempSync(path.join(tmpdir(),'sld-links-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const env={...process.env,SLD_NO_UPDATE_CHECK:'1',HOME:root,SLD_HOME:path.join(root,'state')}
+  chooseLocal(env)
   const submit=prompt=>hook({session_id:'s',cwd:root,hook_event_name:'UserPromptSubmit',prompt:'@sld '+prompt+' '+link},env)
   const script=fileURLToPath(new URL('../plugins/sld/skills/sld/scripts/sld.mjs',import.meta.url))
   const save=url=>spawnSync(process.execPath,[script,'external','save','-','--session=s'],
@@ -163,6 +165,7 @@ test('K call all configured script entry points in an isolated fixture, separate
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const script=fileURLToPath(new URL('../plugins/sld/hooks/sld.mjs',import.meta.url))
   const env={...process.env,SLD_NO_UPDATE_CHECK:'1',HOME:root,SLD_HOME:path.join(root,'sld')}
+  chooseLocal(env)
   for(const [event,[cfg]] of Object.entries(config.hooks)){
     assert.ok(cfg.hooks.some(h=>h.command.endsWith('/hooks/sld.mjs"')))
     const message={session_id:'fixture',cwd:root,turn_id:'one',hook_event_name:event,source:'resume',

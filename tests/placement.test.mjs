@@ -73,7 +73,7 @@ test('first-use panel recommends based on verified observations, leaves the sele
  assert.match(limited,/5 GB · 可同存，若工程文件占用较多可另存/)
  assert.match(ask(true),/iCloud Drive · 5 GB · 建议把工程/)
  assert.match(ask(true),/OneDrive · 50 GB · 可放在一起/)
- assert.match(x.run('sync','status'),/general local/)
+ assert.match(x.run('sync','status'),/general · 未设置主存储位置/)
  assert.deepEqual(fs.readdirSync(x.primary),[])
 })
 test('one location needs no second setup, no automatic change even with adverse advice',t=>{

@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -13,6 +14,7 @@ function setup(t){
  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'sld-review-')))
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
  const env={HOME:root,SLD_SESSION_ID:'writer',SLD_HOME:path.join(root,'profile'),SLD_NO_UPDATE_CHECK:'1'}
+ chooseLocal(env)
  const payload={session_id:'writer',turn_id:'t',cwd:root}
  const state=()=>JSON.parse(fs.readFileSync(pathsFor(root,'writer',env).file))
  const host={}

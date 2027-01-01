@@ -152,6 +152,9 @@ export function projectMenu(env,mode,readMain){
   const rows=[]
   for(const p of r.projects){
     if(p.status==='inactive')continue
+    // Completed histories remain addressable by version. Only open heads and
+    // competing versions of the same task are candidates for project recovery.
+    const candidates=p.heads.filter(h=>h.active||p.conflicts.includes(h.task))
     const main=readMain(env,mode,p.projectId)
     const m=main.status==='current'?main.manifest:null
     const reminders=new Set()
@@ -159,10 +162,10 @@ export function projectMenu(env,mode,readMain){
       for(const item of m.todos)if(item.pinned&&!item.state)reminders.add(item.text)
       for(const x of workItems(m.events||[]).reminders)reminders.add(x.id+' '+x.text)
     }
-    for(const h of p.heads)for(const s of h.reminders.split('\n'))if(s.startsWith('  • '))reminders.add(s.slice(4))
-    const version=p.preferred??(p.heads.length===1?p.heads[0].id:null)
+    for(const h of candidates)for(const s of h.reminders.split('\n'))if(s.startsWith('  • '))reminders.add(s.slice(4))
+    const version=p.preferred??(candidates.length===1?candidates[0].id:null)
     const text=k=>m?main.markdown.slice(m.sections[k].start,m.sections[k].end).split('\n')[0].slice(0,120):null
-    rows.push({projectId:p.projectId,name:p.name,status:p.status,heads:p.heads.map(x=>x.id).sort(),
+    rows.push({projectId:p.projectId,name:p.name,status:p.status,heads:candidates.map(x=>x.id).sort(),
       version,main:m?main.version:null,state:text('state'),next:text('next'),reminders:[...reminders]})
   }
   return {mode,rows,unbound:r.unbound,warnings:r.warnings}

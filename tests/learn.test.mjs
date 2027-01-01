@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -24,6 +25,7 @@ function setup(t,mode='extend'){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'sld-learn-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const env={SLD_HOME:root}
+  chooseLocal(env)
   const state={product:'PrivateBrand',id:'private-task',file:'PrivateFile',active:true,mode,rev:1,
     reviewRuntime:[{turn:1,phase:'draft',client:'codex',provider:'openai',model:'gpt-5.4'}]}
   const posts=[]
@@ -45,7 +47,7 @@ test('explicit learning bypasses production routing and help never starts extrac
     assert.match(e.hookSpecificOutput.additionalContext,/learn\.md/)
   }
   assert.match(hook({hook_event_name:'UserPromptSubmit',session_id:'s',cwd:root,prompt:'@sld help learn 03'},env).hookSpecificOutput.additionalContext,/command help only/)
-  assert.deepEqual(fs.readdirSync(root),[])
+  assert.deepEqual(fs.readdirSync(root),['portable'])
 })
 test('source numbers resolve against one card, preserve stable IDs and recover lost receipts',t=>{
   const {env,state,card,command,apply}=setup(t)

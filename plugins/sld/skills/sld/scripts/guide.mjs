@@ -39,7 +39,7 @@ const panels = {
     ['dropbox','Dropbox','Dropbox'],
     ['other','其他云盘或自定义目录','Another cloud drive or folder'],
     ['local','本机存储','Save on this device'],
-    ['skip','跳过，暂存本机','Skip and save on this device for now']
+    ['skip','取消本次操作','Cancel this operation']
   ],
   reminder: [
     ['title','要把断点同步到云端吗？','Sync your checkpoints to the cloud?'],
@@ -161,7 +161,7 @@ export function promptPanel(env,session,kind,options={}){
   return locked(env,()=>{
     const p=kind==='storage'?storage(env,locale,scope,undefined,options.storageObservations):panel(kind,locale)
     // Carry a fixed workflow name across follow-up panels, never a prompt or command line.
-    if(kind==='storage'&&['resume','handoff','design','prd'].includes(options.followUp))p.followUp=options.followUp
+    if(kind==='storage'&&['start','index','request','resume','handoff','design','prd'].includes(options.followUp))p.followUp=options.followUp
     return display(env,session,p,now,present,options.translate)
   })
 }
@@ -203,8 +203,9 @@ export function choosePanel(env,session,input,{now=Date.now(),present,translate,
       if(key==='later'){deferStorage(env,now);return {action:'later'}}
     }
     if(key==='skip'){
+      if(followUp)return {action:'closed'}
       if(!current.configured)deferStorage(env,now)
-      return {action:current.configured?'unchanged':'deferred',...after}
+      return {action:current.configured?'unchanged':'deferred'}
     }
     if(key==='other')return next({...panel('custom',locale,[['folder',pick(locale,'使用指定目录','Use the specified folder')]],
       pick(locale,'请选择已有目录','Choose an existing folder'),pick(locale,'请提供完整路径。','Provide the full path.')),stamp,scope})

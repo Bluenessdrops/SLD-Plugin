@@ -27,8 +27,13 @@ function setup(t){
   const run=(...args)=>cli([...args,'--session=one'],env,base)
   return {base,env,loc,session,ask,open,select,pause,mkdir,run}
 }
+function configured(t){
+  const x=setup(t)
+  x.select(x.open(),'local')
+  return x
+}
 test('entry is opt-in, enter is inert, synthetic skill opening does not take a turn',t=>{
-  const {env,session,loc,ask}=setup(t)
+  const {env,session,loc,ask}=configured(t)
   assert.match(ask('@sld'),/A　做设计\nB　做需求\nC　help/)
   const first=currentPanel(env,session)
   assert.equal(first.defaultChoice,null)
@@ -39,37 +44,37 @@ test('entry is opt-in, enter is inert, synthetic skill opening does not take a t
   assert.match(ask('C'),/### 常用入口/)
   assert.equal(currentPanel(env,session),null)
   assert(!fs.existsSync(loc.file))
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['guide'])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME).sort(),['guide','portable'])
 })
 test('entry choice A then B goes to design extension',t=>{
-  const {ask,loc}=setup(t)
+  const {ask,loc}=configured(t)
   ask('@sld')
   assert.match(ask('我选 A'),/怎么做设计/)
   assert.match(ask('B'),/延展已有成果.*source design/)
   assert.equal(JSON.parse(fs.readFileSync(loc.file)).route.operation,'update')
 })
 test('entry choice B then A goes to PRD with inquiry enabled and a stop condition',t=>{
-  const {ask}=setup(t)
+  const {ask}=configured(t)
   ask('@sld')
   assert.match(ask('B'),/怎么做需求/)
   assert.match(ask('A'),/从零开始.*source prd.*Grill Me.*停止/)
 })
 test('English and resume do not accidentally start a new product',t=>{
-  const {ask,loc}=setup(t)
+  const {ask,loc}=configured(t)
   assert.match(ask('@sld','en-US'),/What would you like/)
   assert.match(ask('A','en'),/Resume from a checkpoint/)
   assert.match(ask('c','en'),/resume.*design.*需求变更.*不得新建/)
   assert(!fs.existsSync(loc.file))
 })
 test('free text and direct tasks bypass an unnecessary question',t=>{
-  const {ask,session,env}=setup(t)
+  const {ask,session,env}=configured(t)
   ask('@sld')
   assert.match(ask('请帮我写一份需求文档'),/source prd/)
   assert.equal(currentPanel(env,session),null)
   assert.match(ask('@sld des 做一个全新的设置页面'),/source design/)
 })
 test('des and rev work, and legacy help remains addressable',t=>{
-  const {ask}=setup(t)
+  const {ask}=configured(t)
   assert.match(ask('@sld des'),/怎么做设计/)
   assert.match(ask('@sld rev 03'),/03/)
   assert.equal(ask('@sld rev'),ask('@sld review'))
@@ -107,7 +112,7 @@ test('choosing a native drive sets defaults and honors separate overrides later'
   assert.equal(select(scoped,'local').type,'local')
   assert.match(run('sync','status'),/design icloud/)
   assert.match(run('sync','status'),/prd local/)
-  assert.match(run('sync','status'),/general local/)
+  assert.match(run('sync','status'),/general · 未设置主存储位置/)
 })
 test('a missing native drive is not silently replaced',t=>{
   const {open,select,mkdir,env}=setup(t)
@@ -243,7 +248,7 @@ test('only one contextual hint per result and no automatic archive action',t=>{
   assert.deepEqual(fs.readdirSync(env.SLD_HOME).sort(),['guide','portable'])
 })
 test('native renderer receives single-choice payload once with no duplicate fallback',t=>{
-  const {ask}=setup(t)
+  const {ask}=configured(t)
   const seen=[],presentGuide=p=>{seen.push(p);return true}
   assert.equal(ask('@sld','en',{presentGuide}),'')
   assert.equal(ask('B','en',{presentGuide}),'')
@@ -251,7 +256,7 @@ test('native renderer receives single-choice payload once with no duplicate fall
   assert.match(ask('B','en'),/source prd/)
 })
 test('a free-form idea without a keyword remains inside the conversation',t=>{
-  const {ask,loc}=setup(t)
+  const {ask,loc}=configured(t)
   ask('@sld')
   assert.match(ask('一个给家人一起记账的小工具'),/用户刚才的描述/)
   assert(!fs.existsSync(loc.file))
@@ -264,7 +269,7 @@ test('cloud handoff tip is scoped to the selected workflow and never assumes arr
   assert.match(pause({leaving:true,mode:'design',project:'q'}).text,/等另一台设备完成同步后/)
 })
 test('damaged optional state never blocks the next request',t=>{
-  const {ask,env}=setup(t)
+  const {ask,env}=configured(t)
   ask('@sld')
   const dir=path.join(env.SLD_HOME,'guide')
   fs.writeFileSync(path.join(dir,fs.readdirSync(dir)[0]),'{')
@@ -287,7 +292,7 @@ test('priority keeps a pending recommendation until the next delivered handoff',
   assert.equal(pause({resources,point:'archive',explicit:true}),null)
 })
 test('review help displays lowercase xx, while numeric commands retain the requested issue number',t=>{
-  const {ask}=setup(t)
+  const {ask}=configured(t)
   for(const locale of ['zh-CN','en']){
     const main=ask('@sld help',locale)
     const row=main.split('\n').find(s=>s.includes('@sld review xx'))
@@ -316,6 +321,7 @@ test('first recovery distinguishes local, deferred and offline storage',t=>{
    assert.match(run('res'),/检查同步/)
   }
   assert.equal(storageState(env).configured,key!=='skip')
+  if(key==='skip'){assert.match(ask('@sld hf'),/断点保存在哪里/);continue}
   assert.doesNotMatch(ask('@sld hf'),/断点保存在哪里/)
   assert.doesNotMatch(run('res'),/断点保存在哪里/)
  }
@@ -328,8 +334,8 @@ test('res shows a synced project on the very turn a new user chooses the drive',
  const version=other.run('relay','standard',JSON.stringify(project)).match(/版本 ([a-f0-9]{64})/)[1]
  assert.match(x.ask('@sld res'),/iCloud Drive/)
  const listing=x.ask('A')
- assert.match(listing,new RegExp(version))
- assert.match(listing,/确认同步/)
+ assert.match(listing,/共同接力样本.*1/)
+ assert.doesNotMatch(listing,new RegExp(version+'|确认同步'))
  assert.equal(currentPanel(x.env,x.session),null)
  assert.doesNotMatch(x.ask('@sld res'),/断点保存在哪里/)
 })
@@ -347,14 +353,15 @@ test('first recovery continues only after the account or custom folder is confir
  assert.match(y.ask('other'),/完整路径/)
  assert.match(y.ask(y.mkdir('my folder')),/已自动执行 resume/)
 })
-test('manual CLI selection returns the recovery listing only for a recovery request',t=>{
+test('manual skip leaves storage unset and does not resume',t=>{
  const x=setup(t)
  x.run('res')
  const id=currentPanel(x.env,x.session).id
  const out=execFileSync(process.execPath,[script,'guide','choose','-','--session=one'],{
    env:x.env,cwd:x.base,input:JSON.stringify({id,answer:'skip'})})
- assert.match(JSON.parse(out).listing,/当前目录没有进行中的任务/)
- assert(storageState(x.env).since)
+ assert.equal(JSON.parse(out).listing,undefined)
+ assert.match(x.run('res'),/断点保存在哪里/)
+ assert(!storageState(x.env).configured)
 })
 for(const cmd of ['hf','design 修改样式','prd 写需求'])test('storage response never starts a write for '+cmd,t=>{
  const x=setup(t)
@@ -362,4 +369,82 @@ for(const cmd of ['hf','design 修改样式','prd 写需求'])test('storage resp
  assert.match(x.ask('local'),/不将本次选择作为操作授权/)
  assert.doesNotMatch(x.ask('@sld '+cmd),/断点保存在哪里/)
  assert(!fs.existsSync(path.join(x.env.SLD_HOME,'portable','general')))
+})
+
+test('no implicit local storage, even with old skip markers and an active session',t=>{
+ const x=setup(t)
+ assert.match(x.run('sto'),/未设置/)
+ assert.doesNotMatch(x.run('sto'),/· 本机/)
+ deferStorage(x.env,jan)
+ fs.mkdirSync(x.loc.dir,{recursive:true})
+ fs.writeFileSync(x.loc.file,JSON.stringify({active:true,mode:'prd'}))
+ for(const entry of ['@sld','@sld resume','@sld hf','@sld design','@sld prd','列出断点','接棒']){
+   const r=x.ask(entry)
+   assert.match(r,/断点保存在哪里/)
+   assert.doesNotMatch(r,/子断点数|暂无断点/)
+ }
+ assert.match(x.ask('skip'),/暂停/)
+ assert(!storageState(x.env).configured)
+ assert.match(x.ask('@sld res'),/断点保存在哪里/)
+})
+test('a lost primary configuration reopens the question without resetting the session',t=>{
+ const x=configured(t)
+ for(let i=0;i<2;i++)assert.doesNotMatch(x.ask('@sld resume'),/断点保存在哪里/)
+ fs.unlinkSync(path.join(x.env.SLD_HOME,'portable','defaults.json'))
+ assert.match(x.ask('@sld resume'),/断点保存在哪里/)
+ assert.match(x.ask('local'),/暂无断点/)
+ assert.match(x.run('sto'),/本机/)
+ assert.doesNotMatch(x.ask('@sld resume'),/断点保存在哪里/)
+})
+test('offline drive remains configured, reconnect is silent',t=>{
+ const x=setup(t),cloud=x.mkdir('iCloudDrive')
+ x.select(x.open(),'icloud')
+ fs.renameSync(cloud,cloud+'.off')
+ assert.match(x.ask('@sld res'),/暂不可用/)
+ assert.match(x.run('sto'),/不可用/)
+ fs.renameSync(cloud+'.off',cloud)
+ assert.match(x.ask('@sld res'),/暂无断点/)
+})
+test('partial configuration asks only for the missing mode',t=>{
+ const x=setup(t)
+ x.run('sync','set','design','local')
+ assert.match(x.ask('@sld prd'),/设置范围 prd/)
+ x.ask('local')
+ assert.match(x.run('sync','status'),/prd local/)
+ assert.match(x.run('sync','status'),/design local/)
+})
+test('unconfigured entry asks before menu, no task or default on unrelated chat',t=>{
+ const x=setup(t)
+ assert.equal(x.ask('你好'),'')
+ assert.match(x.ask('@sld help'),/常用入口/)
+ assert.match(x.ask('@sld'),/断点保存在哪里/)
+ assert.match(x.ask('local'),/你想做什么/)
+ assert(!fs.existsSync(x.loc.file))
+})
+test('Codex bridge blocks cached results until a durable selection and notices deletion',t=>{
+ const x=setup(t)
+ const bridge=path.resolve(path.dirname(script),'../../../hooks/sld.mjs')
+ const ask=prompt=>JSON.parse(execFileSync(process.execPath,[bridge],{cwd:x.base,
+   env:{...x.env,SLD_NO_UPDATE_CHECK:'1'},input:JSON.stringify({hook_event_name:'UserPromptSubmit',session_id:'one',ui_locale:'zh-CN',cwd:x.base,prompt})})).hookSpecificOutput.additionalContext
+ const tag='[@SLD · SelfLearningDesign](plugin://sld@selflearning-design)'
+ const settings=path.join(x.env.SLD_HOME,'portable','defaults.json')
+ x.select(x.open(),'local')
+ x.run('relay','standard',JSON.stringify({goal:'已有断点',done:'测试',next:'检查',refs:'无',constraints:'无'}))
+ fs.unlinkSync(settings)
+ assert.match(ask(tag+' resume'),/断点保存在哪里/)
+ assert.match(ask('取消'),/已取消/)
+ assert(!fs.existsSync(settings))
+ assert.doesNotMatch(ask(tag+' resume'),/已有断点/)
+ assert.match(ask('local'),/已有断点/)
+ assert.match(ask(tag+' resume'),/已有断点/)
+ fs.unlinkSync(settings)
+ assert.match(ask(tag+' resume'),/断点保存在哪里/)
+})
+test('direct work commands cannot bypass the choice',t=>{
+ const x=setup(t)
+ for(const args of [['resume','index'],['route','prd'],['source','design'],['relay','standard','-'],['start','prd'],['checkpoint','x'],['project','list','general']]){
+   assert.match(x.run(...args),/断点保存在哪里/)
+   assert(!fs.existsSync(x.loc.file))
+   assert(!storageState(x.env).configured)
+ }
 })

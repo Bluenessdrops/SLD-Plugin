@@ -1,10 +1,11 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {cli,hook} from '../plugins/sld/skills/sld/scripts/sld.mjs'
-import {lookup,projectHeads,appendTasks} from '../plugins/sld/skills/sld/scripts/sync.mjs'
+import {lookup,projectHeads,appendTasks,generalRelay,relay} from '../plugins/sld/skills/sld/scripts/sync.mjs'
 import {dispatch} from '../plugins/sld/hooks/bridge.mjs'
 import {reviewText,macChoice,windowsLaunch} from '../plugins/sld/hooks/confirm-append.mjs'
 import {testHost} from './reading-fixture.mjs'
@@ -41,6 +42,7 @@ function fixture(t,{attachment=false,folder=false,read=true}={}){
  const root=fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(),'sld-owner-')))
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
  const env={HOME:root,SLD_HOME:path.join(root,'data'),SLD_SESSION_ID:'one',SLD_NO_UPDATE_CHECK:'1'}
+ chooseLocal(env)
  const run=(...args)=>cli(args,env,root)
  const target=path.join(root,'drive')
  if(folder){
@@ -209,11 +211,9 @@ test('a later turn invalidates a managed review even if the provider retains the
 test('the append does not publish another queued handoff',t=>{
  const x=fixture(t,{folder:true})
  const history=path.join(x.target,'SLD','general','history')
- const moved=x.target+'-offline'
- fs.renameSync(x.target,moved)
- const other=cli(['relay','standard',JSON.stringify({goal:'private',done:'a',next:'b',refs:'c',constraints:'d'})],
-   {...x.env,SLD_SESSION_ID:'unrelated'},x.root).match(/版本 ([a-f0-9]{64})/)[1]
- fs.renameSync(moved,x.target)
+ // Stage a valid pending handoff without running the CLI's automatic flush.
+ const pack=relay('standard',{goal:'private',done:'a',next:'b',refs:'c',constraints:'d'})
+ const other=generalRelay(x.env,pack).match(/版本 ([a-f0-9]{64})/)[1]
  assert.match(x.send(accept),/已追加 3 项/)
  assert(!fs.existsSync(path.join(history,other+'.json')))
  assert(!fs.existsSync(path.join(history,other+'.md')))

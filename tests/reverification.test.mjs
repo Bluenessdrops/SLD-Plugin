@@ -1,3 +1,4 @@
+import {localProfile} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
@@ -53,10 +54,11 @@ async function check(h,mutate) {
   assert.equal(result.closed,false)
   return result
 }
-test('B1–B4 carry searchable markers and a read-only index is available without a session',async()=>{
+test('B1–B4 carry searchable markers and a read-only index is available without a session',async t=>{
+  const env=localProfile(t)
   const h=host(),i=h.contract.input
   const list=reviewFocus()
-  const r=spawnSync(process.execPath,[script,'review-focus','--json'],{encoding:'utf8'})
+  const r=spawnSync(process.execPath,[script,'review-focus','--json'],{env,encoding:'utf8'})
   assert.equal(r.status,0,r.stderr)
   assert.deepEqual(JSON.parse(r.stdout),list)
   assert(list.every(x=>x.item && x.check && x.tags.includes(field)))
@@ -326,8 +328,9 @@ test('labels can be added to an earlier plan without changing its validity or ac
   p.proposal.target='different'
   assert.equal(recheckRepair(p,x).current,false)
 })
-test('the on-demand review index is readable, with markers attached to each action',()=>{
-  const r=spawnSync(process.execPath,[script,'review-focus'],{encoding:'utf8'})
+test('the on-demand review index is readable, with markers attached to each action',t=>{
+  const env=localProfile(t)
+  const r=spawnSync(process.execPath,[script,'review-focus'],{env,encoding:'utf8'})
   assert.equal(r.status,0,r.stderr)
   assert.match(r.stdout,/B1.*高 Token 风险.*方案待定.*效果待验证/)
   assert.match(r.stdout,/B4\.model.*高 Token 风险/)

@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -98,6 +99,7 @@ test('interrupted uploads reconcile by content without replay',t=>{
 })
 test('design handoff survives a new directory, edits invalidate it, PRD is isolated',t=>{
   const env=device(t),root=env.SLD_HOME,id='1'.repeat(40)
+  chooseLocal(env)
   fs.writeFileSync(path.join(root,'.plan.json'),JSON.stringify({products:'products',records:[],notes:'notes',base:[],extras:{},packs:{extend:[],ui:[],document:[]}}))
   const run=(...args)=>cli(args,env,root,(_,v,mode)=>({id,root,prd:mode==='prd'}))
   run('start','extend',product,'local','--pin=public:'+id)

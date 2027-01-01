@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -80,6 +81,7 @@ test('existing separate clients and unsent memory never auto-switch',t=>{
 })
 test('no default to design or free-form prefix with shared binding',t=>{
   const f=fake(t)
+  chooseLocal(f.env)
   assert.throws(()=>memory(f.env,'Demo'))
   assert.throws(()=>cli(['memory','show','Demo'],f.env,f.env.SLD_HOME),/明确/)
   assert.throws(()=>privateBinding(f.env.SLD_HOME,'general'))

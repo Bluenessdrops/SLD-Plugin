@@ -5,7 +5,7 @@ import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {home} from './source.mjs'
-import {projectHeads} from './sync.mjs'
+import {projectHeads,sharedProjects} from './sync.mjs'
 import {flags} from './focus.mjs'
 
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
@@ -102,6 +102,28 @@ function state(env,mode){
     if(!byTask.has(h.task))byTask.set(h.task,[])
     byTask.get(h.task).push(h)
   }
+  // Read portable identity without importing local sessions, choices or approvals.
+  try{
+    for(const row of sharedProjects(env,mode)){
+      const related=byTask.get(row.task)||[]
+      if(!related.length)continue
+      const existing=db.tasks.get(row.task)
+      if(existing){
+        if(existing!==row.projectId)warnings.push('本机与云端项目编号不一致，请核对归属。')
+        continue
+      }
+      const id=row.projectId
+      if(!db.projects.has(id))db.projects.set(id,{id,name:row.name,aliases:[],sessions:[],hints:[],anchors:[],shared:true})
+      const entry=db.projects.get(id)
+      if(!entry.shared){
+        // A closed historical task belongs in its project folder, not on the active menu.
+        if(related.length>1||related.some(h=>h.active))warnings.push('本机项目缺少云端子断点关联，请核对。')
+        continue
+      }
+      entry.anchors.push(...related.map(h=>({id:h.id,task:h.task})))
+      db.tasks.set(row.task,id)
+    }
+  }catch{warnings.push('云端项目索引未能完整读取。')}
   const projects=[...db.projects.values()].map(p=>{
     const tasks=unique(p.anchors.map(a=>a.task))
     const related=tasks.flatMap(k=>byTask.get(k)??[])
@@ -158,11 +180,23 @@ function prepare(env,mode,change){
   need(!report.warnings.length,'目录不完整，先核对缺失或损坏的断点。')
   const {action,id,projectId,versions,sessions,hints,aliases,name,target}=change
   need(uuid(id) && uuid(projectId) && fields(change,['action','id','projectId','versions','sessions','hints','aliases','name','target']) &&
-    ['create','attach','rename','undo','merge','split','prefer'].includes(action) && [sessions,hints,versions].every(a=>Array.isArray(a)&&a.every(version)) &&
+    ['create','attach','rename','undo','merge','split','prefer','align'].includes(action) && [sessions,hints,versions].every(a=>Array.isArray(a)&&a.every(version)) &&
     Array.isArray(aliases) && aliases.every(title),'项目变更参数无效。')
   const before=db.projects.get(projectId)??null
+  need(!before?.shared&&!db.projects.get(target)?.shared,'云端项目仅供读取，请先核对项目关联。')
   let after,pair
-  if(['merge','split','prefer'].includes(action)){
+  if(action==='align'){
+    // Re-key one workflow in a single reversible ledger event. No content or grants cross modes.
+    need(before && uuid(target) && target!==projectId && !db.last.has(target) &&
+      !sessions.length && !aliases.length && !hints.length && !versions.length && name===null,'请核对原项目与目标编号。')
+    const source=report.projects.find(p=>p.projectId===projectId)
+    need(['identified','conflict'].includes(source.status),'原项目尚未核实。')
+    const refs=names.filter(m=>m!==mode).map(m=>ledger(env,m).projects.get(target)).filter(Boolean)
+    need(refs.length && refs.every(p=>p.name===before.name),'目标项目不存在或名称不符。')
+    after=null
+    pair={other:target,from:null,to:{...before,id:target}}
+    validateEntry(pair.to)
+  }else if(['merge','split','prefer'].includes(action)){
     need(before && !sessions.length && !aliases.length && !hints.length,'需先确定原项目。')
     const selected=report.projects.find(p=>p.projectId===projectId)
     const current=unique(selected.heads.map(h=>h.id))
@@ -237,7 +271,7 @@ export function previewProject(env,mode,input){
   need(fields(input,['action','projectId','name','versions','aliases','sessions','hints','target']) &&
     (action==='create'?projectId===undefined:uuid(projectId)) &&
     (['rename','create','split'].includes(action)?title(name):name===null) &&
-    (['undo','merge'].includes(action)?uuid(target):action==='prefer'?version(target):target===null) && fields(hints,clues) &&
+    (['undo','merge','align'].includes(action)?uuid(target):action==='prefer'?version(target):target===null) && fields(hints,clues) &&
     Array.isArray(versions) && Array.isArray(aliases) && Array.isArray(sessions) && sessions.every(text) &&
     (linking||!((action==='split'?0:versions.length)+aliases.length+sessions.length+Object.keys(hints).length)),'项目请求与操作不符。')
   return prepare(env,mode,{action,id:randomUUID(),projectId:projectId??randomUUID(),name,

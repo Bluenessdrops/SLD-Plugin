@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -20,8 +21,9 @@ function temp(t){
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   return root
 }
-function workspace(t){
+function workspace(t,configured=true){
   const root=temp(t),env={SLD_HOME:path.join(root,'state')}
+  if(configured)chooseLocal(env)
   const book=path.join(root,'book')
   const artifactDir=path.join(root,'artifacts')
   const logsDir=path.join(artifactDir,'.system_generated','logs')
@@ -291,6 +293,7 @@ test('T5 (P0-5): readTranscriptStep parses AGY 2.0 truncated output URI via file
 
 test('T6 (P1-6): no-workspace AGY brain/<uuid>/scratch dirs share one stable session bucket',t=>{
   const root=temp(t),env={SLD_HOME:path.join(root,'state')}
+  chooseLocal(env)
   const book=path.join(root,'book')
   fs.mkdirSync(book,{recursive:true})
   fs.writeFileSync(path.join(book,'AGENTS.md'),'Demo')
@@ -360,7 +363,7 @@ test('T9 (P1-9): sld-reviewer subagent session produces no orphan state and no i
 })
 
 test('T10 (P1-10): maintenance/install/uninstall prompts with bare SLD stay outside workflow',t=>{
-  const {root,env}=workspace(t)
+  const {root,env}=workspace(t,false)
   for(const text of ['卸载已安装的 SLD。请帮我安装 SelfLearningDesign（SLD）','检查一下 SLD 插件跟 AGY 兼不兼容']){
     assert.equal(pluginMaintenance(text),true,text)
     assert.equal(selected(text),false,text)

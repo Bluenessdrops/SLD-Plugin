@@ -31,11 +31,13 @@ function config(env,m){
   const p=path.join(root(env),m+'.json')
   if(fs.existsSync(p))return read(p)
   const defaults=path.join(root(env),'defaults.json')
-  if(m!=='general')return fs.existsSync(defaults)?read(defaults)[m]:{type:'local'}
+  if(m!=='general')return fs.existsSync(defaults)?(read(defaults)[m]??{type:'unset'}):{type:'unset'}
   const configured=['design','prd'].filter(k=>fs.existsSync(defaults)||fs.existsSync(path.join(root(env),k+'.json'))).map(k=>config(env,k))
   const first=configured[0]
-  if(!first||first.type==='local'||configured.some(c=>c.type!==first.type||c.path!==first.path||c.binding?.id!==first.binding?.id))
-    return {type:'local',ambiguous:configured.some(c=>c.type!=='local')}
+  if(!first)return {type:'unset'}
+  if(configured.some(c=>c.type!==first.type||c.path!==first.path||c.binding?.id!==first.binding?.id))
+    return {type:'unset',ambiguous:true}
+  if(first.type==='local')return {type:'local',inherited:true}
   return {...first,key:digest(['general',first.type,first.path,first.binding?.id]),inherited:true}
 }
 // The first choice is a default for both workflows in an unconfigured profile.
@@ -56,6 +58,32 @@ export function recoveryWarning(env){
     return mode+' 保存目录不可用，请检查同步、账号和路径。当前只能列出可访问的项目。'
   }
   return ''
+}
+// Read only. Re-evaluate on every request, including existing sessions.
+// An implicit local fallback is not an explicit choice. Never probe a network API here.
+export function primaryStatus(env,mode='general'){
+  try{
+    const dir=root(env)
+    const cfg=config(env,mode)
+    if(!cfg||cfg.ambiguous||cfg.type==='unset')return 'missing'
+    if(cfg.type==='local'){
+      let parent=dir
+      while(!fs.existsSync(parent)&&parent!==path.dirname(parent))parent=path.dirname(parent)
+      if(!fs.statSync(parent).isDirectory())return 'offline'
+      fs.accessSync(parent,fs.constants.R_OK|fs.constants.W_OK)
+      return 'ready'
+    }
+    if(cfg.type==='github')return cfg.binding?.id?'ready':'missing'
+    if(!(cfg.type==='folder'||Object.hasOwn(providers,cfg.type))||!cfg.path||!path.isAbsolute(cfg.path))return 'missing'
+    try{
+      if(fs.realpathSync(cfg.path)!==cfg.path||!fs.statSync(cfg.path).isDirectory())return 'offline'
+      fs.accessSync(cfg.path,fs.constants.R_OK|fs.constants.W_OK)
+      const history=path.join(cfg.path,'SLD',mode,'history')
+      if(treeRoot(cfg)||!cfg.inherited||fs.existsSync(path.dirname(history)))
+        fs.accessSync(folder(cfg,mode),fs.constants.R_OK|fs.constants.W_OK)
+    }catch{return 'offline'}
+    return 'ready'
+  }catch{return 'invalid'}
 }
 export function storageState(env,detect=false){
   const dir=root(env)
@@ -109,9 +137,70 @@ function candidates(env){
   }
   return [...found.values()]
 }
+// A project manifest identifies ownership, never a permission to resume a task.
+function treeRoot(cfg){
+  if(!cfg.path)return
+  const root=path.join(cfg.path,'SLD','项目')
+  if(!fs.existsSync(root))return
+  check(fs.realpathSync(root)===root&&fs.lstatSync(root).isDirectory(),'项目目录异常')
+  check(read(path.join(root,'layout.json')).schema===1,'项目布局待核对')
+  return root
+}
+function treeEntries(root,m){
+  const rows=[],ids=new Set(),tasks=new Set()
+  for(const name of names(root)){
+    if(name.startsWith('.')||name==='layout.json')continue
+    const dir=path.join(root,name)
+    check(fs.lstatSync(dir).isDirectory(),'项目目录存在未识别文件')
+    const p=read(path.join(dir,'project.json'))
+    check(p.schema===1&&uuid(p.projectId)&&!ids.has(p.projectId)&&typeof p.name==='string'&&
+      p.name.trim()&&!/[\p{Cc}\p{Cf}\p{Zp}\p{Zl}]/u.test(p.name),'项目编号或名称异常')
+    ids.add(p.projectId)
+    const scope=path.join(dir,m)
+    if(!fs.existsSync(scope))continue
+    check(fs.lstatSync(scope).isDirectory(),'项目模式目录异常')
+    for(const task of names(scope).filter(n=>!n.startsWith('.'))){
+      const folder=path.join(scope,task)
+      check(uuid(task)&&!tasks.has(task)&&fs.lstatSync(folder).isDirectory(),'子断点重复或目录异常')
+      tasks.add(task)
+      rows.push({folder,task,projectId:p.projectId,name:p.name})
+    }
+  }
+  return rows
+}
+function outputFolder(cfg,m,r,create){
+  const root=treeRoot(cfg)
+  if(!root&&!create)return path.join(cfg.path,'SLD',m,'history')
+  if(!root)return folder(cfg,m,create&&m==='general')
+  const row=treeEntries(root,m).find(x=>x.task===r.task)
+  if(row)return row.folder
+  check(uuid(r.task)&&modes.includes(m),'断点归属异常')
+  // A new independent task gets its own stable ID. Never merge by title.
+  const name=r.product.split(/[｜\n]/)[0].replace(/[\p{Cc}\p{Cf}\p{Zp}\p{Zl}]/gu,' ').trim().slice(0,48)||m
+  const dir=path.join(root,'项目 ['+r.task+']')
+  const dest=path.join(dir,m,r.task)
+  if(create){
+    if(!fs.existsSync(dir))fs.mkdirSync(dir,{mode:0o700})
+    check(fs.lstatSync(dir).isDirectory(),'项目目录异常')
+    const file=path.join(dir,'project.json')
+    if(!fs.existsSync(file))fs.writeFileSync(file,JSON.stringify({schema:1,projectId:r.task,name}),{flag:'wx',mode:0o600})
+    check(read(file).projectId===r.task,'项目编号冲突')
+    for(const part of [path.dirname(dest),dest]){
+      if(!fs.existsSync(part))fs.mkdirSync(part,{mode:0o700})
+      check(fs.lstatSync(part).isDirectory(),'子断点目录异常')
+    }
+  }
+  return dest
+}
+export function sharedProjects(env,m){
+  const cfg=config(env,m),root=treeRoot(cfg)
+  return root?treeEntries(root,m):[]
+}
 function folder(cfg,m,init=false){
   let p=cfg.path
   check(fs.existsSync(p)&&fs.realpathSync(p)===p,'同步根目录离线或已变化')
+  const tree=treeRoot(cfg)
+  if(tree)return tree
   for(const part of ['SLD',m,'history']){
     p=path.join(p,part)
     if(init&&!fs.existsSync(p))fs.mkdirSync(p,{mode:0o700})
@@ -368,7 +457,7 @@ export function generalRelay(env,pack,from,proof,committed){
   committed?.(s.lineage||s.id)
   return ['普通交接已保存 '+path.join(dir,'handoff.md'),'版本 '+s.portable.id,reminders(s),
     cfg.ambiguous?'目标不一致，仅本地。可用 sync set general 单独指定。':
-    cfg.path?'同步目标 '+path.join(cfg.path,'SLD','general','history',s.portable.id+'.md'):
+    cfg.path?'同步目标 '+path.join(outputFolder(cfg,'general',{task:s.lineage||s.id,product:s.product},false),s.portable.id+'.md'):
     cfg.binding?'同步目标 '+cfg.binding.repository:'仅本地'].join('\n')
 }
 // An unbound source must never advance a guessed project or publish to a
@@ -383,6 +472,7 @@ export function independentCheckpoint(env,pack,origin){
 }
 export function snapshot(env,s,localOnly=false){
   const data=payload(s),m=data.mode,cfg=config(env,m)
+  check(primaryStatus(env,m)==='ready','请先确认有效的主存储位置。')
   const tag=digest([cfg.key,data])
   if(s.portable?.tag===tag)return
   const prev=s.portable
@@ -413,7 +503,7 @@ function upload(api,base,r){
   check(reply?.content?.sha===oid,'GitHub 回执待核实')
 }
 function publish(cfg,m,r){
-  const dir=folder(cfg,m,m==='general')
+  const dir=outputFolder(cfg,m,r,true)
   // Independent filenames preserve concurrent branches even on eventually consistent drives.
   const file=path.join(dir,r.id+'.json')
   if(fs.existsSync(file))check(validate(read(file),m).id===r.id,'历史损坏')
@@ -424,14 +514,14 @@ function publish(cfg,m,r){
 // folder. Never drain other queues or contact a GitHub repository from a hook.
 export function appendDestination(env){
   const cfg=config(env,'general')
-  check(cfg.type!=='github'&&!cfg.ambiguous,'请先核对普通交接的保存位置。人工追加只支持本机或已配置的同步目录。')
+  check(primaryStatus(env,'general')==='ready'&&cfg.type!=='github'&&!cfg.ambiguous,'请先核对普通交接的保存位置。人工追加只支持本机或已配置的同步目录。')
   return {type:cfg.type,path:cfg.path||root(env),key:cfg.key}
 }
 export function flush(env,api=github,foldersOnly=false,onlyGeneral){
   const warnings=[]
   for(const m of onlyGeneral?['general']:modes)try{
     const cfg=config(env,m)
-    if(cfg.type==='local'||foldersOnly&&cfg.type==='github')continue
+    if(cfg.type==='unset'||cfg.type==='local'||foldersOnly&&cfg.type==='github')continue
     const dir=queue(env,cfg),files=pending(dir)
     if(!files.length)continue
     const base=cfg.type==='github'?repository(cfg.binding,api)+'portable/'+m+'/':null
@@ -485,7 +575,7 @@ function catalog(env,api,only,allLocal=false){
         }catch{warnings.push('本机有损坏的'+(m==='general'?'普通交接':'制作断点'))}
       }
     }
-    if(cfg.type==='local')continue
+    if(cfg.type==='unset'||cfg.type==='local')continue
     const dir=queue(env,cfg)
     for(const n of pending(dir))add(validate(read(path.join(dir,n)),m))
     if(cfg.type==='github'){
@@ -499,6 +589,18 @@ function catalog(env,api,only,allLocal=false){
         add(entry.r)
       }
     }else{
+      const tree=treeRoot(cfg)
+      if(tree){
+        for(const row of treeEntries(tree,m))for(const n of names(row.folder)){
+          if(!n.endsWith('.json'))continue
+          try{
+            const r=validate(read(path.join(row.folder,n)),m)
+            check(n===r.id+'.json'&&row.task===r.task,'版本与目录不一致')
+            add(r)
+          }catch{warnings.push(m+' 项目内有未下载或异常的版本，请核对。')}
+        }
+        continue
+      }
       if(m==='general'&&cfg.inherited&&fs.existsSync(cfg.path)&&!fs.existsSync(path.join(cfg.path,'SLD',m)))continue
       const dir=folder(cfg,m)
       for(const n of names(dir)){
@@ -529,7 +631,7 @@ export function archiveSources(env,m,id){
   check(!head.pending,'写入结果未知，先核对。')
   const history=[...records.values()].filter(r=>r.task===head.task&&(r.id===id||head.parents.includes(r.id)))
     .sort((a,b)=>a.parents.length-b.parents.length||a.at.localeCompare(b.at))
-  if(cfg.type!=='local'){
+  if(cfg.type!=='local'&&cfg.type!=='unset'){
     const q=queue(env,cfg)
     check(!pending(q).some(n=>read(path.join(q,n)).task===head.task),'项目仍有待同步内容。')
   }
@@ -694,9 +796,9 @@ export function sync(env,args,s,api=github){
   if(cmd==='files')return JSON.stringify(projectSettings(env,args.slice(1),api))
   if(cmd==='skip'){
     deferStorage(env)
-    return '已跳过首次提示，现有配置保持不变。'
+    return '本次设置已取消。未配置主存储时不能继续任务。'
   }
-  if(cmd==='detect')return ['local（默认）',...candidates(env).map(c=>c.type+' · '+providers[c.type]+' · '+c.path),'github · 私有库（可选，未检查登录）','folder · 其他同步目录'].join('\n')
+  if(cmd==='detect')return ['local（需明确选择）',...candidates(env).map(c=>c.type+' · '+providers[c.type]+' · '+c.path),'github · 私有库（可选，未检查登录）','folder · 其他同步目录'].join('\n')
   if(cmd==='watch'){
     const timer=setInterval(()=>{const warning=flush(env);if(warning)console.error(warning)},300000)
     process.once('SIGINT',()=>clearInterval(timer))
@@ -717,6 +819,7 @@ export function sync(env,args,s,api=github){
   check(!cmd||cmd==='status','sync detect|skip|set|files|status|retry|watch|show|export')
   return modes.map(mode=>{
     const cfg=config(env,mode)
+    if(cfg.type==='unset')return mode+' · 未设置主存储位置'
     return [mode,cfg.type,cfg.inherited?'继承':cfg.ambiguous?'目标不一致，仅本地':'',cfg.path||cfg.binding?.repository||'',cfg.type==='local'?'':'待同步 '+pending(queue(env,cfg)).length].join(' ')
   }).join('\n')
 }

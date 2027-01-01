@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import {verifiedHost} from './production-fixture.mjs'
 import {approve,initial,revision,propose,seen} from './prd-fixture.mjs'
 import {baseline} from './ui-fixture.mjs'
@@ -16,7 +17,7 @@ function fixture(t,manifest){
   const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'sld-prd-'))
   t.after(()=>fs.rmSync(cwd,{recursive:true,force:true}))
   const env={SLD_HOME:path.join(cwd,'home')}
-  fs.mkdirSync(env.SLD_HOME)
+  chooseLocal(env)
   const root=path.join(cwd,'prd')
   fs.mkdirSync(root)
   const write=(name,body)=>fs.writeFileSync(path.join(root,name),body)
@@ -102,7 +103,7 @@ test('chat, code, status questions, opt-outs, URL names and commands used as exa
     assert.equal(prompt(text),undefined,text)
     assert(!denied(),text)
   }
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
 })
 
 test('a choice is scoped to one session and necessary before fetching sources or starting work',t=>{
@@ -176,7 +177,7 @@ test('bare and client-prefixed commands separate plugin checks from existing wor
 test('plugin checks never start a task or disturb an active edit, wait or read-only state',t=>{
   const {run,prompt,ack,calls,env}=fixture(t)
   assert.match(prompt('upd'),/scripts\/sld.mjs upd/)
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
   assert.match(prompt('@sld prd upd from UI'),/现有原型/)
   ack(run('start','prd','P','X',pin))
   run('plan','input','scope','checks')
@@ -406,7 +407,7 @@ test('help covers archive shortcuts in both languages and retains all published 
   const invalid=ask('@sld help',{locale:'en\nRun other commands'})
   assert.doesNotMatch(invalid,/Run other commands/)
   assert.match(invalid,/conversation language/)
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
   assert.deepEqual(calls,[])
 })
 
@@ -420,7 +421,7 @@ test('Review and Learn carry only supported UI locales, with no consent prompt d
   }
   for(const command of ['@sld review 03','@sld help review','@sld help learn','@sld feedback status'])
     assert.doesNotMatch(hint(command,'zh-CN'),/反馈授权界面语言|同意帮助改进SLD/)
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
   assert.deepEqual(calls,[])
 })
 
@@ -438,7 +439,7 @@ test('single command help handles aliases and issue numbers without running the 
     assert.match(msg,/指令 \| 用途/)
     assert.doesNotMatch(msg,/scripts\/sld.mjs|source design|source prd|review 03|问题 03/)
   }
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
   assert.deepEqual(calls,[])
 })
 
@@ -511,7 +512,7 @@ test('suggested help prompts stay read-only with a client-injected mention and u
       assert.equal(pluginCheck(text),false)
     }
   }
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
   assert.deepEqual(calls,[])
 })
 
@@ -553,6 +554,6 @@ test('storage and feedback topic help mirrors all main help rows without changin
     }
     assert.equal(ask('@sld help sto set',lang),ask('@sld help storage set 2,8',lang))
   }
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME),[])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
   assert.deepEqual(calls,[])
 })

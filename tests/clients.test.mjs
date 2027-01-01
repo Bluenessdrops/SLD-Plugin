@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import {baseline,card} from './ui-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -26,6 +27,7 @@ function temp(t){
 }
 function workspace(t){
   const root=temp(t),env={SLD_HOME:path.join(root,'state')}
+  chooseLocal(env)
   const book=path.join(root,'book')
   fs.mkdirSync(book)
   fs.writeFileSync(path.join(book,'AGENTS.md'),'Demo check')
@@ -134,6 +136,7 @@ test('Antigravity translates direct and lazy MCP tools and allows a stop after a
 
 test('[AGY-ONLY] Antigravity @mention, mcp_tool, transcript hydration, and PNG read_file gate',async t=>{
   const root=temp(t),env={SLD_HOME:path.join(root,'state')}
+  chooseLocal(env)
   const book=path.join(root,'book')
   const logsDir=path.join(root,'artifacts','.system_generated','logs')
   const artifactDir=path.join(root,'artifacts')

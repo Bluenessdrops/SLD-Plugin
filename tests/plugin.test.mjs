@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -79,6 +80,7 @@ test('no bundled knowledge',()=>{
 
 test('credentials, arbitrary URLs and unsafe paths are rejected',t=>{
   const {env,root}=fixture(t)
+  chooseLocal(env)
   for(const s of ['https://example.org/a/b','token@github.com/a/b','x/../y','a/b?secret','file:///tmp','x/..']){
     assert.throws(()=>cli(['configure',s],env,root),/OWNER\/REPO/)
   }
@@ -87,12 +89,13 @@ test('credentials, arbitrary URLs and unsafe paths are rejected',t=>{
   }
   assert.equal(safePath('docs/guide.md'),'docs/guide.md')
   assert.throws(()=>home({SLD_HOME:'relative'}))
-  assert.deepEqual(fs.readdirSync(root),[])
+  assert.deepEqual(fs.readdirSync(root),['user'])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
 })
 
 test('explicit request blocks early writes, leaving unrelated work alone',t=>{
   const {run,env,root}=fixture(t)
-  fs.mkdirSync(env.SLD_HOME)
+  chooseLocal(env)
   fs.writeFileSync(path.join(env.SLD_HOME,'profile.json'),'{}')
   const draft={tool_name:'mcp__figma__use_figma',tool_input:{description:'[SLD:draft] example'}}
   assert.deepEqual(run('UserPromptSubmit',{prompt:'hello'}),{})
@@ -110,7 +113,7 @@ test('explicit request blocks early writes, leaving unrelated work alone',t=>{
 
 test('an existing configuration is preserved',t=>{
   const {env,root}=fixture(t)
-  fs.mkdirSync(env.SLD_HOME)
+  chooseLocal(env)
   const profile=path.join(env.SLD_HOME,'profile.json')
   fs.writeFileSync(profile,'{}')
   assert.throws(()=>cli(['configure','example/docs'],env,root),/已有配置/)

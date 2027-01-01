@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import {verifiedHost} from './production-fixture.mjs'
 import {approve,initial,revision,propose,seen} from './prd-fixture.mjs'
 import {baseline} from './ui-fixture.mjs'
@@ -15,6 +16,7 @@ function setup(t,mode='extend',host){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'sld-rt-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const env={SLD_HOME:path.join(root,'local')}
+  chooseLocal(env)
   const id='a'.repeat(40),prd=mode==='prd'
   const simulated=verifiedHost(()=>JSON.parse(fs.readFileSync(pathsFor(root,'old',env).file)))
   const runAs=(who,...args)=>cli([...args,'--session='+who],env,root,()=>({root,id,prd}),undefined,{...simulated,...host})

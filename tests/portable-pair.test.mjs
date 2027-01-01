@@ -1,3 +1,4 @@
+import {chooseLocal} from './storage-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -14,6 +15,7 @@ function setup(t,kind='handoff'){
  const dir=p=>{const d=path.join(tmp,p);fs.mkdirSync(d);return d}
  const source=dir('project'),main=dir('main'),second=dir('second'),destination=dir('new-machine')
  const env={HOME:tmp,SLD_HOME:path.join(tmp,'state'),SLD_NO_UPDATE_CHECK:'1'}
+ chooseLocal(env)
  const scope={account:'local',mode:'general',project:'canvas',kind}
  const job={id:'job-12',state:'pending',requires:['cache/progress.dat']}
  const request={...scope,base:null,files:[],operations:[job]}
@@ -205,6 +207,7 @@ test('packaging uses the host cache and removes only this run’s scratch direct
 // Fresh recipient: no publisher state, no legacy index and no editor open.
 function recipient(x,copy){
  const cwd=x.destination,env={HOME:x.tmp,SLD_HOME:path.join(x.tmp,'receiver'),SLD_NO_UPDATE_CHECK:'1'},host={}
+ chooseLocal(env)
  if(copy){
    fs.copyFileSync(copy.guide,path.join(cwd,'guide.md'))
    if(copy.project)fs.copyFileSync(copy.project,path.join(cwd,'project.zip'))
@@ -237,7 +240,7 @@ test('fresh copy in an empty workspace starts reading the selected brief and eve
  assert(list.includes('resume pair '+r.version))
  assert(!list.includes('当前目录没有进行中的任务')&&!list.includes('中间决定'))
  assert.deepEqual(fs.readdirSync(y.cwd).sort(),['guide.md','project.zip'])
- assert(!fs.existsSync(y.env.SLD_HOME))
+ assert.deepEqual(fs.readdirSync(y.env.SLD_HOME),['portable'])
  const open=y.select(r.version)
  assert.throws(()=>y.run('continue'),/先完成阅读/)
  assert.match(open,/项目甲/)
