@@ -37,7 +37,7 @@ const ask=prompt=>event({hook_event_name:'UserPromptSubmit',prompt}).additionalC
 const stop=()=>event({hook_event_name:'Stop'})
 try{
  fs.mkdirSync(drive,{recursive:true})
- console.log('SLD 0.19.3 · 验收包 2 · 临时目录模拟两个设备，不使用个人项目和真实云盘。')
+ console.log('SLD 0.20.0 · 验收包 2 · 临时目录模拟两个设备，不使用个人项目和真实云盘。')
  node(entry,['sync','set','general','folder',drive],writer)
  const raw={goal:'SLD 临时验收样本',done:'保留原文',next:'- [ ] 🔴 原待办 A\n- [ ] 🔴 原待办 B\n- [ ] 🔴 原待办 C',
    constraints:'仅修改这份临时样本。',refs:'无外部引用'}

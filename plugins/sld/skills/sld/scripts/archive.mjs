@@ -1,5 +1,8 @@
-// Device-local archive. Read only an explicitly selected lineage and approved files.
-// A single atomic catalogue update commits the report and the exact hidden IDs.
+// One project, across workflows. The portable index is published after its contents.
+import {archivePlan,packageIndex,packArchive,packageDetail,restoreArchive,openPackage} from './vault.mjs'
+import {readMain} from './main-handoff.mjs'
+import {ledger} from './projects.mjs'
+import {sharedProjects,projectHistory} from './sync.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
@@ -64,13 +67,14 @@ function intact(env,e){
   return ok(p.report,e.reportHash)&&ok(p.data,e.recordHash)&&e.files.every(f=>ok(blob(env,f.sha256),f.sha256))
 }
 function detail(env,e){
+  if(e.sharedOnly&&e.packaged)return packageDetail(env,e)
   if(e.sharedOnly)return {...e,available:false,report:null,record:null,attachments:[],links:[],
     summary:'归档状态来自同步目录。复盘和附件保留在归档设备上。'}
   const p=paths(env,e.id)
   const attachments=e.files.map(f=>({...f,copy:blob(env,f.sha256),available:ok(blob(env,f.sha256),f.sha256),
     original:exists(path.join(e.cwd,f.path))?'本地路径存在，版本待核对':'本地材料缺失'}))
   return {id:e.id,project:e.project,workflow:e.workflow??null,version:e.version,at:e.at,title:e.title,summary:e.summary,release:e.release,
-    report:ok(p.report,e.reportHash)?p.report:null,record:ok(p.data,e.recordHash)?p.data:null,
+    packaged:!!e.packaged,report:ok(p.report,e.reportHash)?p.report:null,record:ok(p.data,e.recordHash)?p.data:null,
     attachments,links:e.links,gaps:e.gaps,receipt:e.receipt,feedback:'仅本机，未提交',cleanup:e.cleanup,
     undoUntil:e.cleanup==='retained'?e.undoUntil:null,undo:!!e.undo}
 }
@@ -86,8 +90,8 @@ function inventory(env,db,input){
   const items=groupsFound.slice((page-1)*10,page*10).map((group,i)=>{
     const current=group[0]
     return {number:i+1,title:current.title,summary:current.summary,project:current.project,
-      versions:group.map(({id,at,release,version,workflow})=>({id,at,release,version,workflow:workflow??null})),available:!current.sharedOnly&&intact(env,current),
-      originals:current.sharedOnly?'仅同步归档状态':fs.existsSync(current.cwd)&&current.files.every(f=>exists(path.join(current.cwd,f.path)))?'路径存在':'本地材料缺失'}
+      versions:group.map(({id,at,release,version,workflow})=>({id,at,release,version,workflow:workflow??null})),available:current.packaged||(!current.sharedOnly&&intact(env,current)),
+      originals:current.packaged?'已保存工程清单':current.sharedOnly?'仅同步归档状态':fs.existsSync(current.cwd)&&current.files.every(f=>exists(path.join(current.cwd,f.path)))?'路径存在':'本地材料缺失'}
   })
   return {page,total:groupsFound.length,items}
 }
@@ -291,9 +295,10 @@ function expire(env,db){
 export function maintainArchives(env){
   return locked(env,db=>expire(env,db))
 }
-export function browse(env,input={}){
+export function browse(env,input={},cwd=process.cwd()){
   const db=archiveIndex(env),warnings=[]
-  const shared=sharedArchives(env,warnings)
+  const packages=packageIndex(env,warnings)
+  const shared=[...packages,...sharedArchives(env,warnings).filter(e=>!packages.some(x=>x.id===e.id))]
   for(const row of shared){
     const local=db.entries.find(e=>e.id===row.id)
     if(!local)db.entries.push(row)
@@ -310,16 +315,40 @@ export function browse(env,input={}){
     check(e,'未找到归档版本。')
     return e
   }
-  if(!input.action)return detail(env,find(db))
+  const selected=find(db)
+  if(input.action==='restore'||input.action==='reactivate'||(input.action==='continue'&&selected.packaged)){
+    const saved=packages.find(e=>e.id===selected.id)
+    check(saved,'此版本只有旧版归档，请先在原设备补全。')
+    if(input.action==='continue')text(input.checked)
+    return restoreArchive(env,cwd,saved,input.action!=='restore')
+  }
+  if(!input.action){
+    const portable=packages.find(e=>e.id===selected.id)
+    return detail(env,portable&&!selected.sharedOnly&&!intact(env,selected)?portable:selected)
+  }
   check(!find(db).sharedOnly,'仅同步归档状态，请在保留原始复盘的设备操作。')
   return locked(env,data=>{
     const e=find(data)
-    if(input.action==='sync'){
+    if(input.action==='sync'||input.action==='pack'){
       check(intact(env,e)&&!e.undo&&e.covered.length,'请先核对归档原件和范围。')
-      const {head}=read(paths(env,e.id).data)
-      check(hash(head)===e.headStamp,'归档记录异常。')
-      check(publishArchiveState(env,e,head),'请选择原断点所在同步目录。')
-      if(!e.shared){e.shared=true;commit(env,data)}
+      if(packages.some(p=>p.id===e.id))return {id:e.id,head:e.head,synced:true,repeated:true}
+      const record=read(paths(env,e.id).data)
+      check(hash(record.head)===e.headStamp,'归档记录异常。')
+      const group=groupHistory(env,record.head)
+      const history=[...new Map([...record.history,...group.history].map(r=>[r.id,r])).values()]
+      const materials=archivePlan(env,history,e.files)
+      check(!materials.missing.length,'请补齐历史资料 '+materials.missing.join('、'))
+      const full={...record,history,materials,mainDocuments:mainDocuments(env,group.project,history)}
+      full.analysis=analyze(full)
+      const entry={...e,project:group.project,covered:history.map(r=>r.id),
+        gaps:e.gaps.filter(x=>!x.startsWith('目录只在本机')&&!x.startsWith('同步目录仅保存'))}
+      const plan=hash([entry.id,entry.covered,materials,full.mainDocuments])
+      if(!input.confirm)return {id:e.id,confirm:plan,project:group.project,versions:history.length,files:e.files.length}
+      check(input.confirm===plan,'归档范围已变更，请重新预览。')
+      const original=fs.readFileSync(paths(env,e.id).report,'utf8')
+      packArchive(env,entry,full,original,f=>fs.readFileSync(blob(env,f.sha256)))
+      Object.assign(e,{packaged:true,project:entry.project,covered:entry.covered,gaps:entry.gaps})
+      commit(env,data)
       return {id:e.id,head:e.head,synced:true}
     }
     let result
@@ -329,7 +358,8 @@ export function browse(env,input={}){
       check(hash(record.head)===e.headStamp,'归档记录异常。')
       archiveSources(env,record.head.mode,record.head.id)
       e.undo=stamp()
-      if(e.shared||shared.some(x=>x.id===e.id))check(publishArchiveState(env,e,record.head),'请恢复原同步位置。')
+      if(e.packaged)restoreArchive(env,cwd,e,true,false)
+      else if(e.shared||shared.some(x=>x.id===e.id))check(publishArchiveState(env,e,record.head),'请恢复原同步位置。')
       e.cleanup='cancelled'
       result=detail(env,e)
     }else if(input.action==='continue'){
@@ -347,32 +377,81 @@ export function browse(env,input={}){
     return result
   })
 }
+function groupHistory(env,head){
+  const groups=['general','design','prd'].map(mode=>{
+    const db=ledger(env,mode)
+    const tasks=new Map(db.tasks)
+    for(const row of sharedProjects(env,mode)){
+      check(!tasks.has(row.task)||tasks.get(row.task)===row.projectId,'项目归属冲突，请先核对。')
+      tasks.set(row.task,row.projectId)
+    }
+    return {mode,tasks}
+  })
+  const project=groups.find(x=>x.mode===head.mode).tasks.get(head.task)||head.task
+  const history=[]
+  for(const {mode,tasks} of groups){
+    const scope=new Set([...tasks].filter(([,id])=>id===project).map(([task])=>task))
+    if(mode===head.mode)scope.add(head.task)
+    if(!scope.size)continue
+    const versions=projectHistory(env,mode,scope)
+    for(const task of scope)check(versions.some(v=>v.task===task),'项目的子断点未完整到达。')
+    const ancestors=new Set(versions.flatMap(r=>r.parents))
+    check(!versions.some(r=>!ancestors.has(r.id)&&r.pending),'子断点仍有未决写入。')
+    history.push(...versions)
+  }
+  return {project,history:history.sort((a,b)=>a.at.localeCompare(b.at)||a.id.localeCompare(b.id))}
+}
+function mainDocuments(env,project,history){
+  const documents=[]
+  for(const mode of new Set(history.map(r=>r.mode))){
+    const main=readMain(env,mode,project)
+    check(main.status!=='unavailable','项目主文暂不可用。')
+    if(main.manifest&&main.markdown)documents.push({mode,version:main.version,status:main.status,
+      manifest:main.manifest,markdown:main.markdown})
+  }
+  return documents
+}
 function prepare(env,cwd,s,input,db){
   const mode=input.mode||(s.mode==='prd'?'prd':s.mode?'design':'general')
   const id=input.head||s.portable?.id
-  const {head,history:batch,local}=archiveSources(env,mode,id)
+  const {head,local}=archiveSources(env,mode,id)
+  const {project:group,history:batch}=groupHistory(env,head)
   const relative=path.relative(fs.realpathSync(cwd),fs.realpathSync(home(env)))
   check(path.isAbsolute(relative)||relative==='..'||relative.startsWith('..'+path.sep),'归档目录需独立于项目，请核对本机 SLD 数据位置。')
   check(!s.active||!s.reviewOnly,'只读任务不能封存。')
   check(!s.active||s.portable?.id===id,'不能在当前活动任务中封存其他项目。')
   const parent=db.entries.find(e=>e.branches?.includes(head.task))
-  const project=parent?.project||head.task
-  const prior=db.entries.filter(e=>e.project===project).at(-1)
-  if(prior)check(ok(paths(env,prior.id).data,prior.recordHash),'上次归档记录缺失或损坏，请先恢复。')
-  const previous=prior?read(paths(env,prior.id).data):null
+  const project=parent?.project||group
+  const prior=[...packageIndex(env),...db.entries].filter(e=>e.project===project).sort((a,b)=>a.at.localeCompare(b.at)).at(-1)
+  if(prior&&!prior.sharedOnly)check(ok(paths(env,prior.id).data,prior.recordHash),'上次归档记录缺失或损坏，请先恢复。')
+  const previous=prior?.sharedOnly?openPackage(env,prior).data:prior?read(paths(env,prior.id).data):null
   const history=[...new Map([...(previous?.history||[]),...batch].map(r=>[r.id,r])).values()]
   const gaps=[]
   if(batch.length<head.parents.length+1)gaps.push('部分早期版本只有索引，无法重建正文。')
-  if(!local)gaps.push('同步目录仅保存已覆盖版本的归档状态，复盘与附件留在本机。')
   if(parent&&parent!==prior)gaps.push('基于较早归档继续，本次分支来源 '+parent.id)
   const approved=files(cwd,input.files)
-  const referenced=[...new Map(batch.flatMap(r=>r.relay?.files||[]).map(f=>[f.sha256,f])).values()]
-  const missing=referenced.filter(r=>!approved.some(f=>f.sha256===r.sha256))
-  if(missing.length)gaps.push('未独立备份，保留原断点　'+missing.map(f=>f.path).join('、'))
+  const materials=archivePlan(env,history,approved)
+  const documents=mainDocuments(env,project,history)
+  const missing=materials.missing
+  for(const doc of documents)for(const f of doc.manifest.files||[]){
+    if(!f.sha256)continue
+    if(!approved.some(a=>a.sha256===f.sha256)&&!materials.versions.some(v=>
+      v.files.some(x=>x.digest===f.sha256||x.reference===f.sha256)))missing.push('项目主文引用 '+f.path)
+  }
+  if(missing.length)gaps.push('未独立备份，保留原断点　'+missing.join('、'))
   const sources=collect(env,s,head,[...new Set(history.map(r=>r.task))],input.cards||[],previous)
   if(sources.candidates.length)gaps.push('同文件有 '+sources.candidates.length+' 张未确认归属的卡片，未纳入。')
   if(input.gaps)gaps.push(...input.gaps.map(text))
-  const record={head,history,...sources,assessment:input.assessment?text(input.assessment):'有效性与改进建议待复核。'}
+  const included=new Set([head.mode+'|'+head.product+'|'+head.file])
+  for(const r of history){
+    const key=r.mode+'|'+r.product+'|'+r.file
+    if(included.has(key)||!r.file)continue
+    included.add(key)
+    const related=collect(env,{},r,history.filter(x=>x.mode===r.mode).map(x=>x.task),[])
+    sources.cards.push(...related.cards)
+    sources.lessons.push(...related.lessons)
+  }
+  const record={head,history,materials,mainDocuments:documents,...sources,assessment:input.assessment?text(input.assessment):'有效性与改进建议待复核。'}
   check(!/https?:\/\/[^"\\\s]*(?:[?&](?:access_token|token|sig|signature|key|x-amz-[^=]*|auth|password)=|[^/?"\s]+@)/i.test(JSON.stringify(record)),
     '历史资料含临时授权链接或登录信息，请先核对安全副本。')
   record.analysis=analyze(record)
@@ -386,16 +465,18 @@ function prepare(env,cwd,s,input,db){
 export function archive(env,cwd,s,input={}){
   const run=db=>{
     const id=input.head||s.portable?.id
-    const saved=db.entries.findLast(e=>e.head===id&&!e.undo)
-    if(saved&&!(saved.cleanup==='protected'&&input.files?.length&&input.confirm!==saved.id)){
+    const packages=packageIndex(env)
+    const saved=[...packages,...db.entries].findLast(e=>e.head===id&&!e.undo&&!packages.some(p=>p.id===e.id&&p.undo))
+    if(saved&&!input.repack&&!(saved.cleanup==='protected'&&input.files?.length&&input.confirm!==saved.id)){
       check(!input.confirm||input.confirm===saved.id,'本版已有归档，请先查看留存版本。')
       return {...detail(env,saved),repeated:true}
     }
     const {entry,record,previous,key}=prepare(env,cwd,s,input,db)
     if(!input.confirm)return {confirm:key,head:id,release:entry.release,project:entry.project,summary:entry.summary,
-      title:entry.title,assessment:record.assessment,versions:record.history.length,files:entry.files,links:entry.links,issues:record.analysis.totals,
+      title:entry.title,assessment:record.assessment,versions:record.history.length,tasks:[...new Set(record.history.map(r=>r.task))],materials:record.materials.versions.reduce((n,v)=>n+v.files.length,0),missing:record.materials.missing,files:entry.files,links:entry.links,issues:record.analysis.totals,
       candidates:record.candidates,gaps:entry.gaps,covered:entry.covered.length,cleanupBytes:entry.pairs.reduce((n,x)=>n+x.bytes,0)}
     check(input.confirm===key,'版本、资料或范围已变化，重新预览。')
+    check(!record.materials.missing.length,'存在未封存的文件或历史版本，请先补齐，原项目保持活动。')
     const final=paths(env,key)
     const p=paths(env,hash([key,randomUUID()]))
     directory(p.dir)
@@ -422,7 +503,10 @@ export function archive(env,cwd,s,input={}){
     }else fs.renameSync(p.dir,final.dir)
     check(intact(env,e),'归档回读不完整，保留全部断点。')
     e.undoUntil=new Date(Date.now()+period).toISOString()
-    e.shared=publishArchiveState(env,e,record.head)
+    if(e.covered.length){
+      packArchive(env,e,record,md,f=>fs.readFileSync(blob(env,f.sha256)))
+      e.packaged=true
+    }
     db.entries.push(e)
     commit(env,db)
     return {...detail(env,e),maintenance:expire(env,db)}

@@ -12,7 +12,8 @@ const commands=[
   ['grill me','通过逐项提问澄清需求和边界','Clarify requirements and scope through focused questions'],
   ['handoff','整理当前进度、决定和后续工作，供交接。Codex 桌面端用 @sld hf 追加，换行列出待办后确认','Prepare progress, decisions and next steps for a handoff. In desktop Codex, use @sld hf append followed by one task per line and confirm'],
   ['resume','查找中断任务或交接摘要，核对进度后接着做','Find unfinished tasks or handoffs, verify progress and continue'],
-  ['archive','封存当前项目并生成项目总复盘','Archive the current project and save a retrospective'],
+  ['materials','绑定项目资料或恢复某一版的工程文件','Bind project sources or restore a checkpoint into a new folder'],
+  ['archive','封存项目全部子断点、历史和资料并生成项目总复盘','Archive the current project and save a retrospective'],
   ['list archives','查看归档，在列表中选择版本或继续工作','Browse archives, inspect a version or continue from it'],
   ['storage','查看保存位置与推荐设置','View storage locations and suggestion settings'],
   ['storage check','立即重新评估存储方案，不改变设置','Reassess storage now without changing settings'],
@@ -77,7 +78,7 @@ export function commandTable(topic='',locale='en',translate){
       section(zh?'需求与原型':'Requirements and prototypes',line('prd',[],zh?'梳理或更新需求，编写 PRD 或绘制原型，可从断点继续':'Define or revise requirements, write a PRD, prototype or resume')),
       section(zh?'断点与接力':'Checkpoints and handoffs',line('handoff',['handoff','hf']),line('resume',['resume','res']),
         zh?'| 设置保存位置 | 直接说「SLD 配置同步」 |':'| Storage location | Say “SLD configure sync” |',
-        line('storage'),line('storage check'),line('storage setup'),line('storage set 2,8'),line('memory'),line('transfer')),
+        line('materials'),line('storage'),line('storage check'),line('storage setup'),line('storage set 2,8'),line('memory'),line('transfer')),
       section(zh?'复盘、学习与归档':'Review, learn and archive',line('review',['review','rev']),line('review xx'),
         line('learn'),line('archive',['archive','arc']),line('list archives',['list archives','list arc'])),
       section(zh?'外部资源':'External resources',zh?'| 收藏、学习或推荐 | 贴链接说「收藏这个 Skill」「学习这个项目」或「推荐给 SLD」 |':

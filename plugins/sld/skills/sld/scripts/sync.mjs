@@ -3,7 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import * as proto from './prototype.mjs'
-import {validateFiles,manifest,compareFiles} from './references.mjs'
+import {bindMaterials,snapshotMaterials,packageIndex,restoredHistory,materialHistory} from './vault.mjs'
+import {localSources,validateFiles,manifest,compareFiles} from './references.mjs'
 import {home} from './source.mjs'
 import {github,verify,repository,partitioned} from './memory.mjs'
 
@@ -194,7 +195,11 @@ function outputFolder(cfg,m,r,create){
 }
 export function sharedProjects(env,m){
   const cfg=config(env,m),root=treeRoot(cfg)
-  return root?treeEntries(root,m):[]
+  const rows=root?treeEntries(root,m):[]
+  for(const {record,projectId,name} of restoredHistory(env,m)){
+    if(!rows.some(row=>row.task===record.task))rows.push({task:record.task,projectId,name})
+  }
+  return rows
 }
 function folder(cfg,m,init=false){
   let p=cfg.path
@@ -438,7 +443,7 @@ function device(env){
   return read(p)
 }
 // Build only from explicit business fields. The complete local state never leaves SLD_HOME.
-export function generalRelay(env,pack,from,proof,committed){
+export function generalRelay(env,pack,from,proof,committed,scope){
   // Link only an explicitly selected live head. Similar titles can refer to different projects.
   const parent=from?lookup(env,'general',from,true):null
   if(parent){
@@ -453,9 +458,10 @@ export function generalRelay(env,pack,from,proof,committed){
     s.portable={id:parent.id,parents:parent.parents}
   }
   if(parent)lookup(env,'general',parent.id,true)
+  if(scope)bindMaterials(env,scope.cwd,'general',s.lineage||s.id,scope.roots)
   const dir=snapshot(env,s)
   committed?.(s.lineage||s.id)
-  return ['普通交接已保存 '+path.join(dir,'handoff.md'),'版本 '+s.portable.id,reminders(s),
+  return ['普通交接已保存 '+path.join(dir,'handoff.md'),'版本 '+s.portable.id,reminders(s),...(s.materialGaps?.length?['资料尚缺 '+s.materialGaps.join('、')]:[]),
     cfg.ambiguous?'目标不一致，仅本地。可用 sync set general 单独指定。':
     cfg.path?'同步目标 '+path.join(outputFolder(cfg,'general',{task:s.lineage||s.id,product:s.product},false),s.portable.id+'.md'):
     cfg.binding?'同步目标 '+cfg.binding.repository:'仅本地'].join('\n')
@@ -480,6 +486,13 @@ export function snapshot(env,s,localOnly=false){
     parents:prev?[...prev.parents,prev.id]:[]}
   const r=validate({...body,id:digest(body)},m)
   check(uuid(s.id),'任务标识异常')
+  if(!localOnly&&cfg.type==='github'&&r.relay?.files?.length)
+    throw Error('GitHub 摘要同步不能封存工程，请先配置可写的目录。')
+  if(!localOnly&&cfg.type!=='github'){
+    const gaps=snapshotMaterials(env,r,localSources(r.relay?.files))
+    if(gaps.length)s.materialGaps=gaps
+    else delete s.materialGaps
+  }
   const dir=path.join(root(env),m,s.id)
   write(path.join(dir,'checkpoint.json'),r)
   write(path.join(dir,'handoff.md'),markdown(r))
@@ -618,7 +631,12 @@ export function archived(env,warnings=[],only){
   for(const e of sharedArchives(env,warnings,only)){
     if(!byId.get(e.id)?.undo)byId.set(e.id,e)
   }
-  return new Set([...byId.values()].flatMap(e=>e.undo?[]:e.covered))
+  for(const e of packageIndex(env,warnings))byId.set(e.id,e)
+  const states=new Map()
+  for(const e of [...byId.values()].sort((a,b)=>a.at.localeCompare(b.at))){
+    for(const id of e.covered)states.set(id,!e.undo)
+  }
+  return new Set([...states].filter(([,hide])=>hide).map(([id])=>id))
 }
 function catalog(env,api,only,allLocal=false){
   const records=new Map(),warnings=[]
@@ -681,6 +699,7 @@ function catalog(env,api,only,allLocal=false){
       }
     }
   }catch(e){warnings.push(m+' 无法完整读取 '+e.message)}
+  for(const {record} of restoredHistory(env,only,warnings))records.set(record.id,record)
   const previous=new Set()
   for(const r of records.values())for(const id of r.parents)previous.add(r.task+id)
   const hidden=allLocal?new Set():archived(env,warnings,only)
@@ -891,7 +910,16 @@ export function sync(env,args,s,api=github){
     return [mode,cfg.type,cfg.inherited?'继承':cfg.ambiguous?'目标不一致，仅本地':'',cfg.path||cfg.binding?.repository||'',cfg.type==='local'?'':'待同步 '+pending(queue(env,cfg)).length].join(' ')
   }).join('\n')
 }
-export {markdown as checkpointText}
+export {markdown as checkpointText,validate as validateCheckpoint}
+export function projectHistory(env,mode,tasks){
+  const cfg=config(env,mode)
+  check(cfg.type!=='github'&&primaryStatus(env,mode)==='ready','项目中有无法访问的工作流。')
+  const {records,warnings}=catalog(env,undefined,mode,true)
+  check(!warnings.length,'项目历史存在未下载或损坏的版本。')
+  if(cfg.path)check(!pending(queue(env,cfg)).some(n=>tasks.has(read(path.join(queue(env,cfg),n)).task)),'项目仍在同步。')
+  const list=[...records.values()].filter(r=>tasks.has(r.task))
+  return [...new Map([...list,...materialHistory(env,mode,tasks)].map(r=>[r.id,r])).values()]
+}
 
 // C1. Reuse the version-1 reader, de-duplication and archive policy. Do not turn
 // listing identities into a network request, update check, queue flush or takeover.

@@ -2,6 +2,7 @@ import {choose,previewRules,recall,usage,usageText} from './experience.mjs'
 import {archive,browse} from './archive.mjs'
 import * as ui from './ui-check.mjs'
 import * as proto from './prototype.mjs'
+import {bindMaterials,restoreCheckpoint} from './vault.mjs'
 import {sealFiles,bindFile,compareFiles,requireFiles} from './references.mjs'
 import {acceptanceText,checkResult,missingCheck,repair,priorities} from './acceptance.mjs'
 import {safeMainText,appendTasks,appendDestination,primaryStatus,storageState,recoveryWarning,archived,historyText,reminders,inheritTasks,generalRelay,independentCheckpoint,relay,relayText,snapshot,flush,sync,discover,lookup} from './sync.mjs'
@@ -103,6 +104,7 @@ function transaction(loc,run){
         }catch{ s.syncError=true }
       }
       saveState(loc,s)
+      if(!s.syncError&&s.materialGaps?.length&&typeof result==='string'&&!result.includes('资料尚缺'))return result+'\n资料尚缺 '+s.materialGaps.join('、')
       if(s.syncError&&typeof result==='string')return result+'\n本机任务已保存，断点导出失败，请检查摘要和同步目录。'
       if(loc.env&&s.portable&&typeof result!=='string')flush(loc.env,undefined,true)
     }
@@ -544,7 +546,7 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
     const loc=pathsFor(cwd,sid,env)
     const task=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
     const requestedMode=['route','source','resume','start','memory'].includes(operation)?subcommand:
-      ['project','main','rules','sync'].includes(operation)?standalone[2]:undefined
+      ['project','main','rules','sync','materials'].includes(operation)?standalone[2]:undefined
     const mode=['prd','general','design'].includes(requestedMode)?requestedMode:
       operation==='start'?'design':operation==='relay'?'general':task.active?domain(task):
       ['source','route'].includes(operation)?task.route?.mode==='prd'?'prd':'design':'general'
@@ -554,6 +556,14 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
       return firstStorage(env,loc,sid,host,languageOf(host),follow,mode)
     }
     if(state!=='ready')return '请检查同步目录或主存储设置。原操作已暂停，未切换到本机。'
+  }
+  if(operation==='materials'){
+    const [,,mode,id,end]=standalone
+    ensure(!host?.readOnly&&['general','prd','design'].includes(mode),'请指定可写工作区与工作流。')
+    if(subcommand==='restore'&&standalone.length===4)return JSON.stringify(restoreCheckpoint(env,cwd,mode,id))
+    ensure(subcommand==='bind'&&end==='-'&&standalone.length===5,'materials bind 模式 版本 - 或 materials restore 模式 版本')
+    const record=lookup(env,mode,id,true)
+    return JSON.stringify(bindMaterials(env,cwd,mode,record.task,JSON.parse(fs.readFileSync(0,'utf8'))))
   }
   if(standalone[0]==='sync'&&standalone[1]==='advice'){
     ensure(standalone.length===3&&standalone[2]==='-','sync advice - 只读估算传输。')
@@ -800,7 +810,10 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
     const tail=cmd==='list'?params.slice(1):params
     ensure((cmd==='archive'||a==='archives')&&(tail.length===0||tail.length===1&&tail[0]==='-'),'archive 或 list archives，附加参数从标准输入读取。')
     const input=tail.length?JSON.parse(fs.readFileSync(0,'utf8')):{}
-    if(cmd==='list')return JSON.stringify(browse(env,input))
+    if(cmd==='list'){
+      ensure(!host?.readOnly||!input.action,'只读会话不能更改归档。')
+      return JSON.stringify(browse(env,input,cwd))
+    }
     if(from)input.head=from
     const run=s=>{
       const saved=archive(env,cwd,s,input)
@@ -1372,6 +1385,11 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
       catch{throw Error('交接摘要需要有效 JSON')}
       if(!s.active&&from&&!host?.continuation&&data?.files)
         throw Error('普通续存自动继承原引用，请移除 files 字段。')
+      const scope=data?.materials===undefined?undefined:{cwd,roots:data.materials}
+      if(scope){
+        ensure(Array.isArray(scope.roots)&&!host?.readOnly&&!s.recovering,'请核对资料目录和当前权限。')
+        delete data.materials
+      }
       const pack=relay(a,sealFiles(cwd,data))
       if(s.active&&s.recovering){
         ensure(!from,'制作任务沿用当前项目，请勿附加普通交接版本。')
@@ -1384,6 +1402,7 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
         // A portable source or an unbound import has no writable local parent.
         // Store a separate local lineage without claiming a read or touching the source.
         if(chosen?.pair||chosen?.waiting||(!selected&&from&&!host?.continuation)){
+          ensure(!scope,'独立草稿不能修改原工程的资料绑定。')
           const origin=from||selected
           if(from&&!chosen?.pair)lookup(env,'general',from,true)
           ensure(!selected||origin===selected,'来源版本不符，请核对当前选择。')
@@ -1394,10 +1413,10 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
           return result
         }
         const parent=from||selected
-        if(!parent)return generalRelay(env,pack,undefined,undefined,committed)
+        if(!parent)return generalRelay(env,pack,undefined,undefined,committed,scope)
         ensure(/^[0-9a-f]{64}$/.test(parent),'需要完整父版本。')
         const dir=path.join(home(env),'relay-v2',parent)
-        const request=hash(JSON.stringify([loc.dir,parent,pack]))
+        const request=hash(JSON.stringify([loc.dir,parent,pack,scope]))
         return transaction({dir,file:path.join(dir,'receipt.json'),lock:path.join(dir,'write.lock')},op=>{
           if(op.request===request){
             lookup(env,'general',op.version,true)
@@ -1410,7 +1429,7 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
           const standalone=selected===parent&&!stillSelected&&!pack.files
           const review=standalone?checkpointReview(env,cwd,sid,selection,parent,pack,s):checked(parent,'relay',pack)
           if(review.status==='syncing')return '同步中'
-          const res=generalRelay(env,pack,parent,(r,outgoing)=>r.id===parent&&outgoing===pack&&review.current()&&(!stillSelected||stillSelected()),committed)
+          const res=generalRelay(env,pack,parent,(r,outgoing)=>r.id===parent&&outgoing===pack&&review.current()&&(!stillSelected||stillSelected()),committed,scope)
           const version=res.match(/版本 ([a-f0-9]{64})/)[1]
           Object.assign(op,{request,version,result:res})
           if(selected){
@@ -1421,11 +1440,12 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
         })
       }
       ensure(!from,'制作任务沿用当前项目，请勿附加普通交接版本。')
+      if(scope)bindMaterials(env,cwd,domain(s),s.lineage||s.id,scope.roots)
       s.relay=inheritTasks(s.relay,pack)
       s.checkpoint=s.relay.data.next
       if(s.portable)delete s.portable.tag
       const dir=snapshot(env,s)
-      return '已生成本机交接 '+path.join(dir,'handoff.md')+'\n版本 '+s.portable.id+'。请核对接收端，原任务保留。\n'+reminders(s)
+      return (s.materialGaps?.length?'资料尚缺 '+s.materialGaps.join('、')+'\n':'')+'已生成本机交接 '+path.join(dir,'handoff.md')+'\n版本 '+s.portable.id+'。请核对接收端，原任务保留。\n'+reminders(s)
     }
     if(cmd==='checkpoint'){
       if(!a){

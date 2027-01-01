@@ -71,7 +71,7 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 ## 归档
 
-`archive` 或 `arc` 封存当前项目，按 [归档与项目总复盘](runtime.md) 先核对范围、生成本机总复盘。暂时离开用 handoff。查询 `list archives` 或 `list arc` 只显示列表，用户选定后再展示详情。浏览不归档、不接管、不清理。列表中继续工作需用户明确选择，并重新核对现场。
+`archive` 或 `arc` 封存当前项目，按 [归档与项目总复盘](runtime.md) 按项目 ID 收齐各子断点、历史、主文、复盘及资料，归档后可查阅、恢复副本或重新激活。暂时离开用 handoff。查询 `list archives` 或 `list arc` 只显示列表，用户选定后再展示详情。浏览不归档、不接管、不清理。列表中继续工作需用户明确选择，并重新核对现场。
 
 ## 复盘
 
@@ -110,7 +110,7 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 ## 私有项目资料与记忆
 
-用户要项目交接、查看历史、阶段复盘或归纳时读[记忆操作](memory.md)。复盘针对已做的工作，视觉评审仍按设计流程。只读咨询不写档，PRD 用 memory prd，设计用 memory design，禁止跨模式读取。配置跨设备恢复、导出接力文件或 SLD resume 先读 [断点同步](runtime.md)，使用 sync 和 resume。旧版 transfer 保留。本机存储也须明确选择。仅在用户选定外部同步方式后开启明文自动同步。
+用户要项目交接、查看历史、阶段复盘或归纳时读[记忆操作](memory.md)。复盘针对已做的工作，视觉评审仍按设计流程。只读咨询不写档，PRD 用 memory prd，设计用 memory design，禁止跨模式读取。保存断点时将明确的项目资料和工程目录纳入快照。配置资料范围、还原文件、跨设备恢复、导出接力文件或 SLD resume 先读 [断点同步](runtime.md)，使用 sync 和 resume。旧版 transfer 保留。本机存储也须明确选择。仅在用户选定外部同步方式后开启明文自动同步。
 
 ## 来源和边界
 

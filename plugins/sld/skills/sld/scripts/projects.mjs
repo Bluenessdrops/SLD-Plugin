@@ -46,7 +46,7 @@ function validateEntry(project){
 }
 const number=n=>String(n).padStart(12,'0')+'.json'
 // Rebuild from immutable changes. A broken chain must never look like an empty registry.
-function ledger(env,mode){
+export function ledger(env,mode){
   const dir=folder(env,mode)
   const files=fs.existsSync(dir)?fs.readdirSync(dir).filter(n=>!/^\.tmp-[a-f0-9-]+$/.test(n)).sort():[]
   const projects=new Map(),events=new Map(),last=new Map()

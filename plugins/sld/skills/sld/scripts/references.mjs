@@ -21,7 +21,7 @@ export function validateFiles(rows,sealed=true){
   }
   return true
 }
-function observe(cwd,name,role){
+function observe(cwd,name,role,copy=false){
   ensure(safeName(name),'仅允许明确授权的项目内相对路径。')
   let file=fs.realpathSync(cwd)
   for(const segment of name.split('/')){
@@ -40,8 +40,8 @@ function observe(cwd,name,role){
     while((n=fs.readSync(fd,buffer,0,buffer.length,null))){
       count+=n
       ensure(count<=limit,'文件超限')
-      if(role==='requirement')chunks.push(Buffer.from(buffer.subarray(0,n)))
-      else digest.update(buffer.subarray(0,n))
+      if(copy||role==='requirement')chunks.push(Buffer.from(buffer.subarray(0,n)))
+      if(role!=='requirement')digest.update(buffer.subarray(0,n))
     }
     ensure(count===stat.size&&fs.fstatSync(fd).mtimeMs===opened.mtimeMs,'文件正在变化')
     let text
@@ -50,7 +50,7 @@ function observe(cwd,name,role){
       ensure(text.trim()&&!text.includes('\0'),'必读原文需为非空 UTF-8 文本')
       digest.update(text)
     }
-    return {text,sha256:digest.digest('hex')}
+    return {text,sha256:digest.digest('hex'),bytes:copy?Buffer.concat(chunks):undefined}
   }finally{fs.closeSync(fd)}
 }
 function reason(e){
@@ -59,11 +59,30 @@ function reason(e){
   if(e.code)return '文件或编码不可读取'
   return e.message
 }
+// A received manifest never grants permission to open files on this machine.
+const authorized=new WeakMap()
+export function localSources(files){
+  const result=new Map()
+  for(const row of files||[]){
+    const cwd=authorized.get(row)
+    if(cwd){
+      const observed=observe(cwd,row.path,row.role,true)
+      ensure(observed.sha256===row.sha256,'引用在保存前已改变。')
+      result.set(row.path,observed.bytes)
+      result.cwd=cwd
+    }
+  }
+  return result
+}
 export function sealFiles(cwd,data){
   if(!data||data.files===undefined)return data
   validateFiles(data.files,false)
   return {...data,files:data.files.map(row=>{
-    try{return {...row,sha256:observe(cwd,row.path,row.role).sha256}}
+    try{
+      const sealed={...row,sha256:observe(cwd,row.path,row.role).sha256}
+      authorized.set(sealed,fs.realpathSync(cwd))
+      return sealed
+    }
     catch(e){throw Error(row.path+' '+reason(e)+'。请补齐或在 uncertain 中列明缺口。')}
   })}
 }
