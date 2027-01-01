@@ -70,29 +70,46 @@ export function patchTargets(command){
 }
 // Small literal read-only subset. No shell expansion, command substitution,
 // options that execute programs, redirection, user-supplied wrappers or stdin.
-function readCommand(command,scope){
- if(typeof command!=='string'||!command||/[\p{Cc}$`;&|<>()*?{}!\\~#]/u.test(command))return false
+const installedEntry=fileURLToPath(new URL('./sld.mjs',import.meta.url))
+const literal=(raw,value)=>raw==='"'+value+'"'||raw==="'"+value+"'"||(!value.includes(' ')&&raw===value)
+const windowsLiteral=(raw,value)=>/^[A-Za-z]:\\[\p{L}\p{M}\p{N}_./ +@\\-]+$/u.test(value)&&
+ (literal(raw,value)||literal(raw,value.replaceAll('\\','/')))
+function localFile(file){
+ try{return fs.realpathSync(file)===file&&fs.lstatSync(file).isFile()}catch{return false}
+}
+// The installation and file inspector are supplied by this module, never by the tool input.
+export function readCommand(command,scope,entry=installedEntry,inspect=localFile){
+ if(typeof command!=='string'||!command||/[\p{Cc}$`;&|<>()*?{}!~#]/u.test(command))return false
  const words=command.trim().split(/ +/)
  const bin=words.shift()
+ const windows=/^[a-z]:\\/i.test(entry)
+ if(windows&&scope&&scope.cwd===scope.root){
+  if(bin==='Get-Location')return !words.length
+  if(bin==='Get-Content'){
+   const match=/^Get-Content -LiteralPath (.+)$/.exec(command)
+   if(!match)return false
+   const root=path.win32.dirname(path.win32.dirname(entry))+'\\'
+   const raw=match[1],value=raw.replace(/^(['"])(.+)\1$/,'$2').replaceAll('/','\\')
+   if(!value.startsWith(root)||!/^(?:[\w-]+\.md|scripts\\[\w-]+\.mjs)$/.test(value.slice(root.length)))return false
+   return windowsLiteral(raw,value)&&inspect(value)
+  }
+ }
  if(bin==='pwd')return !words.length
  if(['cat','ls','head','tail','wc'].includes(bin)){
   const flags={cat:/^-[benstuv]+$/,ls:/^-[alAFhtr1]+$/,wc:/^-[clmw]+$/,head:/^-(?:n|\d+)$/,tail:/^-(?:n|\d+)$/}
   return words.every(w=>/^[\p{L}\p{M}\p{N}_./-]+$/u.test(w)&&(!w.startsWith('-')||flags[bin].test(w)||w==='--'))
  }
  // Never allow arbitrary node arguments or a lookalike entry point.
- const entry=fileURLToPath(new URL('./sld.mjs',import.meta.url))
  if(bin!=='node'||!scope||scope.cwd!==scope.root)return false
- // The exact entry may need shell quotes. Accept only literal arguments.
- const literal=(raw,value)=>typeof value==='string'&&/^[\p{L}\p{M}\p{N}_./ +@-]+$/u.test(value)&&
-   (raw==='"'+value+'"'||raw==="'"+value+"'"||(!value.includes(' ')&&raw===value))
+ const safeLiteral=(raw,value)=>/^[\p{L}\p{M}\p{N}_./ +@-]+$/u.test(value)&&literal(raw,value)
  const m=/^node (.+?) verify --from=([a-f0-9]{64}) (.+?)(?: --session=([a-zA-Z0-9_.:-]+))?$/.exec(command)
- if(!m||!literal(m[1],entry)||m[2]!==scope.version||(m[4]&&m[4]!==scope.session))return false
+ if(!m||!(windows?windowsLiteral(m[1],entry):safeLiteral(m[1],entry))||m[2]!==scope.version||(m[4]&&m[4]!==scope.session))return false
  // A receipt can advance local reading only. The CLI verifies the pending token.
  if(/^(?:read(?: [a-f0-9]{10})?|--status-json|incidents|diagnose|progress)$/.test(m[3]))return true
  const ref=/^R([1-9]\d?) (.+)$/.exec(m[3])
  if(!ref)return false
  const name=scope.refs?.[Number(ref[1])-1]
- return typeof name==='string'&&!name.startsWith('-')&&literal(ref[2],name)
+ return typeof name==='string'&&!name.startsWith('-')&&safeLiteral(ref[2],name)
 }
 const fsTool=/^mcp__filesystem__(read_file|read_text_file|read_multiple_files|list_directory|get_file_info|directory_tree|search_files)$/
 export function classify(e,scope){

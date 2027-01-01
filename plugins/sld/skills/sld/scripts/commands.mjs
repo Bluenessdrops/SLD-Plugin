@@ -10,7 +10,7 @@ const commands=[
   ['review xx','将 xx 换成问题编号，查询原因、改法和状态变化','Replace xx with the issue number to see the cause, fix and status history'],
   ['upd','查看当前版本、本机更新时间和摘要，有新版时选择是否更新','Check for SLD updates and confirm installation in this client. View the current version, local update time and release notes'],
   ['grill me','通过逐项提问澄清需求和边界','Clarify requirements and scope through focused questions'],
-  ['handoff','整理当前进度、决定和后续工作，供交接','Prepare progress, decisions and next steps for a handoff'],
+  ['handoff','整理当前进度、决定和后续工作，供交接。Codex 桌面端用 @sld hf 追加，换行列出待办后确认','Prepare progress, decisions and next steps for a handoff. In desktop Codex, use @sld hf append followed by one task per line and confirm'],
   ['resume','查找中断任务或交接摘要，核对进度后接着做','Find unfinished tasks or handoffs, verify progress and continue'],
   ['archive','封存当前项目并生成项目总复盘','Archive the current project and save a retrospective'],
   ['list archives','查看归档，在列表中选择版本或继续工作','Browse archives, inspect a version or continue from it'],

@@ -117,7 +117,7 @@ function storage(env,locale,scope,profile=storageState(env,true),storageObservat
     item[1]+=amount+advice
   }
   if(profile.configured)items.at(-1)[1]=pick(locale,'跳过，保留原设置','Skip and keep current settings')
-  const hint=copy.hint+pick(locale,' 工程文件可另选位置，设置后沿用。',' You may choose a separate project location. Your selection is remembered.')+' '+(scope==='all'?pick(locale,'适用于今后的设计、需求和普通交接。','Applies to future design, requirements and general handoffs.'):
+  const hint=copy.hint+pick(locale,' 工程文件默认跟随主位置，也可另选位置。云盘交接内容以明文保存。',' Cloud handoffs are saved in plain text. Project files follow this location unless you choose another. Your selection is remembered.')+' '+(scope==='all'?pick(locale,'适用于今后的设计、需求和普通交接。','Applies to future design, requirements and general handoffs.'):
     pick(locale,'设置范围 ','Applies to ')+scope)
   return {...panel('storage',locale,items,'',hint),scope,stamp:profile.stamp,
     drives:profile.drives.filter(x=>found.includes(x.type)).sort((a,b)=>a.path.localeCompare(b.path))}
@@ -160,6 +160,8 @@ export function promptPanel(env,session,kind,options={}){
   const {locale,scope,now=Date.now(),present}=options
   return locked(env,()=>{
     const p=kind==='storage'?storage(env,locale,scope,undefined,options.storageObservations):panel(kind,locale)
+    // Carry a fixed workflow name across follow-up panels, never a prompt or command line.
+    if(kind==='storage'&&['resume','handoff','design','prd'].includes(options.followUp))p.followUp=options.followUp
     return display(env,session,p,now,present,options.translate)
   })
 }
@@ -181,8 +183,9 @@ export function choosePanel(env,session,input,{now=Date.now(),present,translate,
     const card=currentPanel(env,session,now)
     check(card&&card.id===input?.id,message('stale',card?.locale||input?.locale||'zh-CN'))
     const {scope,drives,stamp,paths}=read(fileFor(env,session))
-    const {kind,locale}=card
-    const next=p=>({action:'panel',card:display(env,session,p,now,present,translate)})
+    const {kind,locale,followUp}=card
+    const after=followUp?{followUp}:{}
+    const next=p=>({action:'panel',card:display(env,session,{...p,...after},now,present,translate)})
     if(input.cancel===true){dismiss(env,session);return {action:'closed'}}
     const answer=typeof input.answer==='string'?input.answer.trim():''
     const matches=card.options.filter(o=>o.letter===answer.toUpperCase()||o.key===answer||o.text===answer)
@@ -201,7 +204,7 @@ export function choosePanel(env,session,input,{now=Date.now(),present,translate,
     }
     if(key==='skip'){
       if(!current.configured)deferStorage(env,now)
-      return {action:current.configured?'unchanged':'deferred'}
+      return {action:current.configured?'unchanged':'deferred',...after}
     }
     if(key==='other')return next({...panel('custom',locale,[['folder',pick(locale,'使用指定目录','Use the specified folder')]],
       pick(locale,'请选择已有目录','Choose an existing folder'),pick(locale,'请提供完整路径。','Provide the full path.')),stamp,scope})
@@ -225,7 +228,7 @@ export function choosePanel(env,session,input,{now=Date.now(),present,translate,
       if(displayLocale(locale)==='zh-CN')throw err
       throw Error(message('failed',locale,translate))
     }
-    return {action:'configured',scope,type,message:message('configured',locale,translate)}
+    return {action:'configured',scope,type,...after,message:message('configured',locale,translate)}
   })
 }
 export function storageControl(env,args,options){

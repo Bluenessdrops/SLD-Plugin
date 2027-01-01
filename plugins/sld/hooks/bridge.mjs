@@ -1,3 +1,4 @@
+import {confirmAppend} from './confirm-append.mjs'
 // Optional POSIX transport for a separate trusted local controller. The launcher
 // owns the isolated environment, the private socket and the user's actual
 // decisions. No listener starts on install. No raw commands cross the socket.
@@ -63,10 +64,14 @@ export async function startBridge(file,env,session,host){
  })
  return ()=>new Promise(resolve=>server.close(resolve))
 }
-export async function dispatch(e,env){
+// A trusted in-process launcher may supply its own continuation controller.
+// Never obtain it from event JSON, a filename, or the environment.
+export async function dispatch(e,env,generalHost){
  const file=env.SLD_WRITE_SOCKET
  if(!file||!['PreToolUse','PostToolUse'].includes(e.hook_event_name)||!e.session_id||
-   classify(e)!=='file'||!guardStore(env,e.session_id).read())return hook(e,env,{client:'codex'})
+   classify(e)!=='file'||!guardStore(env,e.session_id).read())return hook(e,env,{
+     client:'codex',generalHost,confirmAppend:file||generalHost?undefined:confirmAppend
+   })
  privateEndpoint(file,true)
  const id=randomUUID(),query=request(e),socket=net.createConnection(file)
  try{

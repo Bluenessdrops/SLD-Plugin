@@ -3,7 +3,7 @@ import path from 'node:path'
 import {tmpdir} from 'node:os'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classify,describe,digest} from '../plugins/sld/skills/sld/scripts/targets.mjs'
+import {classify,describe,digest,readCommand} from '../plugins/sld/skills/sld/scripts/targets.mjs'
 function prep(t){
  const root=fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(),'sld-path-')))
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
@@ -34,3 +34,29 @@ test('refuse hard links',t=>{
 })
 for(const command of ['cat a | tee b','cat a\nrm b','ls; touch b','head $(pwd)','cat a > b','node something.js','cat a && true'])
  test('shell has no grant '+JSON.stringify(command),()=>assert.equal(classify({tool_name:'Bash',tool_input:{command}}),'opaque'))
+
+test('Windows verification accepts only the installed entry and exact scope',()=>{
+ const root='C:\\Work',entry='C:\\User Files\\SLD\\scripts\\sld.mjs'
+ const version='a'.repeat(64)
+ const check=(cmd,cwd=root)=>readCommand(cmd,{root,cwd,version,session:'s',refs:['A 文档.md']},entry,
+  file=>[entry,'C:\\User Files\\SLD\\runtime.md'].includes(file))
+ for(const exe of [entry,entry.replaceAll('\\','/')]){
+  const prefix='node "'+exe+'" verify --from='+version+' '
+  const cmd=prefix+'read --session=s'
+  for(const op of ['read','read a123456789','--status-json','R1 "A 文档.md"'])assert(check(prefix+op+' --session=s'))
+  assert(!check(cmd,'other'))
+  for(const bad of [cmd+' | cat',cmd+' > out',cmd+'; pwd',cmd+'x',cmd.replace('sld.mjs','fake.mjs'),cmd.replace(version,'b'.repeat(64)),
+    prefix+'R1 "..\\A 文档.md"',prefix+'read --session=s --session=s',prefix+'read && echo ok'])assert(!check(bad),bad)
+  const content='Get-Content -LiteralPath "'+exe+'"'
+  assert(check(content))
+  assert(!check(content+' | more'))
+  assert(!check(content.replace('sld.mjs','..\\runtime.md')))
+  assert(!check(content.replace('sld.mjs','missing.mjs')))
+ }
+ assert(check('Get-Content -LiteralPath "C:\\User Files\\SLD\\runtime.md"'))
+ assert(check('Get-Location'))
+ assert(!check('Get-Location','other'))
+ assert(!check('Get-Content -LiteralPath C:\\other.md'))
+ assert(!check('Get-Content -LiteralPath C:\\other.md; pwd'))
+ assert(!readCommand('Get-Location',{root,cwd:root},'/Users/me/sld.mjs'))
+})

@@ -43,6 +43,20 @@ function config(env,m){
 export function cloudConfigured(env,mode){
   return ['icloud','onedrive','gdrive','dropbox','github'].includes(config(env,mode).type)
 }
+export function recoveryWarning(env){
+  for(const mode of modes){
+    const cfg=config(env,mode)
+    if(!cfg.path||cfg.type==='local'||cfg.type==='github')continue
+    try{
+      if(fs.realpathSync(cfg.path)===cfg.path&&fs.statSync(cfg.path).isDirectory()){
+        fs.accessSync(cfg.path,fs.constants.R_OK)
+        continue
+      }
+    }catch{}
+    return mode+' 保存目录不可用，请检查同步、账号和路径。当前只能列出可访问的项目。'
+  }
+  return ''
+}
 export function storageState(env,detect=false){
   const dir=root(env)
   const files=['design','prd','general','defaults'].map(k=>path.join(dir,k+'.json'))
@@ -214,6 +228,27 @@ function checklist(text=''){
   }
   return items
 }
+// Manual additions have no replace/delete semantics. Only new, open checklist
+// rows can precede the original text. Never resolve or reopen an existing item.
+export function appendTasks(previous,lines){
+  const key=text=>text.normalize('NFC').trim()
+  const seen=new Set([...checklist(previous.data.next).keys()].map(key))
+  const additions=[]
+  for(const raw of lines){
+    const line=raw.trim()
+    if(!line)continue
+    const text=line.replace(/^[-*]\s+\[ \]\s+/,'').replace(/^🔴\s+/u,'').trim()
+    check(text&&!/^(?:[-*]\s+)?\[.\]/u.test(text)&&!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)&&safeMainText(text),
+      '一次只追加未完成的纯文字待办，每行一项。请去掉控制字符或疑似凭据。')
+    if(seen.has(key(text)))continue
+    seen.add(key(text))
+    additions.push('- [ ] 🔴 '+text)
+  }
+  if(!additions.length)return null
+  const next=[...additions,previous.data.next].join('\n')
+  const pack=relay(previous.level,{...previous.data,next,...(previous.files?{files:previous.files}:{})})
+  return {additions,pack}
+}
 export function inheritTasks(previous,pack){
   if(!previous)return pack
   if(previous.files){
@@ -375,9 +410,16 @@ function publish(cfg,m,r){
   else write(file,r)
   write(path.join(dir,r.id+'.md'),markdown(r))
 }
-export function flush(env,api=github,foldersOnly=false){
+// A manual confirmation is limited to one local record and its configured
+// folder. Never drain other queues or contact a GitHub repository from a hook.
+export function appendDestination(env){
+  const cfg=config(env,'general')
+  check(cfg.type!=='github'&&!cfg.ambiguous,'请先核对普通交接的保存位置。人工追加只支持本机或已配置的同步目录。')
+  return {type:cfg.type,path:cfg.path||root(env),key:cfg.key}
+}
+export function flush(env,api=github,foldersOnly=false,onlyGeneral){
   const warnings=[]
-  for(const m of modes)try{
+  for(const m of onlyGeneral?['general']:modes)try{
     const cfg=config(env,m)
     if(cfg.type==='local'||foldersOnly&&cfg.type==='github')continue
     const dir=queue(env,cfg),files=pending(dir)
@@ -385,6 +427,7 @@ export function flush(env,api=github,foldersOnly=false){
     const base=cfg.type==='github'?repository(cfg.binding,api)+'portable/'+m+'/':null
     for(const n of files)try{
       const p=path.join(dir,n),r=validate(read(p),m)
+      if(onlyGeneral&&r.id!==onlyGeneral)continue
       if(base)upload(api,base,r)
       else publish(cfg,m,r)
       // Keep an acknowledgement by digest. A newer queued record must never be removed.

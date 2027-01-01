@@ -4,7 +4,19 @@
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
-## Start with SLD 0.19.0
+## Start with SLD 0.19.1
+
+On a new device, enter `@sld res` and choose the folder with your existing handoffs. SLD lists the projects after your choice. Cloud copies use plain text. Choose local storage to stop reminders or skip to decide later.
+
+With hooks enabled in desktop Codex on macOS or Windows, select and read a general handoff. Send the following as a single message, one new task per line.
+
+```text
+@sld hf append
+Check the attachments on the second device
+Retest offline recovery
+```
+
+Review the project, version, destination, materials and tasks in the system dialog. Check the box and confirm to prepend the new tasks while preserving the old text. Cancellation and timeout leave the parent intact. This works with local or synced folders. Managed sessions still require independent host approval.
 
 Use `@sld resume` to find a project. Select it to verify and restore a handoff in a separate folder and start reading the brief and required files. Interrupted tasks keep their progress references. SLD checks uncertain operations before any retry.
 

@@ -302,3 +302,64 @@ test('review help displays lowercase xx, while numeric commands retain the reque
   assert.match(ask('@sld rev 17'),/17/)
   assert.match(ask('@sld review 26'),/26/)
 })
+
+test('first recovery distinguishes local, deferred and offline storage',t=>{
+ for(const key of ['local','skip','other']){
+  const {ask,run,select,env,session,mkdir}=setup(t)
+  assert.match(run('res'),/断点保存在哪里/)
+  assert.match(ask('@sld res'),/明文保存/)
+  const result=select(currentPanel(env,session),key)
+  if(key==='other'){
+   const folder=mkdir('portable')
+   select(result.card,'folder',{folder})
+   fs.renameSync(folder,folder+'-offline')
+   assert.match(run('res'),/检查同步/)
+  }
+  assert.equal(storageState(env).configured,key!=='skip')
+  assert.doesNotMatch(ask('@sld hf'),/断点保存在哪里/)
+  assert.doesNotMatch(run('res'),/断点保存在哪里/)
+ }
+})
+
+test('res shows a synced project on the very turn a new user chooses the drive',t=>{
+ const x=setup(t),other=setup(t),cloud=x.mkdir('iCloudDrive')
+ other.run('sync','set','general','folder',cloud)
+ const project={goal:'共同接力样本',done:'完成第一项',next:'- [ ] 确认同步',refs:'无',constraints:'仅演示'}
+ const version=other.run('relay','standard',JSON.stringify(project)).match(/版本 ([a-f0-9]{64})/)[1]
+ assert.match(x.ask('@sld res'),/iCloud Drive/)
+ const listing=x.ask('A')
+ assert.match(listing,new RegExp(version))
+ assert.match(listing,/确认同步/)
+ assert.equal(currentPanel(x.env,x.session),null)
+ assert.doesNotMatch(x.ask('@sld res'),/断点保存在哪里/)
+})
+test('first recovery continues only after the account or custom folder is confirmed',t=>{
+ const x=setup(t)
+ x.mkdir('OneDrive - A')
+ const selected=x.mkdir('OneDrive - B')
+ x.ask('@sld resume')
+ assert.match(x.ask('OneDrive'),/OneDrive - B/)
+ assert(!storageState(x.env).configured)
+ assert.match(x.ask('B'),/已自动执行 resume/)
+ assert(x.run('sync','status').includes(fs.realpathSync(selected)))
+ const y=setup(t)
+ y.ask('@sld res')
+ assert.match(y.ask('other'),/完整路径/)
+ assert.match(y.ask(y.mkdir('my folder')),/已自动执行 resume/)
+})
+test('manual CLI selection returns the recovery listing only for a recovery request',t=>{
+ const x=setup(t)
+ x.run('res')
+ const id=currentPanel(x.env,x.session).id
+ const out=execFileSync(process.execPath,[script,'guide','choose','-','--session=one'],{
+   env:x.env,cwd:x.base,input:JSON.stringify({id,answer:'skip'})})
+ assert.match(JSON.parse(out).listing,/当前目录没有进行中的任务/)
+ assert(storageState(x.env).since)
+})
+for(const cmd of ['hf','design 修改样式','prd 写需求'])test('storage response never starts a write for '+cmd,t=>{
+ const x=setup(t)
+ assert.match(x.ask('@sld '+cmd),/断点保存在哪里/)
+ assert.match(x.ask('local'),/不将本次选择作为操作授权/)
+ assert.doesNotMatch(x.ask('@sld '+cmd),/断点保存在哪里/)
+ assert(!fs.existsSync(path.join(x.env.SLD_HOME,'portable','general')))
+})

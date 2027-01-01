@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import fs from 'node:fs'
+import {tmpdir} from 'node:os'
+import path from 'node:path'
+import {cli,hook} from '../plugins/sld/skills/sld/scripts/sld.mjs'
+import {lookup,projectHeads,appendTasks} from '../plugins/sld/skills/sld/scripts/sync.mjs'
+import {dispatch} from '../plugins/sld/hooks/bridge.mjs'
+import {reviewText} from '../plugins/sld/hooks/confirm-append.mjs'
+import {testHost} from './reading-fixture.mjs'
+
+// Test-only stand-in at the native presentation boundary. No real desktop
+// approval, account, profile, network or synchronization service is used.
+const accept=({challenge,digest})=>({challenge,digest})
+const request='@sld hf 追加\n01 位置\n02 阅读\n03 续存'
+function fixture(t,{attachment=false,folder=false,read=true}={}){
+ const root=fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(),'sld-owner-')))
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+ const env={HOME:root,SLD_HOME:path.join(root,'data'),SLD_SESSION_ID:'one',SLD_NO_UPDATE_CHECK:'1'}
+ const run=(...args)=>cli(args,env,root)
+ const target=path.join(root,'drive')
+ if(folder){
+  fs.mkdirSync(target)
+  run('sync','set','general','folder',target)
+ }else run('sync','set','general','local')
+ const raw={goal:'测试项目',done:'原文保持',next:'- [ ] 🔴 A\n- [ ] 🔴 B\n- [ ] 🔴 C\n- [x] D',
+   constraints:'不可替换',refs:'仅核对清单',attempts:'失败记录',reasons:'旧决定'}
+ const doc=path.join(root,'材料.md')
+ if(attachment){
+   fs.writeFileSync(doc,'材料'.repeat(1800)+'末尾纠正')
+   raw.files=[{path:'材料.md',role:'requirement',purpose:'测试'}]
+ }
+ const id=run('relay','full',JSON.stringify(raw)).match(/版本 ([a-f0-9]{64})/)[1]
+ const parent=lookup(env,'general',id,true)
+ let body=run('res',id)
+ const verify=(...args)=>run('verify','--from='+id,...args)
+ if(read){
+   if(attachment)verify('R1','材料.md')
+   for(let i=0;i<10;i++){
+    const token=body.match(/【尾码】.* read ([a-f0-9]{10})/)?.[1]
+    if(!token)break
+    body=verify('read',token)
+   }
+   assert(JSON.parse(verify('--status-json')).covered)
+ }
+ const entry={hook_event_name:'UserPromptSubmit',cwd:root,session_id:'one',turn_id:'now',prompt:request}
+ const send=(confirmAppend,extra={},opts={})=>hook({...entry,...extra},env,
+   {client:'codex',confirmAppend,...opts}).hookSpecificOutput?.additionalContext||''
+ const heads=()=>projectHeads(env,'general').heads.map(h=>h.id)
+ return {root,env,run,raw,parent,id,entry,send,heads,doc,target,verify}
+}
+test('explicit user review binds session, original, exact delta, references and folder; one successor only',t=>{
+ const x=fixture(t,{attachment:true,folder:true})
+ let called=0
+ const result=x.send(q=>{
+  called++
+  const text=reviewText(q)
+  for(const line of [x.target,x.id,x.parent.task,'原文保持','末尾纠正','不可替换','旧决定','材料.md','03 续存'])assert(text.includes(line),line)
+  assert.deepEqual(q.additions,['01 位置','02 阅读','03 续存'].map(a=>'- [ ] 🔴 '+a))
+  return accept(q)
+ },{prompt:request+'\nA\n- [ ] 🔴 03 续存\nD'})
+ assert.match(result,/已追加 3 项/)
+ assert.equal(called,1)
+ const id=result.match(/\n版本 ([a-f0-9]{64})/)[1]
+ const saved=lookup(x.env,'general',id,true)
+ assert.deepEqual(saved.parents,[x.id])
+ assert.equal(saved.task,x.parent.task)
+ assert.deepEqual(saved.relay,{...x.parent.relay,data:{...x.parent.relay.data,
+   next:'- [ ] 🔴 01 位置\n- [ ] 🔴 02 阅读\n- [ ] 🔴 03 续存\n'+x.raw.next}})
+ assert.deepEqual(lookup(x.env,'general',x.id),x.parent)
+ assert.match(x.send(()=>{called++;return null}),/未重复写入/)
+ assert.deepEqual(x.heads(),[id])
+ assert.equal(called,1)
+ const peer={...x.env,SLD_HOME:path.join(x.root,'peer')}
+ cli(['sync','set','general','folder',x.target],peer,x.root)
+ assert.deepEqual(lookup(peer,'general',id,true),saved)
+ const patch=hook({...x.entry,hook_event_name:'PreToolUse',tool_name:'exec_command',tool_input:{cmd:'echo hi > out'}},x.env,{client:'codex'})
+ assert.equal(patch.hookSpecificOutput.permissionDecision,'deny')
+})
+test('direct CLI and event JSON cannot grant themselves a write',t=>{
+ const x=fixture(t)
+ assert.throws(()=>x.run('hf','full',JSON.stringify(x.raw)),/缺独立范围与授权/)
+ assert.match(x.send(undefined,{approved:true,confirmAppend:accept,host:{readOnly:false}}),/未连接系统确认/)
+ assert.equal(JSON.parse(x.verify('--status-json')).writePermission,false)
+ assert.deepEqual(x.heads(),[x.id])
+})
+test('a missing receipt blocks the dialog',t=>{
+ const x=fixture(t,{read:false})
+ let asked=false
+ assert.match(x.send(()=>{asked=true}),/未读完/)
+ assert(!asked)
+ assert.deepEqual(x.heads(),[x.id])
+})
+for(const [name,decision] of [
+ ['cancel',()=>null],['reject stale confirmation',q=>({...accept(q),challenge:'old'})],
+ ['reject altered payload',q=>({...accept(q),digest:'changed'})],
+ ['no desktop',()=>{throw Error('no desktop')}],['event reply only',()=>true]
+])test(name+' leaves the selected parent intact',t=>{
+ const x=fixture(t)
+ assert.doesNotMatch(x.send(decision),/已追加/)
+ assert.deepEqual(x.heads(),[x.id])
+ assert.match(x.send(accept),/已追加 3 项/)
+})
+for(const [name,change] of [
+ ['interrupt',x=>hook({...x.entry,hook_event_name:'Interrupt'},x.env,{client:'codex'})],
+ ['another turn',x=>hook({...x.entry,prompt:'stop',turn_id:'other'},x.env,{client:'codex'})],
+ ['changed folder',x=>x.run('sync','set','general','local')],
+ ['changed source',x=>fs.writeFileSync(x.doc,'已替换')],
+ ['missing source',x=>fs.unlinkSync(x.doc)]
+])test('recheck after review blocks '+name,t=>{
+ const x=fixture(t,{attachment:true,folder:true})
+ let called=false
+ const result=x.send(q=>{called=true;change(x);return accept(q)})
+ assert(called)
+ assert.doesNotMatch(result,/已追加/)
+ assert.deepEqual(x.heads(),[x.id])
+})
+test('a new sibling saved by another device during confirmation wins',t=>{
+ const x=fixture(t,{folder:true})
+ const peer={...x.env,SLD_HOME:path.join(x.root,'another'),SLD_SESSION_ID:'two'}
+ cli(['sync','set','general','folder',x.target],peer,x.root)
+ let newer
+ const result=x.send(q=>{
+  newer=cli(['hf','full',JSON.stringify({...x.raw,done:'peer'}),'--from='+x.id],peer,x.root,undefined,undefined,testHost(peer))
+  return accept(q)
+ })
+ assert.match(result,/版本已变化/)
+ assert.deepEqual(x.heads(),[newer.match(/版本 ([a-f0-9]{64})/)[1]])
+})
+test('other sessions, stale selections, subagents and readonly hooks cannot prompt',t=>{
+ const x=fixture(t)
+ let called=0
+ fs.mkdirSync(x.target)
+ for(const e of [{session_id:'two'},{cwd:x.target},{agent_type:'subagent'},{prompt:'@sld hf 追加'},{prompt:'@sld hf 追加 text'}])
+   x.send(()=>called++,e)
+ x.send(()=>called++,{},{readOnly:true})
+ x.send(()=>called++,{},{viaSkill:true})
+ assert.equal(called,0)
+ assert.deepEqual(x.heads(),[x.id])
+})
+test('no credential, hidden control, checked-off or oversized rows',t=>{
+ const x=fixture(t)
+ for(const v of ['- [x] done','token=example','hidden\u202ehello','x'.repeat(12000)])
+   assert.throws(()=>appendTasks(x.parent.relay,[v]))
+ assert.equal(appendTasks(x.parent.relay,['A','B','D']),null)
+})
+
+test('in-process controller uses the live continuation gate, with no downgrade on rejection',async t=>{
+ const x=fixture(t,{attachment:true})
+ const host=testHost(x.env)
+ const before=host.continuation.snapshot
+ const send=async()=> (await dispatch(x.entry,x.env,host)).hookSpecificOutput.additionalContext
+ host.continuation.snapshot=q=>({...before(q),approved:{action:'relay',payload:{changed:true}}})
+ assert.match(await send(),/action_denied/)
+ assert.deepEqual(x.heads(),[x.id])
+ host.continuation.snapshot=q=>({...before(q),retained:undefined})
+ assert.match(await send(),/retention_unknown/)
+ assert.deepEqual(x.heads(),[x.id])
+ host.continuation.snapshot=before
+ assert.match(await send(),/宿主核准后已追加 3 项/)
+ assert.match(host.chunks.map(x=>x.text).join(''),/末尾纠正/)
+ assert.deepEqual(lookup(x.env,'general',x.heads()[0]).relay.files,x.parent.relay.files)
+})
+test('a managed socket does not fall back to a standalone dialog',async t=>{
+ const x=fixture(t)
+ const result=await dispatch({...x.entry,generalHost:{approved:true}},{...x.env,SLD_WRITE_SOCKET:'unavailable'})
+ assert.match(result.hookSpecificOutput.additionalContext,/未连接系统确认/)
+ assert.deepEqual(x.heads(),[x.id])
+})
+
+test('a later turn invalidates a managed review even if the provider retains the old context',async t=>{
+ const x=fixture(t)
+ const host=testHost(x.env),review=host.continuation.review
+ host.continuation.review=q=>{
+  hook({...x.entry,hook_event_name:'Interrupt'},x.env,{client:'codex'})
+  return review(q)
+ }
+ const out=await dispatch(x.entry,x.env,host)
+ assert.match(out.hookSpecificOutput.additionalContext,/会话已变化/)
+ assert.deepEqual(x.heads(),[x.id])
+})
+test('the append does not publish another queued handoff',t=>{
+ const x=fixture(t,{folder:true})
+ const history=path.join(x.target,'SLD','general','history')
+ const moved=x.target+'-offline'
+ fs.renameSync(x.target,moved)
+ const other=cli(['relay','standard',JSON.stringify({goal:'private',done:'a',next:'b',refs:'c',constraints:'d'})],
+   {...x.env,SLD_SESSION_ID:'unrelated'},x.root).match(/版本 ([a-f0-9]{64})/)[1]
+ fs.renameSync(moved,x.target)
+ assert.match(x.send(accept),/已追加 3 项/)
+ assert(!fs.existsSync(path.join(history,other+'.json')))
+ assert(!fs.existsSync(path.join(history,other+'.md')))
+})
+test('a changed selection during confirmation cannot borrow this approval',t=>{
+ const x=fixture(t)
+ const other=cli(['relay','standard',JSON.stringify({goal:'other',done:'a',next:'b',refs:'c',constraints:'d'})],
+   {...x.env,SLD_SESSION_ID:'other'},x.root).match(/版本 ([a-f0-9]{64})/)[1]
+ const result=x.send(q=>{x.run('res',other);return accept(q)})
+ assert.match(result,/会话已变化/)
+ assert.deepEqual(new Set(x.heads()),new Set([x.id,other]))
+})
