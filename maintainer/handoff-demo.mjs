@@ -19,7 +19,9 @@ for(const k of ['SystemRoot','WINDIR','TEMP','TMP','TMPDIR','LANG','LC_ALL','__C
  if(process.env[k])env[k]=process.env[k]
 const writer={...env,SLD_HOME:path.join(root,'writer-state')}
 function node(script,args,profile=env,input=''){
- const r=spawnSync(process.execPath,[script,...args],{env:profile,cwd:root,input,encoding:'utf8',timeout:195000})
+ const stages=review&&script===hook&&process.platform==='win32'
+ const r=spawnSync(process.execPath,[script,...args],{env:profile,cwd:root,input,encoding:'utf8',timeout:195000,
+   stdio:['pipe','pipe',stages?'inherit':'pipe']})
  if(r.error)throw r.error
  assert.equal(r.status,0,r.stderr)
  return r.stdout
@@ -35,7 +37,7 @@ const blocked=cmd=>event({hook_event_name:'PreToolUse',tool_name:'exec_command',
  tool_input:{cmd,workdir:root}}).permissionDecision==='deny'
 try{
  fs.mkdirSync(drive,{recursive:true})
- console.log('SLD 离线验收 · 临时目录模拟两个设备，不使用个人项目和真实云盘。')
+ console.log('SLD 0.19.1 · 验收包 2 · 临时目录模拟两个设备，不使用个人项目和真实云盘。')
  node(entry,['sync','set','general','folder',drive],writer)
  const raw={goal:'SLD 临时验收样本',done:'保留原文',next:'- [ ] 🔴 原待办 A\n- [ ] 🔴 原待办 B\n- [ ] 🔴 原待办 C',
    constraints:'仅修改这份临时样本。',refs:'无外部引用'}
@@ -63,15 +65,16 @@ try{
  assert(blocked('echo blocked > another.txt'))
  console.log('✓ 完整逐段阅读。钩子拒绝错误会话、管道和普通写命令。')
  if(review){
+   if(process.platform==='win32')console.log('Windows 窗口启动共 4 步。若没有弹窗，请记下最后一步和提示。')
    console.log('请核对弹窗中的三条新增待办。勾选后点「确认追加」测试保存，点「取消」测试放弃。')
    const prompt='@sld hf 追加\n01 保存位置\n02 Windows 阅读\n03 续存确认'
    const result=ask(prompt)
-   if(result.includes('未取得本次人工确认')){
+   if(result.startsWith('已取消本次追加')){
      assert.deepEqual(projectHeads(env,'general').heads.map(h=>h.id),[id])
      console.log('✓ 已取消，原版本未变。重新运行可测试确认。')
-   }else if(result.includes('系统确认窗口不可用')||result.includes('系统确认窗口超时')){
+   }else if(result.startsWith('人工追加未确认成功')){
      assert.deepEqual(projectHeads(env,'general').heads.map(h=>h.id),[id])
-     console.log('未完成人工验收，原版本未变。请在有交互窗口的桌面重新运行。')
+     console.log('未完成人工验收，原版本未变。'+result)
      process.exitCode=2
    }else{
      assert.match(result,/已追加 3 项/,result)

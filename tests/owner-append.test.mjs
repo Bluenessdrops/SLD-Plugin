@@ -6,12 +6,36 @@ import path from 'node:path'
 import {cli,hook} from '../plugins/sld/skills/sld/scripts/sld.mjs'
 import {lookup,projectHeads,appendTasks} from '../plugins/sld/skills/sld/scripts/sync.mjs'
 import {dispatch} from '../plugins/sld/hooks/bridge.mjs'
-import {reviewText} from '../plugins/sld/hooks/confirm-append.mjs'
+import {reviewText,macChoice,windowsLaunch} from '../plugins/sld/hooks/confirm-append.mjs'
 import {testHost} from './reading-fixture.mjs'
 
 // Test-only stand-in at the native presentation boundary. No real desktop
 // approval, account, profile, network or synchronization service is used.
 const accept=({challenge,digest})=>({challenge,digest})
+test('macOS accepts the string return codes observed from AppKit only with a checked, complete view',()=>{
+ for(const button of ['1001',1001]){
+  for(const on of ['1',1])assert.equal(macChoice(button,on,true),'confirmed')
+  for(const off of ['0',0,undefined,-1])assert.equal(macChoice(button,off,true),'unchecked')
+  assert.equal(macChoice(button,'1',false),'changed')
+ }
+ for(const button of ['1000',1000])assert.equal(macChoice(button,1,true),'cancel')
+ for(const code of ['1001x','',-1,null,undefined])assert.equal(macChoice(code,1,true),'unknown')
+})
+test('Windows uses a visible STA host and one line of data independent of pipe EOF',()=>{
+ const sample=JSON.stringify({title:'窗口',text:'第一行\n🔴 待办\n'.repeat(1000)})
+ const {exe,args,windowsHide,input}=windowsLaunch('C:\\Windows',sample)
+ assert.equal(exe,'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
+ assert.equal(windowsHide,false)
+ assert(args.includes('-STA'))
+ assert.equal(args[args.indexOf('-WindowStyle')+1],'Normal')
+ assert.equal(input,Buffer.from(sample).toString('base64')+'\n')
+ const script=Buffer.from(args.at(-1),'base64').toString('utf16le')
+ assert(!script.includes(sample))
+ assert(script.includes('[Console]::In.ReadLine()'))
+ assert(!script.includes('ReadToEnd'))
+ assert(script.includes('$form.Add_Shown'))
+ assert(script.includes('$form.ShowInTaskbar=$true'))
+})
 const request='@sld hf 追加\n01 位置\n02 阅读\n03 续存'
 function fixture(t,{attachment=false,folder=false,read=true}={}){
  const root=fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(),'sld-owner-')))
@@ -97,7 +121,9 @@ for(const [name,decision] of [
  ['no desktop',()=>{throw Error('no desktop')}],['review timeout',()=>{throw Error('系统确认窗口超时')}],['event reply only',()=>true]
 ])test(name+' leaves the selected parent intact',t=>{
  const x=fixture(t)
- assert.doesNotMatch(x.send(decision),/已追加/)
+ const result=x.send(decision)
+ assert.doesNotMatch(result,/已追加/)
+ assert.equal(result.startsWith('已取消本次追加'),name==='cancel')
  assert.deepEqual(x.heads(),[x.id])
  assert.match(x.send(accept),/已追加 3 项/)
 })

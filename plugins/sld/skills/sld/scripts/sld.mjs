@@ -1751,7 +1751,8 @@ function requestedAppend(env,{cwd,session_id:sid,turn_id:turn},lines,options){
   }
   const challenge=randomUUID(),started=performance.now()
   const response=confirm(structuredClone({scope:draft.scope,additions:draft.additions,digest,challenge}))
-  if(response?.challenge!==challenge||response?.digest!==digest)return '未取得本次人工确认，原断点不变。'
+  if(response===null)return '已取消本次追加，原断点不变。'
+  ensure(response?.challenge===challenge&&response?.digest===digest,'确认结果与本次追加不匹配，原断点不变。')
   const lineage=path.join(home(env),'relay-v2',version)
   // Take the same locks as relay only AFTER the window closes. Reread the
   // current head, bindings, files, session and storage before using the grant.
