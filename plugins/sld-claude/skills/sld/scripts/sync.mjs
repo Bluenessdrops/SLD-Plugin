@@ -549,8 +549,76 @@ export function archiveIndex(env){
   check(db.schema===1&&Array.isArray(db.entries)&&db.entries.every(e=>hash(e.id)&&uuid(e.project)&&Array.isArray(e.covered)&&e.covered.every(hash)),'归档目录损坏，先恢复目录。')
   return db
 }
-export function archived(env){
-  return new Set(archiveIndex(env).entries.flatMap(e=>e.undo?[]:e.covered))
+// Store only the disposition of an exact, already published lineage. Never
+// publish the local catalogue, review, working directory or cleanup authority.
+function archiveLocations(cfg,mode){
+  if(!cfg.path||['github','local','unset'].includes(cfg.type))return []
+  const tree=treeRoot(cfg)
+  return tree?treeEntries(tree,mode):[{folder:folder(cfg,mode)}]
+}
+function markerDirectory(row,create=false){
+  const dir=path.join(row.folder,'archives')
+  if(!fs.existsSync(dir)){
+    if(!create)return
+    fs.mkdirSync(dir,{mode:0o700})
+  }
+  check(fs.lstatSync(dir).isDirectory()&&fs.realpathSync(dir)===dir,'归档状态目录异常。')
+  return dir
+}
+function markerEntry(row,mode,key,data){
+  check(data.schema===1&&hash(key)&&data.id===key&&data.workflow===mode&&hash(data.head)&&
+    uuid(data.task)&&(!row.task||row.task===data.task)&&data.project===(row.projectId||data.task)&&
+    Number.isSafeInteger(data.version)&&data.version>0&&Number.isFinite(Date.parse(data.at))&&
+    (data.undo===null||Number.isFinite(Date.parse(data.undo))),'归档标记无效。')
+  const head=validate(read(path.join(row.folder,data.head+'.json')),mode)
+  check(head.id===data.head&&head.task===data.task,'归档与断点不匹配。')
+  const lineage=new Set([...head.parents,head.id])
+  check(Array.isArray(data.covered)&&data.covered.includes(head.id)&&data.covered.every(id=>lineage.has(id)),'归档范围异常。')
+  return {id:key,workflow:mode,head:head.id,task:head.task,project:data.project,version:data.version,
+    at:data.at,undo:data.undo,covered:data.covered,title:row.name||head.product,sharedOnly:true}
+}
+export function sharedArchives(env,warnings=[],only){
+  const found=[]
+  for(const mode of only?[only]:modes)try{
+    const cfg=config(env,mode)
+    if(!cfg.path||!fs.existsSync(cfg.path))continue
+    if(cfg.inherited&&!treeRoot(cfg)&&!fs.existsSync(path.join(cfg.path,'SLD',mode)))continue
+    for(const row of archiveLocations(cfg,mode)){
+      const dir=markerDirectory(row)
+      if(!dir)continue
+      for(const name of names(dir).filter(n=>n.endsWith('.json')))try{
+        found.push(markerEntry(row,mode,name.slice(0,-5),read(path.join(dir,name))))
+      }catch{warnings.push(mode+' 归档状态不完整，请检查同步。')}
+    }
+  }catch{warnings.push(mode+' 归档状态目录不可用。')}
+  return found
+}
+export function publishArchiveState(env,e,head){
+  const mode=head.mode,cfg=config(env,mode)
+  check(primaryStatus(env,mode)==='ready','归档位置不可用，请先恢复原配置。')
+  if(cfg.type==='local'||!e.covered.length)return false
+  const row=archiveLocations(cfg,mode).find(r=>!r.task||r.task===head.task)
+  check(row&&head.id===e.head&&hash(e.id),'未找到原项目，未同步归档状态。')
+  const data={schema:1,id:e.id,workflow:mode,task:head.task,project:row.projectId||head.task,
+    head:head.id,covered:e.covered,version:e.version,at:e.at,undo:e.undo||null}
+  markerEntry(row,mode,e.id,data)
+  const file=path.join(markerDirectory(row,true),e.id+'.json')
+  if(fs.existsSync(file)){
+    const before=read(file)
+    markerEntry(row,mode,e.id,before)
+    check(digest({...before,undo:data.undo})===digest(data)&&(!before.undo||before.undo===data.undo),'归档状态已变化，请重新核对。')
+    if(before.undo===data.undo)return true
+  }
+  write(file,data)
+  check(digest(read(file))===digest(data),'归档状态回读失败。')
+  return true
+}
+export function archived(env,warnings=[],only){
+  const byId=new Map(archiveIndex(env).entries.map(e=>[e.id,e]))
+  for(const e of sharedArchives(env,warnings,only)){
+    if(!byId.get(e.id)?.undo)byId.set(e.id,e)
+  }
+  return new Set([...byId.values()].flatMap(e=>e.undo?[]:e.covered))
 }
 function catalog(env,api,only,allLocal=false){
   const records=new Map(),warnings=[]
@@ -615,7 +683,7 @@ function catalog(env,api,only,allLocal=false){
   }catch(e){warnings.push(m+' 无法完整读取 '+e.message)}
   const previous=new Set()
   for(const r of records.values())for(const id of r.parents)previous.add(r.task+id)
-  const hidden=allLocal?new Set():new Set(entries.flatMap(e=>e.undo?[]:e.covered))
+  const hidden=allLocal?new Set():archived(env,warnings,only)
   for(const id of hidden)records.delete(id)
   const heads=[...records.values()].filter(r=>!previous.has(r.task+r.id))
   const conflict=r=>heads.some(other=>other.task===r.task&&other.id!==r.id)
@@ -830,7 +898,7 @@ export {markdown as checkpointText}
 export function projectHeads(env,mode){
   check(modes.includes(mode),'请选择断点模式。')
   const {heads,records,warnings}=catalog(env,()=>{throw Error('项目预览只核对本机与同步目录。')},mode,true)
-  const hidden=archived(env)
+  const hidden=archived(env,warnings,mode)
   const visible=heads.filter(r=>!hidden.has(r.id))
   for(const r of visible)for(const id of r.parents){
     const parent=records.get(id)

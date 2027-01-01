@@ -11,7 +11,7 @@ import {archive,browse} from '../plugins/sld/skills/sld/scripts/archive.mjs'
 import {hook,cli,pathsFor} from '../plugins/sld/skills/sld/scripts/sld.mjs'
 import {reviewCard} from '../plugins/sld/skills/sld/scripts/review-card.mjs'
 import {learn} from '../plugins/sld/skills/sld/scripts/learn.mjs'
-import {archiveIndex,lookup,snapshot} from '../plugins/sld/skills/sld/scripts/sync.mjs'
+import {archiveIndex,lookup,snapshot,discover} from '../plugins/sld/skills/sld/scripts/sync.mjs'
 import {commandTable} from '../plugins/sld/skills/sld/scripts/commands.mjs'
 import {classify} from '../plugins/sld/skills/sld/scripts/router.mjs'
 const script=fileURLToPath(new URL('../plugins/sld/skills/sld/scripts/sld.mjs',import.meta.url))
@@ -337,4 +337,41 @@ test('shared private profile scopes actual PRD reviews, survives project deletio
   const body=fs.readFileSync(f.get({id:e.id}).report,'utf8')
   assert.match(body,/prd only/)
   assert.doesNotMatch(body,/design only/)
+})
+
+for(const tree of [false,true])test('shared archive survives reinstall, isolates siblings and propagates undo, project tree='+tree,t=>{
+  const f=setup(t),cloud=path.join(f.root,'drive')
+  fs.mkdirSync(cloud)
+  if(tree){
+    const root=path.join(cloud,'SLD','项目')
+    fs.mkdirSync(root,{recursive:true})
+    fs.writeFileSync(path.join(root,'layout.json'),'{"schema":1}')
+  }
+  f.run('sync','set','general','folder',cloud)
+  const parent=f.task('same name'),head=f.task('same name',parent),other=f.task('same name')
+  const e=f.seal({head,summary:'private review'})
+  const peer=setup(t)
+  peer.run('sync','set','general','folder',cloud)
+  const listing=discover(peer.env)
+  assert.equal(peer.run('resume','index').split('same name').length,2)
+  assert(!listing.includes(head)&&!listing.includes(parent)&&listing.includes(other))
+  assert.equal(peer.get().items[0].versions[0].id,e.id)
+  assert.equal(peer.get({id:e.id}).sharedOnly,true)
+  assert(!fs.existsSync(path.join(peer.env.SLD_HOME,'archives')))
+  assert.throws(()=>peer.get({id:e.id,action:'cleanup'}))
+  const record=archiveIndex(f.env).entries[0]
+  const location=tree?path.join(cloud,'SLD','项目','项目 ['+record.project+']','general',record.project):path.join(cloud,'SLD','general','history')
+  const marker=path.join(location,'archives',e.id+'.json')
+  const bytes=fs.readFileSync(marker,'utf8')
+  assert(!bytes.includes('private review')&&!bytes.includes(f.root))
+  fs.writeFileSync(marker,JSON.stringify({...JSON.parse(bytes),covered:[head,other]}))
+  assert(discover(peer.env).includes(other))
+  assert(peer.get().warnings.length)
+  fs.unlinkSync(marker)
+  assert(discover(peer.env).includes(head))
+  assert(f.get({id:e.id,action:'sync'}).synced)
+  assert(!discover(peer.env).includes(head))
+  f.get({id:e.id,action:'undo'})
+  assert(discover(peer.env).includes(head))
+  assert(peer.get({id:e.id}).undo)
 })

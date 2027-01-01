@@ -6,7 +6,7 @@ SLD checks handoff reading receipts, historical requirements and checkpoint owne
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
-## Start with SLD 0.19.2
+## Start with SLD 0.19.3
 
 On a new device, enter `@sld res` and choose the folder with your existing handoffs. SLD lists the projects after your choice. Cloud copies use plain text. SLD silently checks the primary storage location each time you start or resume work. If it is missing, choose a location to proceed. Cancelling pauses the request.
 
@@ -62,7 +62,7 @@ Describe the result you want, such as “Update the prototype from the approved 
 - **Handoffs** preserve progress, changes to requirements, decisions, open questions and file references. Review highlighted tasks, read the handoff and verify live files before resuming. Missing evidence remains unverified.
 - **Design checks** cover nested fixed sizes, narrow and wide layouts, text clipping, icon proportions and full rounding where applicable. Reviews flag recurring issues and regressions. Inspect the actual canvas before acceptance.
 - **Requirements** start with a draft prototype. Confirm changes in rounds and distinguish undecided items, placeholders and confirmed states.
-- **Reviews and archives** build on previous results. Use `review` to document issues and `learn` to propose reusable lessons. When work is complete, `archive` consolidates available history into a local retrospective and removes the project from the active list. Select it in `list archives` to continue. Back up source files separately from the local archive index.
+- **Reviews and archives** build on previous results. Use `review` to document issues and `learn` to propose reusable lessons. When work is complete, `archive` consolidates available history into a local retrospective and removes the project from the active list. Select it in `list archives` to continue. Archive and undo status follow the exact checkpoint versions in your synced folder. Devices running 0.19.3 or later can see the status after syncing. Reports and attachments stay on the original device.
 
 ## How SLD works
 
