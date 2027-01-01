@@ -1,4 +1,5 @@
 import {testHost} from './reading-fixture.mjs'
+import {verifiedHost} from './production-fixture.mjs'
 import {approve,initial,revision,propose,seen} from './prd-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,7 +20,7 @@ function fixture(t){
   fs.writeFileSync(path.join(root,'.plan.json'),JSON.stringify({base:['entry.md'],products:'products',records:[],notes:'notes',extras:{},packs:{board:[],review:[]}}))
   function machine(name){
     const env={HOME:root,SLD_HOME:path.join(root,name)}
-    const run=(...args)=>cli(args,env,root,()=>({root,id,prd:true}),undefined,['relay','hf'].includes(args[0])&&args.some(v=>v.startsWith('--from='))?testHost(env):undefined)
+    const run=(...args)=>cli(args,env,root,()=>({root,id,prd:true}),undefined,['relay','hf'].includes(args[0])&&args.some(v=>v.startsWith('--from='))?testHost(env):['round','decision'].includes(args[0])?verifiedHost():undefined)
     const start=(...args)=>run('start','prd','Example','F','board','--pin=prd:'+id,...args)
     const state=()=>JSON.parse(fs.readFileSync(pathsFor(root,'manual',env).file))
     return {env,run,start,state}
@@ -272,7 +273,14 @@ test('handoff tail and rules must be read before recovered, no summary-only unlo
   assert.match(text,/• 首项/)
   assert.match(text,/Q09 keep exceptions/)
   assert.throws(()=>b.run('recovered','已核对'),/尚未读完/)
-  assert.throws(()=>b.run('checkpoint','overwrite before reading'),/恢复核对/)
+  const before=b.state()
+  assert.match(b.run('checkpoint','overwrite before reading'),/另存本机会话的未核实进度/)
+  const progress=['hf','standard',JSON.stringify({goal:'g',done:'回读中断',next:'- [ ] 检查',constraints:'c',refs:'r'})]
+  const draft=b.run(...progress)
+  assert.match(draft,/另存本机会话的未核实进度/)
+  assert.equal(b.run(...progress),draft)
+  assert.match(b.run('checkpoint'),/回读中断/)
+  assert.deepEqual(b.state(),before)
   let received='',pages=0
   while(text.includes('【尾码】')){
     assert.throws(()=>b.run('recovered','ok'),/尚未读完/)

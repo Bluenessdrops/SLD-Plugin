@@ -371,7 +371,17 @@ export function generalRelay(env,pack,from,proof,committed){
     cfg.path?'同步目标 '+path.join(cfg.path,'SLD','general','history',s.portable.id+'.md'):
     cfg.binding?'同步目标 '+cfg.binding.repository:'仅本地'].join('\n')
 }
-export function snapshot(env,s){
+// An unbound source must never advance a guessed project or publish to a
+// configured remote. Give the local snapshot its own lineage and retain origin.
+export function independentCheckpoint(env,pack,origin){
+  check(hash(origin),'请核对来源版本。')
+  const s={id:randomUUID(),mode:'general',product:pack.data.goal.slice(0,72),file:'',source:{id:''},
+    stage:'handoff',rev:0,active:true,relay:pack,checkpoint:'独立断点，原交接版本 '+origin+'。接手时一并核对原交接。'}
+  const dir=snapshot(env,s,true)
+  return ['已另存本机独立断点 '+path.join(dir,'handoff.md'),'版本 '+s.portable.id,
+    '原交接 '+origin+' 保持不变。未合并或发布。',reminders(s)].join('\n')
+}
+export function snapshot(env,s,localOnly=false){
   const data=payload(s),m=data.mode,cfg=config(env,m)
   const tag=digest([cfg.key,data])
   if(s.portable?.tag===tag)return
@@ -383,7 +393,7 @@ export function snapshot(env,s){
   const dir=path.join(root(env),m,s.id)
   write(path.join(dir,'checkpoint.json'),r)
   write(path.join(dir,'handoff.md'),markdown(r))
-  if(cfg.type!=='local')write(path.join(queue(env,cfg),s.id+'.json'),r)
+  if(!localOnly&&cfg.type!=='local')write(path.join(queue(env,cfg),s.id+'.json'),r)
   s.portable={tag,id:r.id,parents:r.parents}
   return dir
 }
@@ -543,7 +553,7 @@ export function discover(env,api=github,grouped=new Set()){
   ].join(' · ')+'\n'+reminders(r,true))
   return [...new Set(warnings),...rows,rows.length?'仅显示可见版本，可能有同步延迟。先 sync show 模式 版本号，核对旧设备已停。':''].filter(Boolean).join('\n')
 }
-export function lookup(env,m,id,take=false,api=github){
+export function lookup(env,m,id,take=false,api=github,history){
   check(modes.includes(m)&&hash(id),'需要模式和完整断点版本号')
   const {heads,records,warnings,conflict}=catalog(env,api,m)
   const r=records.get(id)
@@ -556,6 +566,24 @@ export function lookup(env,m,id,take=false,api=github){
         '存在冲突，须核对所有分支并明确选择版本')
       return {...r,parents:[...new Set([...r.parents,...others.flatMap(x=>[...x.parents,x.id])])],
         pending:r.pending||others.some(x=>x.pending)}
+    }
+  }
+  // Only the selected lineage participates. Keep old wording separate from current decisions.
+  if(history&&m==='general'){
+    const seen=new Set()
+    for(const parent of r.parents){
+      const old=records.get(parent)
+      if(!old||old.task!==r.task){
+        history.push('历史版本暂不可核对 '+parent)
+        continue
+      }
+      for(const key of ['goal','constraints','reasons','quotes']){
+        const value=old.relay?.data[key]
+        if(!value||value===r.relay.data[key])continue
+        const line=fields[key]+'：'+value
+        if(!seen.has(line))history.push(parent.slice(0,12)+' '+line)
+        seen.add(line)
+      }
     }
   }
   return r

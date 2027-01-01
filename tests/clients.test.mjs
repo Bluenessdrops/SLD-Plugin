@@ -8,7 +8,8 @@ import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {install} from '../install.mjs'
 import {apply} from '../adapters/deepseek.mjs'
-import {cli} from '../plugins/sld/skills/sld/scripts/sld.mjs'
+import {verifiedHost} from './production-fixture.mjs'
+import {cli,pathsFor} from '../plugins/sld/skills/sld/scripts/sld.mjs'
 import {antigravity} from '../plugins/sld/hooks/antigravity.mjs'
 
 const project=fileURLToPath(new URL('../',import.meta.url))
@@ -35,10 +36,13 @@ function workspace(t){
   function task(msg){
     const session=msg.match(/--session=[a-z0-9-]+/)?.[0]
     assert.ok(session)
-    const run=(...args)=>cli([...args,session],env,root,()=>({root:book,id:'a'.repeat(40),public:true}))
+    const run=(...args)=>cli([...args,session],env,root,()=>({root:book,id:'a'.repeat(40),public:true}),undefined,verifiedHost(()=>JSON.parse(fs.readFileSync(pathsFor(root,session.slice(10),env).file))))
     return (...args)=>{
       const out=run(...args)
-      if(args[0]==='plan')baseline(run,env,{cwd:root,session_id:session.slice(10)},'TEST')
+      if(args[0]==='plan'){
+        baseline(run,env,{cwd:root,session_id:session.slice(10)},'TEST')
+        run('scope',JSON.stringify([card().spec]))
+      }
       return out
     }
   }
@@ -96,7 +100,7 @@ test('Antigravity recognizes unprefixed requests and answers without capturing d
   assert.match(ask('upd'),/检查插件/)
 })
 
-test('Antigravity translates direct and lazy MCP tools and stops once after a write',t=>{
+test('Antigravity translates direct and lazy MCP tools and allows a stop after a write',t=>{
   const {root,env,task}=workspace(t)
   function agy(hookEventName,overrides={}){
     return antigravity({hookEventName,conversationId:'conv',cwd:root,lastUserInput:'/sld demo',...overrides},env)
@@ -123,7 +127,7 @@ test('Antigravity translates direct and lazy MCP tools and stops once after a wr
   agy('PostToolUse',{toolCall:draft,result:'ok'})
   assert.match(run('status'),/v1/)
   assert.doesNotMatch(run('status'),/待核实/)
-  assert.equal(agy('Stop',{fullyIdle:true}).decision,'continue')
+  assert.deepEqual(agy('Stop',{fullyIdle:true}),{})
   assert.deepEqual(agy('Stop',{fullyIdle:true}),{})
   assert.equal(agy('PreToolUse',{toolCall:{name:'generate_image'}}).decision,'deny')
 })
@@ -153,7 +157,7 @@ test('[AGY-ONLY] Antigravity @mention, mcp_tool, transcript hydration, and PNG r
   assert.match(prdCtx,/source prd/)
   const session=prdCtx.match(/--session=[a-z0-9-]+/)?.[0]
   assert.ok(session)
-  const run=(...args)=>cli([...args,session],env,root,()=>({root:book,id:'a'.repeat(40),public:true}))
+  const run=(...args)=>cli([...args,session],env,root,()=>({root:book,id:'a'.repeat(40),public:true}),undefined,verifiedHost(()=>JSON.parse(fs.readFileSync(pathsFor(root,session.slice(10),env).file))))
   assert.match(run('route'),/source prd/)
   run('route','design')
 
@@ -304,7 +308,7 @@ test('DSH keeps native consent and target checks, including an ask decision',asy
   assert.match(run('status'),/v1/)
   await stop()
   await stop()
-  assert.equal(notices.length,1)
+  assert.equal(notices.length,0)
 })
 
 test('DSH blind review does not preload docs, native skill selection sets the session',async t=>{

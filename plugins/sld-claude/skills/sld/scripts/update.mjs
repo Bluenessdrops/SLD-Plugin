@@ -16,6 +16,10 @@ const sha=/^[a-f0-9]{40}$/
 function read(file){
   try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch{return {}}
 }
+// A marker belongs to this installation only. Never ship it in a release.
+export function trialInstall(){
+  return fs.existsSync(path.resolve(here,'../../../.sld-local-trial'))
+}
 export function localVersion(){
   if(path.basename(here)==='tools'){
     const entries=fs.existsSync(cache)?fs.readdirSync(cache).filter(x=>version.test(x)):[]
@@ -157,7 +161,7 @@ export function noteManualCheck(env,latest,install=codexInstall()){
   try{save(statePath(env,install,'checked'),{at:Date.now(),version:latest.version})}catch{}
 }
 export function backgroundCheck(env,install=codexInstall(),start=spawn,now=Date.now()){
-  if(!install||env.SLD_NO_UPDATE_CHECK==='1')return
+  if(trialInstall()||!install||env.SLD_NO_UPDATE_CHECK==='1')return
   let fd,lock
   try{
     const file=statePath(env,install,'checked')
@@ -178,7 +182,7 @@ export function backgroundCheck(env,install=codexInstall(),start=spawn,now=Date.
   finally{if(fd!==undefined){fs.closeSync(fd);try{fs.unlinkSync(lock)}catch{}}}
 }
 export function discoverPublic(env,at,install=codexInstall(),run=command){
-  if(!install||!Number.isSafeInteger(at))return
+  if(trialInstall()||!install||!Number.isSafeInteger(at))return
   const file=statePath(env,install,'checked')
   if(read(file).at!==at)return
   const url='https://raw.githubusercontent.com/'+repo+'/main/plugins/sld/plugin.json'

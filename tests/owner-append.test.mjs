@@ -99,14 +99,15 @@ test('explicit user review binds session, original, exact delta, references and 
  cli(['sync','set','general','folder',x.target],peer,x.root)
  assert.deepEqual(lookup(peer,'general',id,true),saved)
  const patch=hook({...x.entry,hook_event_name:'PreToolUse',tool_name:'exec_command',tool_input:{cmd:'echo hi > out'}},x.env,{client:'codex'})
- assert.equal(patch.hookSpecificOutput.permissionDecision,'deny')
+ assert.deepEqual(patch,{})
 })
-test('direct CLI and event JSON cannot grant themselves a write',t=>{
+test('a normal save does not require an owner dialog or grant event permissions',t=>{
  const x=fixture(t)
- assert.throws(()=>x.run('hf','full',JSON.stringify(x.raw)),/缺独立范围与授权/)
  assert.match(x.send(undefined,{approved:true,confirmAppend:accept,host:{readOnly:false}}),/未连接系统确认/)
- assert.equal(JSON.parse(x.verify('--status-json')).writePermission,false)
- assert.deepEqual(x.heads(),[x.id])
+ assert.equal(JSON.parse(x.verify('--status-json')).covered,true)
+ const id=x.run('hf','full',JSON.stringify(x.raw)).match(/版本 ([a-f0-9]{64})/)[1]
+ assert.deepEqual(lookup(x.env,'general',id,true).parents,[x.id])
+ assert.deepEqual(x.heads(),[id])
 })
 test('a missing receipt blocks the dialog',t=>{
  const x=fixture(t,{read:false})
@@ -224,4 +225,110 @@ test('a changed selection during confirmation cannot borrow this approval',t=>{
  const result=x.send(q=>{x.run('res',other);return accept(q)})
  assert.match(result,/会话已变化/)
  assert.deepEqual(new Set(x.heads()),new Set([x.id,other]))
+})
+
+test('serialized hard breaks trigger exactly one owner dialog, preserving paths',t=>{
+ const x=fixture(t)
+ const prompt=['@sld hf 追加\\','\\','读取 C:\\work\\','第二项'].join('\r\n')
+ let calls=0
+ const out=x.send(q=>{
+  calls++
+  assert.deepEqual(q.additions,['- [ ] 🔴 读取 C:\\work\\','- [ ] 🔴 第二项'])
+  return accept(q)
+ },{prompt})
+ assert.match(out,/已追加 2 项/)
+ assert.equal(calls,1)
+})
+test('pinned standalone save preserves tasks and attachments without claiming a read or granting edits',t=>{
+ const x=fixture(t,{folder:true,read:false,attachment:true})
+ const data={...x.parent.relay.data,next:'- [ ] 新工作',done:'本轮进度'}
+ const args=['relay','full',JSON.stringify(data),'--from='+x.id]
+ assert.equal(JSON.parse(x.verify('--status-json')).covered,false)
+ const result=x.run(...args)
+ const id=result.match(/版本 ([a-f0-9]{64})/)[1]
+ const saved=lookup(x.env,'general',id,true)
+ assert.deepEqual(saved.parents,[x.id])
+ assert.equal(saved.task,x.parent.task)
+ assert.deepEqual(saved.relay.files,x.parent.relay.files)
+ assert.match(saved.relay.data.next,/新工作[\s\S]*🔴 A[\s\S]*🔴 B[\s\S]*🔴 C/)
+ assert.equal(saved.relay.data.done,data.done)
+ assert.equal(x.run(...args),result)
+ assert.deepEqual(x.heads(),[id])
+ const peer={...x.env,SLD_HOME:path.join(x.root,'other')}
+ cli(['sync','set','general','folder',x.target],peer,x.root)
+ assert.deepEqual(lookup(peer,'general',id,true),saved)
+ const stop=hook({...x.entry,hook_event_name:'Stop'},x.env,{client:'codex'})
+ assert.deepEqual(stop,{})
+ assert.throws(()=>x.run('continue'),new RegExp(x.id))
+ assert.equal(JSON.parse(x.verify('--status-json')).covered,false)
+ const state=JSON.parse(x.run('verify','--from='+id,'--status-json'))
+ assert.equal(state.covered,false)
+ assert(!('writePermission' in state))
+ const denied=hook({...x.entry,hook_event_name:'PreToolUse',tool_name:'exec_command',tool_input:{cmd:'echo hi > out'}},x.env,{client:'codex'})
+ assert.deepEqual(denied,{})
+})
+test('standalone save validates the current parent and rejects sensitive fields',t=>{
+ const x=fixture(t)
+ const save=(env=x.env,host,data=x.raw,id=x.id)=>cli(['relay','full',JSON.stringify(data),'--from='+id],env,x.root,undefined,undefined,host)
+ assert.throws(()=>save(x.env,{readOnly:true}))
+ assert.throws(()=>save(x.env,undefined,{...x.raw,done:'password=example'}))
+ assert.throws(()=>save(x.env,undefined,x.raw,'0'.repeat(64)))
+ assert.deepEqual(x.heads(),[x.id])
+ save()
+ assert.throws(()=>save(x.env,undefined,{...x.raw,done:'stale'}))
+})
+
+test('a successor retains omitted historical constraints separately from current decisions',t=>{
+ const x=fixture(t,{folder:true,read:false})
+ const data={...x.parent.relay.data,constraints:'新增约束',reasons:'新决定'}
+ const id=x.run('relay','full',JSON.stringify(data),'--from='+x.id).match(/版本 ([a-f0-9]{64})/)[1]
+ const incoming=x.run('resume',id,'--session=next')
+ assert.match(incoming,/历史需求与纠正/)
+ assert.match(incoming,/不可替换/)
+ assert.match(incoming,/旧决定/)
+ assert.match(incoming,/新决定/)
+ assert.throws(()=>x.run('relay','full',JSON.stringify({...data,done:'迟到'}),'--from='+x.id))
+ assert.deepEqual(x.heads(),[id])
+})
+
+test('finishing a pinned parent after saving satisfies the reading check without changing the head',t=>{
+ const x=fixture(t,{folder:true,read:false})
+ const result=x.run('relay','full',JSON.stringify({...x.parent.relay.data,done:'进展'}),'--from='+x.id)
+ const id=result.match(/版本 ([a-f0-9]{64})/)[1]
+ const stop=()=>hook({...x.entry,hook_event_name:'Stop'},x.env,{client:'codex'})
+ assert.deepEqual(stop(),{})
+ assert.throws(()=>x.run('continue'),/必须逐段/)
+ let page=x.verify('read')
+ for(let i=0;i<10&&page.includes('【尾码】');i++)page=x.verify('read',page.match(/read ([a-f0-9]{10})/)[1])
+ assert.deepEqual(stop(),{})
+ assert.match(x.run('continue'),/可以续做/)
+ assert.deepEqual(x.heads(),[id])
+})
+
+test('an unbound session can save independently but cannot advance another session’s head',t=>{
+ const x=fixture(t,{folder:true})
+ const save=()=>x.run('relay','full',JSON.stringify(x.raw),'--from='+x.id,'--session=elsewhere')
+ const saved=save()
+ assert.match(saved,/另存本机独立断点/)
+ assert.equal(save(),saved)
+ const fork=lookup(x.env,'general',saved.match(/版本 ([a-f0-9]{64})/)[1],true)
+ assert.deepEqual(fork.parents,[])
+ assert.notEqual(fork.task,x.parent.task)
+ assert.deepEqual(lookup(x.env,'general',x.id,true),x.parent)
+ assert(!fs.existsSync(path.join(x.target,'SLD','general','history',fork.id+'.md')))
+})
+for(const upgrade of ['restart','missing-index','legacy-waiting'])test('save-only after '+upgrade+' never requires intake or old tool permissions',t=>{
+ const x=fixture(t,{folder:true,read:false})
+ const dir=path.join(x.env.SLD_HOME,'guard-v1')
+ const file=path.join(dir,fs.readdirSync(dir)[0],'state.json')
+ if(upgrade==='missing-index')fs.unlinkSync(file)
+ if(upgrade==='legacy-waiting')fs.writeFileSync(file,JSON.stringify({...JSON.parse(fs.readFileSync(file)),waiting:true}))
+ hook({...x.entry,hook_event_name:'SessionStart',source:'resume'},x.env,{client:'codex'})
+ const result=cli(['relay','full',JSON.stringify({...x.raw,done:'completed before update'})],
+   {...x.env,SLD_WRITE_SOCKET:'old-install'},x.root)
+ const id=result.match(/版本 ([a-f0-9]{64})/)[1]
+ assert.deepEqual(lookup(x.env,'general',id,true).parents,[x.id])
+ assert.equal(JSON.parse(x.verify('--status-json')).covered,false)
+ assert.throws(()=>x.run('continue'),/逐段/)
+ assert.deepEqual(hook({...x.entry,hook_event_name:'Stop'},x.env,{client:'codex'}),{})
 })

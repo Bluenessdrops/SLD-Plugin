@@ -1,4 +1,4 @@
-import {baseline} from './ui-fixture.mjs'
+import {baseline,card} from './ui-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -158,7 +158,7 @@ for(const client of Object.keys(clients)){
     assert(denied(send(pre,asset)))
   })
 
-  test(client+' requires reading and planning, correlates results and stops only once',async t=>{
+  test(client+' requires reading and planning, correlates results and allows an unverified stop',async t=>{
     const {send,task,denied,start,pre,post,stop,write,gemini,cursor,dir,cwd,env,session}=await setup(client,t)
     task('route','design')
     const msg=task('start','extend','Demo','TARGET','--pin=public:'+'b'.repeat(40))
@@ -167,6 +167,7 @@ for(const client of Object.keys(clients)){
     assert(denied(send(pre,write)))
     task('plan','version','scope','checks')
     baseline(task,env,{cwd,session_id:session.slice(10)},'TARGET')
+    task('scope',JSON.stringify([card().spec]))
     assert.match(JSON.stringify(send(start)),/--session=/)
     assert(denied(send(pre,{tool_name:'mcp__figma__use_figma',tool_input:{...design,fileKey:'wrong'}})))
     assert(!denied(send(pre,write)))
@@ -175,7 +176,7 @@ for(const client of Object.keys(clients)){
     const status=run(path.join(dir,'skills/sld/scripts/sld.mjs'),cwd,env,null,['status',session])
     assert.match(status,/v1/)
     assert.doesNotMatch(status,/待核实/)
-    assert.match(JSON.stringify(send(stop)),/尚未验收/)
+    assert.match(task('checkpoint','未完成'),/断点/)
     assert.deepEqual(send(stop),{})
     assert(!denied(send(pre,write)))
     send(gemini?post:cursor?'postToolUseFailure':'PostToolUseFailure',{...write,tool_response:{error:'timeout'}})

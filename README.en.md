@@ -1,5 +1,7 @@
 # SelfLearningDesign · SLD
 
+SLD checks handoff reading receipts, historical requirements and checkpoint ownership. The host handles ordinary development tools and permissions. For selected PRD and design work, SLD checks production scope and evidence. Formal acceptance requires an independent review. Saving progress and leaving a draft unverified remain available.
+
 [简体中文](README.md) · **English** · [PolyForm-Noncommercial-1.0.0](LICENSE)
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
@@ -7,6 +9,8 @@ Choose SLD once for requirements, prototypes or production UI in Codex, Antigrav
 ## Start with SLD 0.19.1
 
 On a new device, enter `@sld res` and choose the folder with your existing handoffs. SLD lists the projects after your choice. Cloud copies use plain text. Choose local storage to stop reminders or skip to decide later.
+
+For an ordinary local session, ask to save a checkpoint after selecting the project. The new version inherits open tasks and file references. Saving does not mark material as read or grant permission to edit project files.
 
 With hooks enabled in desktop Codex on macOS or Windows, select and read a general handoff. Send the following as a single message, one new task per line.
 

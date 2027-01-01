@@ -12,7 +12,9 @@ export function checkReading(s,blocks){
   const refs=compareFiles(s),parts=blocks(s,refs)
   const result=diagnoseReceipts(parts,s.receipts,refs.issues)
   const covered=parts.length>0&&result.status==='receipts_complete'&&parts.some(p=>p.id.startsWith('handoff-'))
-  return {...result,covered,parts:parts.length,allowed:['inspect','read'],writePermission:false}
+  // Reading says nothing about tool permission. Only report intake progress.
+  const {writePermission,...progress}=result
+  return {...progress,covered,parts:parts.length}
 }
 
 // A host-approved inventory can add missed documents. A different version of
@@ -147,7 +149,9 @@ export function prepareResume({env,cwd,session,version,s,blocks,action='read',pa
   for(const reason of ['unknown_scope','reading_gap','inventory_mismatch','source_unavailable','review_mismatch',
     'missing_or_changed_material','changed_material','missing_body','unknown_checks','scope_changed','action_denied'])
     incidentBefore(reason)
-  s.delivery={key,receipts}
+  // Retain the verified inventory (paths and digests only) so a later
+  // continuation can detect changes to host-supplied requirements too.
+  s.delivery={key,receipts,inventory:{relay:{files:copy.relay.files},bindings:copy.bindings}}
   s.receipts=receipts
   s.bindings=Object.fromEntries((s.relay.files||[]).flatMap((file,i)=>{
     const n=copy.relay.files.findIndex(f=>same(f,file))

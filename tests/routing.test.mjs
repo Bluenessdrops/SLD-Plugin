@@ -1,3 +1,4 @@
+import {verifiedHost} from './production-fixture.mjs'
 import {approve,initial,revision,propose,seen} from './prd-fixture.mjs'
 import {baseline} from './ui-fixture.mjs'
 import test from 'node:test'
@@ -29,7 +30,7 @@ function fixture(t,manifest){
     calls.push([mode,version])
     assert.equal(mode,'prd')
     return {root,id,prd:true}
-  })
+  },undefined,verifiedHost())
   const event=(hook_event_name,extra={},options)=>hook({hook_event_name,session_id:'test',cwd,turn_id:'t1',...extra},env,options)
   const prompt=text=>event('UserPromptSubmit',{prompt:text}).hookSpecificOutput?.additionalContext
   const ack=msg=>run('read',msg.match(/read ([a-f0-9]{10})/)[1])
@@ -261,7 +262,7 @@ test('PRD boards read only their pack, require correct marks and verify the same
   assert(denied({...draft,tool_input:{...draft.tool_input,description:'[SLD:draft]'}}))
   assert(!denied())
   event('PostToolUse',{...draft,tool_response:'ok'})
-  assert.match(event('Stop').reason,/PRD/)
+  assert.deepEqual(event('Stop'),{})
   assert.throws(()=>run('sample','x'),/PRD/)
   assert.throws(()=>run('finish','通过','ok'),/review/)
   const review=run('add','review')

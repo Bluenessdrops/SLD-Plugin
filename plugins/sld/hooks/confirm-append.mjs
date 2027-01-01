@@ -59,7 +59,7 @@ function run(){
   check.title=packet.verify
   check.state=0
   alert.addButtonWithTitle('取消')
-  var submit=alert.addButtonWithTitle('确认追加')
+  var submit=alert.addButtonWithTitle(packet.submit||'确认追加')
   submit.enabled=false
   ObjC.registerSubclass({
     name:'SLDReviewToggle',
@@ -126,7 +126,7 @@ try {
  $cancel.Anchor='Bottom,Right'
  $cancel.DialogResult='Cancel'
  $ok=New-Object Windows.Forms.Button
- $ok.Text='确认追加'
+ $ok.Text=if($packet.submit){$packet.submit}else{'确认追加'}
  $ok.SetBounds(560,470,104,34)
  $ok.Anchor='Bottom,Right'
  $ok.DialogResult='OK'
@@ -168,6 +168,20 @@ export function confirmAppend(request){
  const packet=JSON.stringify({title:'SLD · 仅追加 '+request.additions.length+' 项待办',
    hint:'请核对项目、原文、约束、全部引用和新增事项。若遗漏必读材料，请取消。原正文和旧待办会保留。此操作不会授权修改工程文件。',
    verify:'我已核对材料和范围，仅同意本次追加',text:reviewText(request),challenge:request.challenge})
+ return showReview(packet,request)
+}
+
+export function confirmProduction(request){
+ const {challenge,action,...details}=request
+ const text=JSON.stringify(details,null,2)
+ if(text.length>250000||/[\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(text))unavailable()
+ const packet=JSON.stringify({title:'SLD · '+action,submit:'确认本次范围',
+   hint:'只确认下面的产品、版本及提案。请对照原始要求逐项核实。此操作不能签发验收通过。',
+   verify:'我已核对提案，同意本次变更',text,challenge})
+ return showReview(packet,request)
+}
+
+function showReview(packet,request){
  const settings={encoding:'utf8',timeout:175000,maxBuffer:8192}
  let result
  if(process.platform==='darwin'){

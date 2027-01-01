@@ -131,7 +131,7 @@ test('K configured hooks alone never prove enforcement',()=>{
   const x=samples()
   assert.equal(auditHooks(config,x).status,'observed_for_target')
   const only=auditHooks(config,{...x,events:[],probes:[]})
-  assert.equal(only.rows.length,8)
+  assert.deepEqual(only.rows.map(r=>r.event),['SessionStart','UserPromptSubmit','Stop','Interrupt','PreToolUse','PostToolUse'])
   assert.equal(only.rows.filter(r=>r.observed).length,0)
   assert.equal(only.status,'unverified')
 })
@@ -158,7 +158,7 @@ test('K translation cannot change actions, capture consent, or extend panel life
   translated.choices.reverse()
   assert.equal(verifyPanel(p,translated,reply,1).status,'invalid_translation')
 })
-test('K call all eight configured script entry points in an isolated fixture, separate from live hook proof',t=>{
+test('K call all configured script entry points in an isolated fixture, separate from live hook proof',t=>{
   const root=fs.mkdtempSync(path.join(tmpdir(),'sld-eight-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const script=fileURLToPath(new URL('../plugins/sld/hooks/sld.mjs',import.meta.url))

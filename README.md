@@ -1,5 +1,7 @@
 # SelfLearningDesign · SLD
 
+普通交接核对正文和必读引用的逐段回执、历史需求与待办、断点归属和父版本。普通开发工具和操作权限由宿主管理。进入需求或设计制作时，SLD 只检查相关制作动作、目标和验收证据。未验收也能保存进度或停止。接手时先完整阅读，逐项核对历史变更。
+
 **简体中文** · [English](README.en.md) · [PolyForm-Noncommercial-1.0.0](LICENSE)
 
 用一个 SLD 入口做需求原型或正式 UI。支持 Codex、Antigravity、DeepSeek Harness、Claude Code、Cursor、Gemini CLI 和[豆包](#豆包)，另有 [8 种独立 Skill 安装方式](#其他客户端的-skill-安装)。默认使用[公开 PRD 库](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public)和[公开设计库](https://github.com/Bluenessdrops/SelfLearningDesign-Public)，无需 GitHub 账号。
@@ -7,6 +9,8 @@
 ## 0.19.1 · 从这里开始
 
 在新设备上输入 `@sld res`，选择已有交接的同步目录，SLD 会继续列出项目。云盘中的交接内容以明文保存。选「本机存储」后不再提醒，选「跳过」则稍后提醒。
+
+本机已选定普通项目后，可直接要求“保存断点”。SLD 按所选父版本保存进度，继承未结待办和原引用。保存不会替你确认已读。下次接手时仍要完整核对交接材料。
 
 在 macOS 或 Windows 的 Codex 桌面环境中启用钩子。选中并读完普通交接后，可以发一条这样的消息，每行一项。
 
@@ -401,7 +405,7 @@ node SLD-Plugin/install.mjs copilot
 请用 SLD 只做连接检查。告诉我实际资料来源和提交版本。检查是否收到本次 SLD 的会话参数。不要展示文档原文，不要生成图片或修改设计。
 ```
 
-核对两个公开库的提交。能读取规则只说明连接正常，工具拦截需单独测试。
+核对两个公开库的提交。能读取规则只说明连接正常，工具调用由宿主处理。
 
 ## 公开规则与可选私有工作区 · 0.12.0
 

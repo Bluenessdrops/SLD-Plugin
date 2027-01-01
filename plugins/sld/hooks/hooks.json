@@ -1,5 +1,5 @@
 {
-  "description": "在连接资料前分流需求和设计，跟踪当前任务与验收。",
+  "description": "SLD 交接阅读、断点保护与需求及设计专项取证",
   "hooks": {
     "SessionStart": [
       {
@@ -26,9 +26,32 @@
         ]
       }
     ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/sld.mjs\"",
+            "timeout": 8,
+            "statusMessage": "核对交接阅读进度"
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/sld.mjs\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
-        "matcher": ".*",
+        "matcher": ".*([Ff][Ii][Gg][Mm][Aa]|[Ff]ig[Jj]am|[Ii]mage_?[Gg]en|[Gg]enerate_?[Ii]mage|[Cc]reate_?[Ii]mage|generate_diagram|call_?mcp_?tool|mcp_call|mcp__call_tool).*|^[Mm][Cc][Pp]$",
         "hooks": [
           {
             "type": "command",
@@ -41,58 +64,13 @@
     ],
     "PostToolUse": [
       {
-        "matcher": ".*",
+        "matcher": ".*([Ff][Ii][Gg][Mm][Aa]|[Ff]ig[Jj]am|[Ii]mage_?[Gg]en|[Gg]enerate_?[Ii]mage|[Cc]reate_?[Ii]mage|generate_diagram|call_?mcp_?tool|mcp_call|mcp__call_tool).*|^[Mm][Cc][Pp]$",
         "hooks": [
           {
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/hooks/sld.mjs\"",
             "timeout": 8,
             "statusMessage": "更新 SLD 证据"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${PLUGIN_ROOT}/hooks/sld.mjs\"",
-            "timeout": 8,
-            "statusMessage": "核对 SLD 交付状态"
-          }
-        ]
-      }
-    ],
-    "PreModelRequest": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${PLUGIN_ROOT}/hooks/sld.mjs\"",
-            "timeout": 8
-          }
-        ]
-      }
-    ],
-    "PostModelRequest": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${PLUGIN_ROOT}/hooks/sld.mjs\"",
-            "timeout": 8
-          }
-        ]
-      }
-    ],
-    "Interrupt": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${PLUGIN_ROOT}/hooks/sld.mjs\"",
-            "timeout": 3
           }
         ]
       }

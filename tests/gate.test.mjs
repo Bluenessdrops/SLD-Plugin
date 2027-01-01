@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
-import {runChecked,incidents} from '../plugins/sld/skills/sld/scripts/sld.mjs'
+import {runChecked,incidents} from '../plugins/sld/skills/sld/scripts/gate.mjs'
 function fixture(t){
   const root=fs.mkdtempSync(path.join(tmpdir(),'checked-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))

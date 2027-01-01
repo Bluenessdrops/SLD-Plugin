@@ -1,3 +1,4 @@
+import {verifiedHost} from './production-fixture.mjs'
 import {approve,initial,revision,propose,seen} from './prd-fixture.mjs'
 import {baseline} from './ui-fixture.mjs'
 import {card,mockTools} from './ui-fixture.mjs'
@@ -15,7 +16,8 @@ function setup(t,mode='extend',host){
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const env={SLD_HOME:path.join(root,'local')}
   const id='a'.repeat(40),prd=mode==='prd'
-  const runAs=(who,...args)=>cli([...args,'--session='+who],env,root,()=>({root,id,prd}),undefined,host)
+  const simulated=verifiedHost(()=>JSON.parse(fs.readFileSync(pathsFor(root,'old',env).file)))
+  const runAs=(who,...args)=>cli([...args,'--session='+who],env,root,()=>({root,id,prd}),undefined,{...simulated,...host})
   const run=(...args)=>runAs('old',...args)
   fs.writeFileSync(path.join(root,'entry.md'),'short entry')
   fs.writeFileSync(path.join(root,'review.md'),'check this revision')
@@ -66,7 +68,9 @@ test('approval to expand never grants component, style or variable permissions',
   assert(!denied('component','figma.createComponent()'))
 })
 test('existing variable binding is allowed on a draft',t=>{
-  assert(!setup(t).denied('draft','instance.setBoundVariable("width",v)'))
+  const f=setup(t)
+  f.run('scope',JSON.stringify([card().spec]))
+  assert(!f.denied('draft','instance.setBoundVariable("width",v)'))
 })
 test('PRD flow has separate approval and unresolved Qs prevent an unqualified pass',t=>{
   const {run,verify,denied,env,payload}=setup(t,'prd')
@@ -328,11 +332,13 @@ test('same-file writes require verified IDs and respect excluded direct referenc
   run('targets','1:1','2:1')
   assert(denied('draft'))
   baseline(run,env,payload)
+  run('scope',JSON.stringify([card().spec]))
   assert(denied('draft',"await figma.getNodeByIdAsync('2:1')"))
   assert(!denied('draft'))
 })
 test('read-only followup and an explicit wait survive independently',t=>{
   const {run,denied,payload,env}=setup(t)
+  run('scope',JSON.stringify([card().spec]))
   const prompt=text=>hook({...payload,hook_event_name:'UserPromptSubmit',prompt:text},env)
   run('wait','approval')
   prompt('现在只讨论，先不要改稿')
@@ -366,6 +372,7 @@ test('same-machine takeover keeps sample waiting, clears engineering and batch a
   assert.match(next('status'),/等待 approval/)
   next('continue','approved')
   baseline(next,f.env,{...f.payload,session_id:'new'})
+  next('scope',JSON.stringify([f.c.spec]))
   assert(f.denied('batch','','new'))
   assert(!f.denied('draft','','new'))
 })
@@ -422,6 +429,7 @@ test('reused call ID and failed refresh cannot recycle prior render evidence',t=
 })
 test('cancel after an uncertain write warns and prevents duplicate submission',t=>{
   const {run,ack,denied}=setup(t)
+  run('scope',JSON.stringify([card().spec]))
   assert(!denied('draft'))
   assert.match(run('cancel','switch'),/待核实/)
   assert.match(run('status'),/待核实/)

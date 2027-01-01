@@ -168,7 +168,7 @@ test('T1 (P0-1): [SLD:trial] defers until transcript output is flushed and verif
   assert.doesNotMatch(msg,/回执无法解析/)
 })
 
-test('T2 (P0-2): Stop hook allows non-NO_TOOL_CALL terminations and still guards NO_TOOL_CALL',t=>{
+test('T2 (P0-2): Stop hook allows non-NO_TOOL_CALL terminations including NO_TOOL_CALL',t=>{
   const {root,env,task}=workspace(t)
   const agy=(hookEventName,overrides={})=>antigravity({
     hookEventName,conversationId:'stop-conv',cwd:root,lastUserInput:'/sld design Demo',...overrides
@@ -181,6 +181,7 @@ test('T2 (P0-2): Stop hook allows non-NO_TOOL_CALL terminations and still guards
   w.run('plan','Demo','Only 1:1','checks')
   w.run('targets','1:1')
   w.baseline()
+  w.run('scope',JSON.stringify([card().spec]))
   const writeCall={name:'call_mcp_tool',id:'w2',args:{ServerName:'figma_figma',ToolName:'use_figma',Arguments:{
     fileKey:'TEST',description:'[SLD:draft] edit',code:"await figma.getNodeByIdAsync('1:1')"
   }}}
@@ -189,7 +190,7 @@ test('T2 (P0-2): Stop hook allows non-NO_TOOL_CALL terminations and still guards
   for(const reason of ['USER_CANCELED','TERMINAL_STEP_TYPE','MAX_INVOCATIONS','MAX_FORCED_INVOCATIONS','MAX_TOKEN_BUDGET_EXCEEDED','ERROR','TERMINAL_CUSTOM_HOOK']){
     assert.deepEqual(agy('Stop',{fullyIdle:true,terminationReason:reason}),{},reason)
   }
-  assert.equal(agy('Stop',{fullyIdle:true,terminationReason:'NO_TOOL_CALL'}).decision,'continue')
+  assert.deepEqual(agy('Stop',{fullyIdle:true,terminationReason:'NO_TOOL_CALL'}),{})
 })
 
 test('T3 (P0-3): [plan review] hidden turn does not lock active task into read-only mode',t=>{
@@ -205,6 +206,7 @@ test('T3 (P0-3): [plan review] hidden turn does not lock active task into read-o
   w.run('plan','Demo','Only 1:1','checks')
   w.run('targets','1:1')
   w.baseline()
+  w.run('scope',JSON.stringify([card().spec]))
 
   assert.deepEqual(agy('PreInvocation',{invocationNum:0,lastUserInput:'[plan review] Executor finished draft.'}),{})
   assert.deepEqual(agy('PreInvocation',{invocationNum:0,lastUserInput:'[plan review due] Check status.'}),{})
@@ -255,6 +257,7 @@ test('T5 (P0-5): readTranscriptStep parses AGY 2.0 truncated output URI via file
   w.run('plan','Demo','Only 1:1','checks')
   w.run('targets','1:1')
   w.baseline()
+  w.run('scope',JSON.stringify([card().spec]))
   const c=card('1:1')
   w.run('scope',JSON.stringify([c.spec]))
   const writeCall={name:'call_mcp_tool',id:'w5',args:{ServerName:'figma_figma',ToolName:'use_figma',Arguments:{

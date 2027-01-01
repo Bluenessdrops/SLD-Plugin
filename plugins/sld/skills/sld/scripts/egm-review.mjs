@@ -264,3 +264,69 @@ export async function reviewEgm({snapshot, runIsolated, dispatch, signal} = {}) 
     return finish('incomplete',error instanceof ReviewError ? error.message : 'snapshot_unavailable',error instanceof ReviewError ? error.detail : undefined)
   }
 }
+
+// Production receipts are held by the trusted host, never in the work tree,
+// CLI input or a portable checkpoint. Re-read the live target on every use.
+function reviewScope(s,action){
+  const scope={task:s.id,target:s.file,product:s.product,mode:s.mode,revision:s.rev,action,
+    rules:s.source.id,plan:s.plan,decisions:s.decisions,targets:s.targets,requirements:s.ui?.targets,
+    prototype:s.prototype,modules:s.modules,receipts:s.receipts,audit:s.audit,proofs:s.proofs,
+    observations:s.observed,changes:s.changes,basis:s.scopeHistory}
+  return {task:s.id,target:s.file,revision:s.rev,action,key:digest(JSON.stringify(scope))}
+}
+function inspection(s,action,provider){
+  const scope=reviewScope(s,action)
+  const live=provider?.inspect?.(structuredClone(scope))
+  if(!live||live.key!==scope.key||live.current!==true||live.complete!==true||
+     ![live.version,live.source,live.author,live.inspector].every(nonempty)||
+     live.inspector===live.author||!Array.isArray(live.checks)||!live.checks.length||
+     live.checks.some(x=>!nonempty(x?.rule)||!nonempty(x.basis)||!nonempty(x.evidence)||x.status!=='passed'))
+    throw Error('缺少同版独立验收依据或实物证据，保留未验证。可以 checkpoint 保存。')
+  if(s.ui){
+    if(JSON.stringify(live.requirements)!==JSON.stringify(s.ui.targets))
+      throw Error('独立验收标准与 scope 不符。核对原始决定、尺寸、伸缩和例外。')
+    if(live.visual!=='passed')throw Error('独立视觉评审未通过或尚未验证。')
+  }
+  const key=digest(JSON.stringify([scope.key,live.version,live.source,live.author,live.inspector,live.checks,live.visual]))
+  return {...scope,key,author:live.author,version:live.version}
+}
+export function requireProductionReview(s,action,provider){
+  const scope=inspection(s,action,provider)
+  const r=provider?.receipt?.(structuredClone(scope))
+  const expected=stages.flatMap(([stage,roles,count])=>Array.from({length:count},(_,i)=>
+    roles.map(role=>[stage,role,i+1])).flat())
+  if(r?.key!==scope.key||r?.status!=='passed'||!nonempty(r.snapshotId)||r.reason!=='all_required_reviews_passed'||
+    !Array.isArray(r.records)||r.records.length!==expected.length||
+    new Set(r.records.map(x=>x.callId)).size!==expected.length||
+    !r.records.every((x,i)=>x.verdict==='pass'&&nonempty(x.callId)&&
+      x.stage===expected[i][0]&&x.role===expected[i][1]&&x.round===expected[i][2]&&
+      Array.isArray(x.findings)&&x.findings.every(f=>f.severity==='nit'))||
+    inspection(s,action,provider).key!==scope.key)
+    throw Error('尚无本版完整独立评审，不能自批。可先存断点，或以未验证结束。')
+  return {key:scope.key,snapshot:r.snapshotId}
+}
+// Invoked outside the session lock. The host owns isolation, observation,
+// invalidation and storage. A failed attempt must supersede any prior receipt.
+export async function assessProduction(read,action,provider){
+  if(!['sample','finish'].includes(action)||typeof provider?.record!=='function'||
+    typeof provider?.snapshot!=='function'||typeof provider?.runIsolated!=='function')
+    throw Error('宿主尚未接入独立评审，保留未验证。')
+  const current=()=>inspection(read(),action,provider)
+  const scope=current()
+  const previous=provider.receipt?.(structuredClone(scope))
+  if(previous?.key===scope.key&&previous.status==='revise')
+    throw Error('本版已有独立评审要求修正，请先处理原问题。')
+  const publish=report=>provider.record(structuredClone(scope),structuredClone({...report,key:scope.key}))
+  await publish({status:'incomplete',reason:'in_progress'})
+  const snapshot=async()=>{
+    const data=await provider.snapshot(structuredClone(scope))
+    if(current().key!==scope.key||data?.session!==scope.author||data.revision!==scope.key||
+       data.project!==scope.task||!data.required?.some(x=>x.kind==='reference'&&x.version===scope.version))
+      throw Error('changed_snapshot')
+    return data
+  }
+  const result=await reviewEgm({snapshot,runIsolated:provider.runIsolated.bind(provider),signal:provider.signal})
+  if(current().key!==scope.key)throw Error('版本变化，独立评审失效。')
+  await publish(result)
+  return result
+}

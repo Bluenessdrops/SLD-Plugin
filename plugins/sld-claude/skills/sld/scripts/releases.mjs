@@ -5,7 +5,7 @@ import path from 'node:path'
 import {hash,read,save} from './notes.mjs'
 import {home} from './source.mjs'
 import {displayLocale} from './locale.mjs'
-import {localVersion,readRelease,receiptFor,noteManualCheck} from './update.mjs'
+import {trialInstall,localVersion,readRelease,receiptFor,noteManualCheck} from './update.mjs'
 
 const repo='Bluenessdrops/SLD-Plugin'
 const hour=3600000
@@ -55,10 +55,11 @@ export function formatVersion(view){
 export function queryVersion(locale,only=false,local=localVersion(),lookup=readRelease,env=process.env){
   let latest
   try{latest=release(lookup());noteManualCheck(env,latest)}catch{}
+  if(trialInstall())return 'SLD · 本地试用版（自动安装已暂停）\n'+formatVersion(versionView({loaded:local,installed:local,latest,offline:!latest,locale,only:true}))
   return formatVersion(versionView({loaded:local,installed:local,receipt:receiptFor(env),latest,offline:!latest,locale,only}))
 }
 function allowed(host,live){
-  return host.client==='codex'&&live?.official===true&&valid(live.installed)&&live.modified===false&&
+  return !trialInstall()&&host.client==='codex'&&live?.official===true&&valid(live.installed)&&live.modified===false&&
     live.permission===true&&live.rollback===true&&live.isolated===true&&live.noPrompt===true&&
     ['prepare','verifyPrepared','activate','verify','restore','exclusive'].every(k=>typeof host[k]==='function')
 }
@@ -235,7 +236,7 @@ export function updater(env,host){
   // Defer the entire operation to a trusted host worker. Never poll or run
   // install code from an SLD hook that lacks this capability.
   function schedule(event={}){
-    if(event.readOnly||host.background!==true||typeof host.enqueue!=='function')return
+    if(trialInstall()||event.readOnly||host.background!==true||typeof host.enqueue!=='function')return
     try{host.enqueue(id,async()=>{
       const r=await check()
       if(!['busy','unverified','offline'].includes(r.state))await apply(r.state==='checked'?r.checked:null)

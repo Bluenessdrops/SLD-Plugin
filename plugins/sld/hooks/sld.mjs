@@ -1,18 +1,12 @@
 import fs from 'node:fs'
-import {observe} from './monitor.mjs'
 import {dispatch} from './bridge.mjs'
 let e
 try{
   e=JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,''))
-  const diagnostic=['PreModelRequest','PostModelRequest','Interrupt'].includes(e.hook_event_name)
-  if(diagnostic||e.hook_event_name==='Stop'){
-    try{observe(e)}catch{/* Monitoring must never block the task. */}
-  }
-  console.log(JSON.stringify(diagnostic&&e.hook_event_name!=='Interrupt'?{}:await dispatch(e,process.env)))
+  console.log(JSON.stringify(await dispatch(e,process.env)))
 }catch(error){
-  const msg='SLD 无法读取当前任务，请核实状态。'+error.message
-  const out=e?.hook_event_name==='PreToolUse'?
+  const msg='SLD 无法核对任务。'+error.message
+  console.log(JSON.stringify(e?.hook_event_name==='PreToolUse'?
     {hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:msg}}:
-    {systemMessage:msg}
-  console.log(JSON.stringify(out))
+    {systemMessage:msg}))
 }

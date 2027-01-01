@@ -111,6 +111,28 @@ export function readCommand(command,scope,entry=installedEntry,inspect=localFile
  const name=scope.refs?.[Number(ref[1])-1]
  return typeof name==='string'&&!name.startsWith('-')&&safeLiteral(ref[2],name)
 }
+// Only a fixed, quoted stdin document can reach the checkpoint CLI. This
+// is a separate operation, never a read or permission for arbitrary shell.
+export function checkpointCommand(e,state){
+ if(process.platform==='win32'||e.tool_name!=='exec_command'||e.agent_type==='subagent')return false
+ const input=e.tool_input
+ if(!input||typeof input.cmd!=='string'||Object.keys(input).some(k=>
+   !['cmd','workdir','yield_time_ms','max_output_tokens'].includes(k)))return false
+ if(input.workdir!==undefined&&input.workdir!==state.root)return false
+ if(!/^[\p{L}\p{M}\p{N}_./ +@-]+$/u.test(installedEntry)||
+    !/^[a-f0-9]{64}$/.test(state.version)||!/^[a-zA-Z0-9_.:-]+$/.test(e.session_id))return false
+ const rows=input.cmd.split('\n')
+ if(rows.at(-1)==='')rows.pop()
+ const first=rows.shift(),last=rows.pop()
+ const exact=level=>'node "'+installedEntry+'" relay '+level+' - --from='+state.version+
+   ' --session='+e.session_id+" <<'SLD_HANDOFF'"
+ if((first!==exact('standard')&&first!==exact('full'))||last!=='SLD_HANDOFF'||
+    rows.some(line=>line.trim()==='SLD_HANDOFF'||/[\0\r]/.test(line)))return false
+ try{
+  const data=JSON.parse(rows.join('\n'))
+  return !!data&&typeof data==='object'&&!Array.isArray(data)&&!Object.hasOwn(data,'files')
+ }catch{return false}
+}
 const fsTool=/^mcp__filesystem__(read_file|read_text_file|read_multiple_files|list_directory|get_file_info|directory_tree|search_files)$/
 export function classify(e,scope){
  const tool=e.tool_name,input=e.tool_input

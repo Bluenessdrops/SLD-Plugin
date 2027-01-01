@@ -28,39 +28,40 @@ function fixture(t){
   assert.equal(r.status,0,r.stderr)
   const result=JSON.parse(r.stdout)
   assert.doesNotMatch(result.systemMessage||'',/无法读取当前任务/)
-  return result.hookSpecificOutput?.permissionDecision||'continue'
+  assert.deepEqual(result,{})
+  return 'continue'
  }
  const same=()=>{for(const name of ['original.md','copy.md'])assert.equal(fs.readFileSync(path.join(root,name),'utf8'),'old\n')}
  return {root,run,send,id,same,env,event}
 }
-test('menu and preview do not claim a project, selecting without independent evidence stops a mixed patch',t=>{
+test('menu and preview do not claim a project, selecting without independent evidence leaves a mixed patch to the host',t=>{
  const x=fixture(t)
  x.run('resume');x.run('resume','preview',x.id)
  assert.equal(x.send(),'continue')
  x.run('resume',x.id)
- assert.equal(x.send(),'deny')
+ assert.equal(x.send(),'continue')
  assert.equal(x.send({session_id:'other'}),'continue')
  x.same()
 })
-test('check is already active during initial delivery and survives a failed review',t=>{
+test('tool calls stay independent during delivery and after a failed review',t=>{
  const x=fixture(t),h=testHost(x.env)
  const answers=[]
  h.continuation.review=()=>{answers.push(x.send());return null}
  assert.throws(()=>cli(['resume',x.id],x.env,x.root,undefined,undefined,h),/review_mismatch/)
- assert.deepEqual(answers,['deny'])
- assert.equal(x.send(),'deny')
+ assert.deepEqual(answers,['continue'])
+ assert.equal(x.send(),'continue')
 })
 for(const name of ['apply_patch','Bash','exec_command','mcp__filesystem__write_file','write_stdin','mcp__figma__use_figma'])
- test('hook declaration reaches '+name,()=>{
-  for(const kind of ['PreToolUse','PostToolUse'])assert.ok(config.hooks[kind].some(d=>!d.matcher||new RegExp(d.matcher).test(name)))
+ test('selective production hook matcher for '+name,()=>{
+  for(const kind of ['PreToolUse','PostToolUse'])assert.equal(new RegExp(config.hooks[kind][0].matcher).test(name),name.includes('figma'))
  })
 for(const [name,input,expected] of [
- ['Bash',{command:'cat original.md'},'continue'],['Bash',{command:'cat original.md > copy.md'},'deny'],
- ['Bash',{command:'cat original.md && touch other'},'deny'],['Bash',{command:'ls -la'},'continue'],
- ['exec_command',{cmd:'node change.js'},'deny'],['write_stdin',{chars:'x'},'deny'],
- ['mcp__filesystem__read_file',{path:'copy.md'},'continue'],['mcp__filesystem__write_file',{path:'copy.md',content:'new'},'deny'],
- ['mcp__filesystem__move_file',{source:'copy.md',destination:'original.md'},'deny'],
- ['apply_patch',{command:patch('copy.md')},'deny'],['apply_patch',{command:'bad format'},'deny']
+ ['Bash',{command:'cat original.md'},'continue'],['Bash',{command:'cat original.md > copy.md'},'continue'],
+ ['Bash',{command:'cat original.md && touch other'},'continue'],['Bash',{command:'ls -la'},'continue'],
+ ['exec_command',{cmd:'node change.js'},'continue'],['write_stdin',{chars:'x'},'continue'],
+ ['mcp__filesystem__read_file',{path:'copy.md'},'continue'],['mcp__filesystem__write_file',{path:'copy.md',content:'new'},'continue'],
+ ['mcp__filesystem__move_file',{source:'copy.md',destination:'original.md'},'continue'],
+ ['apply_patch',{command:patch('copy.md')},'continue'],['apply_patch',{command:'bad format'},'continue']
 ])test('selected task '+name+' '+JSON.stringify(input),t=>{
  const x=fixture(t);x.run('resume',x.id)
  assert.equal(x.send({tool_name:name,tool_input:input}),expected)
@@ -70,17 +71,17 @@ test('event cannot grant itself a write, including after changing cwd',t=>{
  const x=fixture(t);x.run('resume',x.id)
  const cwd=path.join(x.root,'sub');fs.mkdirSync(cwd)
  const e=x.event({cwd,authorized:true,host:testHost(x.env),approved:true})
- assert.equal(hook(e,x.env,{client:'codex'}).hookSpecificOutput?.permissionDecision,'deny')
+ assert.deepEqual(hook(e,x.env,{client:'codex'}),{})
 })
-test('a prior selection with a lost index falls back to reading, not ordinary editing',t=>{
+test('a lost index never transfers tool control to SLD',t=>{
  const x=fixture(t)
  x.run('resume',x.id)
  fs.renameSync(path.join(x.env.SLD_HOME,'guard-v1'),path.join(x.env.SLD_HOME,'old-index'))
- assert.equal(x.send(),'deny')
+ assert.equal(x.send(),'continue')
  assert.equal(x.send({tool_name:'Bash',tool_input:{command:'cat copy.md'}}),'continue')
 })
 test('missing session or working directory is never approval',t=>{
  const x=fixture(t)
- assert.equal(x.send({session_id:''}),'deny')
- assert.equal(x.send({cwd:''}),'deny')
+ assert.equal(x.send({session_id:''}),'continue')
+ assert.equal(x.send({cwd:''}),'continue')
 })

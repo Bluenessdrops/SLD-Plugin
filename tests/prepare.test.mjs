@@ -43,16 +43,16 @@ test('selected project identity remains stable when a newer project changes list
   x.run('resume','project',p.projectId)
   assert.equal(x.host.chunks[0].version,x.id)
 })
-test('incomplete manual reading leaves versions untouched and records a single isolated incident',t=>{
+test('an independent save never completes reading or replaces the original selection',t=>{
   const x=fixture(t)
-  const original=x.plain('resume')
-  const fail=()=>x.plain('hf','standard',JSON.stringify(pack()),'--from='+x.id)
-  assert.throws(fail,/尚缺/)
+  const save=()=>x.plain('hf','standard',JSON.stringify(pack()),'--from='+x.id)
+  const result=save()
+  assert.match(result,/另存本机独立断点/)
   x.plain('verify','--from='+x.id,'read')
-  assert.throws(fail,/尚缺/)
-  assert.equal(x.incidents().length,1)
+  assert.equal(save(),result)
   assert.equal(x.check().covered,false)
-  assert.equal(x.plain('resume'),original)
+  assert.equal(lookup(x.env,'general',x.id,true).id,x.id)
+  assert.deepEqual(lookup(x.env,'general',asId(result),true).parents,[])
   assert.throws(()=>generalRelay(x.env,relay('standard',pack()),x.id),/未完整/)
 })
 test('host can silently retry one truncated middle segment with no phantom success',t=>{
@@ -95,7 +95,11 @@ test('a missing catalog entry can be supplied by independent host inventory, inc
   assert.equal(x.host.chunks.length,n+2)
   assert.deepEqual(new Set(x.host.chunks.slice(n).map(j=>j.token)),lost)
   fs.writeFileSync(path.join(x.root,'new.md'),'replacement')
-  assert.throws(()=>x.save(),/missing_or_changed_material/)
+  assert.throws(()=>x.run('continue'),/必读材料已变化/)
+  assert.throws(()=>x.plain('continue'),/必读材料已变化/)
+  const newer=asId(x.save())
+  assert.deepEqual(lookup(x.env,'general',newer,true).parents,[x.id])
+  assert.throws(()=>x.run('continue'),/必读材料已变化/)
 })
 test('same number of files with a different identity fails before delivery',t=>{
   const x=fixture(t),snap=x.h.snapshot
@@ -160,7 +164,11 @@ test('switching to an in-transit project cannot silently continue the earlier se
   x.run('resume',x.id)
   x.h.snapshot=req=>({...snap(req),state:'syncing'})
   assert.equal(x.run('resume',second),'同步中')
-  assert.throws(()=>x.run('hf','standard',JSON.stringify(pack())),/核对中/)
+  assert.throws(()=>x.run('continue'),/交接尚未就绪/)
+  const saved=x.run('hf','standard',JSON.stringify(pack()))
+  assert.match(saved,/另存本机独立断点/)
+  assert.deepEqual(lookup(x.env,'general',asId(saved),true).parents,[])
+  assert.throws(()=>x.run('continue'),/交接尚未就绪/)
   assert.equal(lookup(x.env,'general',x.id,true).id,x.id)
   assert.equal(lookup(x.env,'general',second,true).id,second)
 })
@@ -244,7 +252,11 @@ for(const evidence of [undefined,'partial',null,[1]]){
 test('H49 loss at first read invalidates the selection instead of resuming the old project',t=>{
   const x=retentionCase(t,({reviews,live,middle})=>{if(reviews)live.delete(middle)})
   assert.throws(()=>x.run('resume',x.id),/retention_gap/)
-  assert.throws(()=>x.run('hf','standard',JSON.stringify(pack())),/核对中/)
+  assert.throws(()=>x.run('continue'),/交接尚未就绪/)
+  const saved=x.run('hf','standard',JSON.stringify(pack()))
+  assert.match(saved,/另存本机独立断点/)
+  assert.deepEqual(lookup(x.env,'general',asId(saved),true).parents,[])
+  assert.throws(()=>x.run('continue'),/交接尚未就绪/)
 })
 test('H49 a different part displaced by the refill cannot revive stale proof',t=>{
   const x=retentionCase(t,({reviews,after,live,middle})=>{
@@ -253,4 +265,17 @@ test('H49 a different part displaced by the refill cannot revive stale proof',t=
   })
   assert.throws(()=>x.save(),/retention_gap/)
   assert.equal(lookup(x.env,'general',x.id,true).id,x.id)
+})
+
+test('a changed model context redelivers missing history before work, never during a save',t=>{
+  const x=fixture(t)
+  x.run('resume',x.id)
+  const n=x.host.chunks.length
+  const snapshot=x.h.snapshot
+  x.h.snapshot=q=>({...snapshot(q),context:'new-model'})
+  assert.match(x.run('continue'),/可以续做/)
+  assert(x.host.chunks.length>n)
+  assert.match(x.host.chunks.slice(n).map(c=>c.text).join(''),/last correction/)
+  x.h.snapshot=()=>{throw Error('no review during checkpoint save')}
+  assert.match(x.run('hf','standard',JSON.stringify(pack('progress'))),/普通交接已保存/)
 })
