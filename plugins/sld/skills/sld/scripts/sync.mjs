@@ -546,9 +546,11 @@ export function localBranch(env,original){
   write(path.join(folder,'continued'),id)
   return next
 }
-export function discover(env,api=github,grouped=new Set()){
+export function discover(env,api=github,grouped=new Set(),collect){
   const {heads,warnings,conflict}=catalog(env,api)
-  const rows=heads.sort((a,b)=>b.at.localeCompare(a.at)).filter(r=>(r.active||conflict(r))&&!grouped.has(r.id)).map(r=>[
+  const visible=heads.sort((a,b)=>b.at.localeCompare(a.at)).filter(r=>(r.active||conflict(r))&&!grouped.has(r.id))
+  if(collect)return collect(visible,warnings)
+  const rows=visible.map(r=>[
     conflict(r)?'冲突，暂停接管':r.relay?'主动交接 '+r.relay.level:'异地摘要',r.mode,JSON.stringify(r.product),r.at,r.device.slice(0,8),r.id
   ].join(' · ')+'\n'+reminders(r,true))
   return [...new Set(warnings),...rows,rows.length?'仅显示可见版本，可能有同步延迟。先 sync show 模式 版本号，核对旧设备已停。':''].filter(Boolean).join('\n')

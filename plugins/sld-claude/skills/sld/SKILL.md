@@ -1,6 +1,6 @@
 ---
 name: sld
-description: Use for creating, revising or reviewing product requirements, wireframes, prototypes and UI designs, even without a command. 自然语言整理产品需求、绘制原型、出设计稿、设计延展、素材和视觉评审。输入 @sld help 查看指令，review 复盘，learn 提炼经验，resume 接续任务，upd 更新插件。也处理外部 Skill 收录、学习与明确推荐。跳过普通聊天、概念解释和纯代码实现。
+description: Use for creating, revising or reviewing product requirements, wireframes, prototypes and UI designs, even without a command. 自然语言整理产品需求、绘制原型、出设计稿、设计延展、素材和视觉评审。支持保存、列出、接续和更新断点及交接别名。输入 @sld help 查看指令，review 复盘，learn 提炼经验，resume 接续任务，upd 更新插件。也处理外部 Skill 收录、学习与明确推荐。跳过普通聊天、概念解释和纯代码实现。
 ---
 
 # SLD
@@ -85,7 +85,11 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 普通交接只读时可先给出待办草稿。Codex 桌面端开着钩子时，用户可亲自发送 `@sld hf 追加`，同一消息下一行开始每行一项，在系统窗口确认。仅报告钩子实际返回的结果。禁止替用户操作确认窗口、提交模拟事件、用脚本代答或把人工追加视为模型写入授权。窗口不可用时可提供可另存的 Markdown 补充稿，注明项目和父版本，不声称已续存。
 
-每次 resume / res、handoff / hf 必须按 runtime.md 展示所选项目的高亮待办与未验证事项。已指定每次提醒的条目不能省略。普通项目续存时按所选版本续接清单，不能从其他项目带入。
+对用户统一称为「断点」，保留原命令、文件名和技术字段。保存断点含打断点、做交接、保存进度、hf。更新断点含追加交接、更新进度、续存，必须核对已有目标。接续断点含读取交接、接棒、恢复项目、resume，选定后执行完整阅读核对。仅讨论术语或询问状态时不执行操作。
+
+用户说「列断点」「列交接」「查看断点」、查看断点列表或无目标 resume / res 时，执行 `resume index`。只展示编号、项目、右侧子断点数，每项目一行，保留警告。按可见版本计数，交接包不重复计数。仅在要求展开或指定接续目标时用 `resume` 查明细。列表不触发接管。
+
+选定项目接续或 handoff / hf 时 必须按 runtime.md 展示所选项目的高亮待办与未验证事项。已指定每次提醒的条目不能省略。普通项目续存时按所选版本续接清单，不能从其他项目带入。
 接力时按 runtime.md 追到原始需求和修订，核对登记文件、实物版本和漏读段。阅读交接不会授予访问权限。复盘按 memory.md 回读卡片顶部警示。
 执行中遇到未决、缺证或例外，一发现就登记。制作任务用 todo add，普通交接逐项列入 uncertain。先展示待办，再讲进度。只凭核实依据销项。修改前先查复发警示，按 workflow.md 复验。复盘先展示验收与返工警示，继续工作，暂停由用户决定。
 

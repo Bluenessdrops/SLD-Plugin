@@ -475,7 +475,12 @@ test('resume is the single recovery command, including handoffs and plugin menti
     '[@SLD · SelfLearningDesign](plugin://sld@selflearning-design) resume',
     'Use SLD resume\nActivate the sld skill and follow the selected workflow.']){
     const instruction=prompt(input)
-    assert.match(instruction,/先用 resume .*活动任务.*交接摘要/,input)
+    if(!input.includes('接棒')){
+      assert.match(instruction,/每个项目一行.*子断点数/,input)
+      assert.doesNotMatch(instruction,/resume pair/,input)
+      continue
+    }
+    assert.match(instruction,/用 resume 核对目标/,input)
     assert.match(instruction,/resume pair .*verify --from=.*必读原文/,input)
   }
   const help=event('UserPromptSubmit',{prompt:'@sld help resume',ui_locale:'zh-CN'}).hookSpecificOutput.additionalContext
@@ -519,10 +524,14 @@ test('both guides feature standalone help before quick start and retain no separ
   }
 })
 
-test('explicit res and hf request visible project-specific open items',t=>{
+test('list aliases group projects while targeted resume, save and update keep their own workflows',t=>{
   const {prompt}=fixture(t)
-  for(const name of ['res','resume'])assert.match(prompt('@sld '+name),/高亮待办和未验证事项/)
-  for(const name of ['hf','handoff'])assert.match(prompt('@sld '+name),/当前项目未完成清单/)
+  for(const name of ['res','resume','列交接','列断点','查看断点'])assert.match(prompt('@sld '+name),/每个项目一行.*子断点数/)
+  assert.match(prompt('@sld resume Example'),/高亮待办和未验证事项/)
+  assert.match(prompt('追加交接'),/更新断点.*不另建/)
+  assert.match(prompt('做交接'),/保存断点/)
+  assert.match(prompt('读取交接'),/接续断点.*必读原文/)
+  for(const name of ['hf','handoff'])assert.match(prompt('@sld '+name),/保留未完成项/)
 })
 test('storage and feedback topic help mirrors all main help rows without changing settings',t=>{
   const {event,env,calls}=fixture(t)
