@@ -3,7 +3,7 @@
 import {spawnSync} from 'node:child_process'
 import path from 'node:path'
 
-const unavailable=()=>{throw Error('系统确认窗口不可用或已超时，请保留独立补充稿。')}
+const unavailable=()=>{throw Error('系统确认窗口不可用，请保留独立补充稿。')}
 
 export function reviewText({scope,additions}){
  const {root,session,version,task,project,files,destination,main,materials}=scope
@@ -123,6 +123,7 @@ export function confirmAppend(request){
    result=spawnSync(exe,['-NoLogo','-NoProfile','-NonInteractive','-STA','-EncodedCommand',Buffer.from(windows,'utf16le').toString('base64')],
      {...settings,input:Buffer.from(packet).toString('base64')})
  }else unavailable()
+ if(result.error?.code==='ETIMEDOUT')throw Error('系统确认窗口超时，原断点不变。')
  if(result.error||result.status!==0)unavailable()
  if(result.stdout.trim()!==request.challenge)return null
  return {challenge:request.challenge,digest:request.digest}

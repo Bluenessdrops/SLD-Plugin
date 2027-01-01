@@ -69,6 +69,10 @@ try{
    if(result.includes('未取得本次人工确认')){
      assert.deepEqual(projectHeads(env,'general').heads.map(h=>h.id),[id])
      console.log('✓ 已取消，原版本未变。重新运行可测试确认。')
+   }else if(result.includes('系统确认窗口不可用')||result.includes('系统确认窗口超时')){
+     assert.deepEqual(projectHeads(env,'general').heads.map(h=>h.id),[id])
+     console.log('未完成人工验收，原版本未变。请在有交互窗口的桌面重新运行。')
+     process.exitCode=2
    }else{
      assert.match(result,/已追加 3 项/,result)
      const next=result.match(/\n版本 ([a-f0-9]{64})/)[1]

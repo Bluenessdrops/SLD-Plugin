@@ -94,7 +94,7 @@ test('a missing receipt blocks the dialog',t=>{
 for(const [name,decision] of [
  ['cancel',()=>null],['reject stale confirmation',q=>({...accept(q),challenge:'old'})],
  ['reject altered payload',q=>({...accept(q),digest:'changed'})],
- ['no desktop',()=>{throw Error('no desktop')}],['event reply only',()=>true]
+ ['no desktop',()=>{throw Error('no desktop')}],['review timeout',()=>{throw Error('系统确认窗口超时')}],['event reply only',()=>true]
 ])test(name+' leaves the selected parent intact',t=>{
  const x=fixture(t)
  assert.doesNotMatch(x.send(decision),/已追加/)
