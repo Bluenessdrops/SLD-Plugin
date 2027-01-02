@@ -1,3 +1,4 @@
+import {versionFile} from './index-fixture.mjs'
 import {chooseLocal} from './storage-fixture.mjs'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
@@ -210,13 +211,12 @@ test('a later turn invalidates a managed review even if the provider retains the
 })
 test('the append does not publish another queued handoff',t=>{
  const x=fixture(t,{folder:true})
- const history=path.join(x.target,'SLD','general','history')
  // Stage a valid pending handoff without running the CLI's automatic flush.
  const pack=relay('standard',{goal:'private',done:'a',next:'b',refs:'c',constraints:'d'})
  const other=generalRelay(x.env,pack).match(/版本 ([a-f0-9]{64})/)[1]
  assert.match(x.send(accept),/已追加 3 项/)
- assert(!fs.existsSync(path.join(history,other+'.json')))
- assert(!fs.existsSync(path.join(history,other+'.md')))
+ assert.equal(versionFile(x.target,other,'json'),null)
+ assert.equal(versionFile(x.target,other),null)
 })
 test('a changed selection during confirmation cannot borrow this approval',t=>{
  const x=fixture(t)
@@ -315,7 +315,7 @@ test('an unbound session can save independently but cannot advance another sessi
  assert.deepEqual(fork.parents,[])
  assert.notEqual(fork.task,x.parent.task)
  assert.deepEqual(lookup(x.env,'general',x.id,true),x.parent)
- assert(!fs.existsSync(path.join(x.target,'SLD','general','history',fork.id+'.md')))
+ assert.equal(versionFile(x.target,fork.id),null)
 })
 for(const upgrade of ['restart','missing-index','legacy-waiting'])test('save-only after '+upgrade+' never requires intake or old tool permissions',t=>{
  const x=fixture(t,{folder:true,read:false})

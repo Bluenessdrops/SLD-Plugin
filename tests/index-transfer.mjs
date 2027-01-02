@@ -5,9 +5,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {publishBundle,restoreBundle} from '../plugins/sld/skills/sld/scripts/recovery.mjs'
+import {external} from '../plugins/sld/skills/sld/scripts/resources.mjs'
 import {archive,browse} from '../plugins/sld/skills/sld/scripts/archive.mjs'
 import {applyProject,previewProject,indexProjection} from '../plugins/sld/skills/sld/scripts/sld.mjs'
-import {profile,put} from './index-fixture.mjs'
+import {profile,put,versionFile} from './index-fixture.mjs'
 
 const [action,folder,reference]=process.argv.slice(2)
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'sld-cross-'))
@@ -21,6 +22,15 @@ const copy='Unpublished edit · sample only'
 const files=[['guide.md','brief',intent],['source/app.txt','project',copy],['required/需求.md','requirement','Use B.'],
   ['cache/progress.dat','asset','page 9'],['review.md','report','synthetic retrospective']]
 const started=Date.now()
+const physical=id=>{
+ const md=versionFile(store,id),json=versionFile(store,id,'json')
+ assert.equal(path.dirname(md),path.dirname(json))
+ const rel=path.relative(store,md).split(path.sep)
+ assert.equal(rel[1],'项目')
+ assert.match(rel[2],/^Atlas B \[/)
+ assert.equal(rel[3],'general')
+ return hash([rel,hash(fs.readFileSync(md)),hash(fs.readFileSync(json))])
+}
 try{
  if(action==='send'){
   assert.match(reference,/^[a-f0-9]{64}$/)
@@ -71,7 +81,15 @@ try{
   const saved=archive(a.env,a.cwd,{},{...input,confirm:preview.confirm})
   receipt.archived=saved.id
   receipt.live=live
+  const urls=['https://github.com/Bluenessdrops/SLD-Plugin','https://github.com/bluenessdrops/sld-plugin.git']
+  const savedLinks=external(a.env,'save',{urls})
+  assert.equal(savedLinks.length,1)
+  receipt.resource=savedLinks[0].id
   receipt.project=id
+  receipt.physical=physical(live)
+  const v=indexProjection(a.env,a.cwd)
+  receipt.mapped=hash([v.text,v.map,v.snapshot])
+  console.log('folder and command fingerprints',receipt.physical,receipt.mapped)
   fs.rmSync(a.cwd,{recursive:true})
   fs.rmSync(source,{recursive:true})
   put(file,receipt)
@@ -81,7 +99,17 @@ try{
   assert.notEqual(meta.from,process.platform)
   assert.equal(meta.reference,reference)
   const b=profile(root,'receiver',store)
-  const menu=b.run('list','res')
+  assert.equal(physical(meta.live),meta.physical)
+  const links=external(b.env,'list')
+  assert.equal(links.length,1)
+  assert.equal(links[0].id,meta.resource)
+  assert.equal(external(b.env,'save',{urls:[links[0].link]})[0].existing,true)
+  console.log('deduplicated public link via shared library',links.length)
+  const v=indexProjection(b.env,b.cwd)
+  assert.equal(hash([v.text,v.map,v.snapshot]),meta.mapped)
+  const menu=b.run('list','resume')
+  assert.equal(menu,b.run('list','res'))
+  console.log('matching physical files, numbering and targets',meta.physical,meta.mapped)
   assert.match(menu,/\| 01 \| Atlas B \| 1 \|/)
   assert(!menu.includes('Archive'))
   const current=JSON.parse(b.run('mem','01'))

@@ -269,6 +269,7 @@ all 报告全体，contrast 单列确有可选提示差异的题，projects 分�
 - `project resolve general -` 按 projectId、完整末端 version 或已登记 session 确定归属。name、别名、workspace、repository、figma 只能提出候选。不同依据发生矛盾时返回 unresolved。identified 仅说明身份明确。项目可能仍有多条任务、冲突、未核结果、归档、缺件或已结束。无主版本选择权。主文与分支处理留给 C2、C4。
 - `project preview general -` 只读拟议影响。传 action 为 create 时传 name、versions，可传 aliases。本机独立模式还可传 sessions、hints。每条任务必须保留其全部末端。attach 指定 projectId 与 versions，可追加会话、别名与线索。rename 提供 projectId、name，旧名转别名。undo 提供 projectId、target 指定最近一笔关联操作编号。后续人工改动不被覆盖。受影响版本和项目信息变化后重新预览。
 - 实际接入用 `listProjects(env,mode)`、`resolveProject(env,mode,query)`、`previewProject(env,mode,input)` 与 `applyProject(env,preview,authorize)`。宿主从已有明确指示核对本次完整预览并同步返回 true。带宿主的 `project apply general -` 需要 authorizeProject 回调。macOS 和 Windows 桌面端可将原预览交给 `project confirm general -`，用户在系统窗口核对并确认。命令行文本本身不能授权。首次确认后保存固定项目号。相同变更重试沿用原预览和操作号。不可把旧回执当成仍在生效的关联。
+- 文件夹存储把每个项目的断点放在 SLD/项目/项目名 [短编号]/工作流/任务号/。新增独立任务单列，续存沿用已核实的归属。查看列表只读，改名、合并、拆分、确认归属和撤销按项目预览的 placement 整理实际文件，核对副本后才移除旧路径。同步未完成、目录重名、归档标记不一致或存在整理锁时先核对，禁止覆盖。切换设备时选择同一套目录并等待同步完成。
 - 目录主存储兼容旧 history 和 项目/layout.json。稳定归属来自显式项目目录、资料清单和 SLD/project-index-v1 下逐笔变更与恢复副本。每笔记录受影响的任务、锚点版本、旧名、别名、选主和变更前后关系。用同一目录中已配置的 general、prd、design 共同预览。项目事件不保存本机会话、线索、授权或交接正文。变更同时落在同一前版时保留两笔并停止自动接续。断链、两份同时损坏时需核对独立备份。单份完整时可重建列表。摘要用于检查一致性，不能证明存储可信或发现两份都被完整截掉的尾部。
 - 原件不会被重写。历史归属只使用经核对的项目号、版本和任务链。同名、路径和仓库只能作为线索。合并前逐项核对预览，撤销追加反向记录。纯本机模式保留原始 SLD_HOME/project-bindings-v1。独立 GitHub 摘要存储不发布目录索引。第二工程位置使用已核私库和固定提交。超过 1 MiB 时按该提交解析文件对象并核验大小和内容。内置读取器上限 16 MiB，更大文件需要宿主读取器。缺文件或有未推送改动时暂停。
 

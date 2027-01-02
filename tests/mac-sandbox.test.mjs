@@ -22,3 +22,35 @@ test('Mac permission boundary protects a fixture even with no plugin process',t=
  assert.equal(fs.readFileSync(original,'utf8'),'old')
  assert.equal(fs.readFileSync(path.join(dir,'copy.md'),'utf8'),'draft')
 })
+
+test('V02 real shell and text editor obey the same independent boundary after revocation',t=>{
+ if(process.platform!=='darwin'||!fs.existsSync('/usr/bin/sandbox-exec'))return t.skip('Mac sandbox unavailable')
+ const root=fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(),'sld-permissions-')))
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+ const work=path.join(root,'copy')
+ fs.mkdirSync(work)
+ const base='(version 1) (allow default) (deny network*) (deny file-write*)'
+ const allow=base+' (allow file-write* (subpath '+JSON.stringify(work)+'))'
+ const execute=(sandbox,cmd,args)=>spawnSync('/usr/bin/sandbox-exec',['-p',sandbox,cmd,...args],
+   {encoding:'utf8',cwd:root,env:{PATH:'/usr/bin:/bin',HOME:root,TMPDIR:work},timeout:5000})
+ const tools=[
+   target=>['/bin/sh',['-c','printf "+one" >> "$1"','sh',target]],
+   target=>['/usr/bin/sed',['-i','','s/$/+one/',target]]
+ ]
+ for(const [i,tool] of tools.entries()){
+   const name=path.join(root,'original'+i),copy=path.join(work,'copy'+i)
+   fs.writeFileSync(name,'base');fs.writeFileSync(copy,'base')
+   const observe=file=>fs.readFileSync(file,'utf8').trimEnd()
+   const denied=execute(allow,...tool(name))
+   if(/sandbox_apply: Operation not permitted/.test(denied.stderr)&&!process.env.SLD_REQUIRE_SOCKET)return t.skip('cannot nest sandbox')
+   assert.notEqual(denied.status,0)
+   assert.equal(observe(name),'base')
+   const wrote=execute(allow,...tool(copy))
+   assert.equal(wrote.status,0,wrote.stderr)
+   assert.equal(observe(copy),'base+one')
+   fs.writeFileSync(copy,'manual')
+   assert.notEqual(execute(base,...tool(copy)).status,0)
+   assert.equal(observe(copy),'manual')
+   assert.equal(observe(name),'base')
+ }
+})

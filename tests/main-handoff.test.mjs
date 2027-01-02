@@ -82,7 +82,13 @@ test('one Markdown file contains every topic, long corrections, unverified refer
   assert.equal(m.markdown,fs.readFileSync(m.file,'utf8'))
   assert.equal(m.markdown+'\n',x.command('show').stdout)
   const menu=cli(['resume'],x.env,x.root)
-  for(const row of initial.split('\n'))assert.ok(menu.includes(row))
+  // Publishing adds one pinned item. The count must change while every
+  // original reminder, heading and version remains available.
+  const count=/^🔴 待办与未验证 · (\d+) 项$/m
+  const total=text=>Number(text.match(count)[1])
+  assert.equal(total(menu),total(initial)+1)
+  assert.equal(total(menu),menu.split('\n').filter(row=>row.startsWith('  • ')).length)
+  for(const row of initial.split('\n'))if(!count.test(row))assert.ok(menu.includes(row),row)
   for(const value of [words.state,words.next,'另有复验未通过'])assert.ok(menu.includes(value))
   assert.equal(m.markdown.split('**主文结束**').length,2)
 })

@@ -6,7 +6,7 @@ Ask your client to install SLD from https://github.com/Bluenessdrops/SLD-Plugin,
 
 Enter `@SLD` in a new session, then `@help`. Use `@list res` to list projects, `@mem 02` to inspect one, and `@res` to resume. `@off` pauses only this session. See [manual installation](#install-by-client).
 
-0.22.0 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
+0.23.0 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
 
 SLD checks handoff reading receipts, historical requirements and checkpoint ownership. The host handles ordinary development tools and permissions. For selected PRD and design work, SLD checks production scope and evidence. Formal acceptance requires an independent review. Saving progress and leaving a draft unverified remain available.
 
@@ -14,11 +14,11 @@ SLD checks handoff reading receipts, historical requirements and checkpoint owne
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
-## SLD 0.22.0
+## SLD 0.23.0
 
 Use `@list res` for one row per project. Open `@mem 02` to inspect tasks without changing the active project. Use `@res 02.01` for the first child of project 02. A changed list invalidates the previous numbers. Offline snapshots are dated and view-only.
 
-Shared folders keep their existing layout. Renaming, merging, splitting, choosing a preferred version and undoing a change use a reviewed project history. Unconfirmed tasks stay separate. Review historical bindings with `project history general`. Originals stay in place.
+Each shared project has a folder under `SLD/项目/`. Inside, the workflow and task ID identify each version's JSON and Markdown files. The folder suffix comes from a stable ID. List numbers follow recent activity. Renaming, merging, splitting and undoing membership changes move the files with byte verification. Old history remains readable. Use `project history general` to inspect uncertain associations. On a second device select the same fully synced SLD directory or its parent and run `@list resume`.
 
 On a new device, enter `@sld res` and choose the folder with your existing handoffs. SLD lists the projects after your choice. Cloud copies use plain text. SLD silently checks the primary storage location each time you start or resume work. If it is missing, choose a location to proceed. Cancelling pauses the request.
 

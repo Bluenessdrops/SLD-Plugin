@@ -110,3 +110,31 @@ test('checkpoint command text is never policed by the hook', {skip:process.platf
  assert.equal(x.allow(cmd,{workdir:'/'}),true)
  assert.equal(x.allow(cmd,{}, {agent_type:'subagent'}),true)
 })
+
+test('V03 carry a middle correction and a late attachment change across processes without sharing a read receipt',t=>{
+ const base=fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(),'sld-long-')))
+ t.after(()=>fs.rmSync(base,{recursive:true,force:true}))
+ const env={HOME:base,SLD_HOME:path.join(base,'profile'),SLD_NO_UPDATE_CHECK:'1'}
+ chooseLocal(env)
+ const {execFileSync}=processTools
+ const call=(session,...args)=>execFileSync(process.execPath,[entry,...args],{
+   env:{...env,SLD_SESSION_ID:session},cwd:base,encoding:'utf8',stdio:['pipe','pipe','pipe']})
+ const input={goal:'核对排班',done:'甲组记录。'.repeat(850)+'中段改口：甲组暂缓，转乙组。'+'乙组记录。'.repeat(850),
+   next:'检查例外',constraints:'只读',refs:'轮值.md',files:[{path:'轮值.md',purpose:'限制',role:'requirement'}]}
+ fs.writeFileSync(path.join(base,input.refs),'时间记录。'.repeat(1700)+'附件修订：乙组周日也暂缓。')
+ const id=call('send','relay','standard',JSON.stringify(input)).match(/版本 ([a-f0-9]{64})/)[1]
+ const check=(...args)=>call('read','verify','--from='+id,...args)
+ let page=call('read','resume',id),all=''
+ for(let i=0;i<48;i++){
+   all+=page
+   const mark=page.match(/read ([a-f0-9]{10})/)
+   if(page.includes('【尾码】'))page=check('read',mark[1])
+   else if(page.includes('引用未验证')){check('R1',input.refs);page=check('read')}
+   else break
+ }
+ assert(all.includes('中段改口：甲组暂缓，转乙组。')&&all.includes('附件修订：乙组周日也暂缓。'))
+ assert.equal(JSON.parse(check('--status-json')).covered,true)
+ assert.match(call('fresh','resume',id),/【尾码】/)
+ assert.equal(JSON.parse(call('fresh','verify','--from='+id,'--status-json')).covered,false)
+})
+import * as processTools from 'node:child_process'

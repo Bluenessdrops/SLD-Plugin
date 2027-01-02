@@ -1,3 +1,4 @@
+import {versionFile} from './index-fixture.mjs'
 import {chooseLocal} from './storage-fixture.mjs'
 import {testHost} from './reading-fixture.mjs'
 import test from 'node:test'
@@ -299,7 +300,7 @@ test('an acknowledged folder copy is hidden locally but never offered as disposa
   fs.mkdirSync(cloud)
   f.run('sync','set','general','folder',cloud)
   const head=f.task('folder')
-  const md=path.join(cloud,'SLD','general','history',head+'.md')
+  const md=versionFile(cloud,head)
   const before=fs.readFileSync(md)
   const preview=f.preview({head})
   assert.equal(preview.cleanupBytes,0)

@@ -5,7 +5,8 @@ import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {home} from './source.mjs'
-import {config,storageState,primaryCatalog,projectBrief,projectHeads,sharedProjects} from './sync.mjs'
+import {planFolders,applyFolders} from './project-folders.mjs'
+import {config,validateCheckpoint,storageState,primaryCatalog,projectBrief,projectHeads,sharedProjects} from './sync.mjs'
 import {materialBindings} from './vault.mjs'
 import {registry,publishChange,slot,cmp} from './registry.mjs'
 import {flags} from './focus.mjs'
@@ -131,7 +132,11 @@ export function sharedState(env,mode){
     warnings.push(...view.warnings)
     for(const row of rows){
       const key=slot(row)
-      if(db.tasks.has(key)){sources.set(key,'confirmed');continue}
+      if(db.tasks.has(key)){
+        if(row.source==='layout'&&row.projectId!==db.tasks.get(key))warnings.push(m+' 项目文件和归属尚未同步完成。')
+        sources.set(key,'confirmed')
+        continue
+      }
       if(db.last.has(row.projectId))continue
       const old=evidence.get(key)
       if(old&&old.projectId!==row.projectId){
@@ -251,6 +256,25 @@ export function resolveProject(env,mode,query={}){
   return {...result,status:p.status,projectId:p.projectId,heads:p.heads}
 }
 
+function folderChanges(root,{before,after,pair,change}){
+  if(!root||change.action==='prefer')return
+  const groups=[],assigned=new Set()
+  for(const p of [after,pair?.to].filter(Boolean)){
+    const tasks=[]
+    for(const a of p.anchors)if(!assigned.has(slot(a))){
+      assigned.add(slot(a))
+      tasks.push({mode:a.mode,task:a.task})
+    }
+    groups.push({id:p.id,name:p.name,tasks})
+  }
+  // Undoing the original binding restores independent, unconfirmed lineages.
+  for(const p of [before,pair?.from].filter(Boolean))for(const a of p.anchors)if(!assigned.has(slot(a))){
+    assigned.add(slot(a))
+    groups.push({id:a.task,name:'待确认 '+a.task.slice(0,8),tasks:[{mode:a.mode,task:a.task}],unbound:true})
+  }
+  return planFolders(root,groups,validateCheckpoint)
+}
+
 function prepare(env,mode,change){
   const {db,byTask,heads,report}=state(env,mode,true)
   need(!report.warnings.length,'目录不完整，先核对缺失或损坏的断点。')
@@ -349,8 +373,10 @@ function prepare(env,mode,change){
   const affected=unique([...(before?.anchors||[]),...(after?.anchors||[]),...(pair?.from?.anchors||[]),...(pair?.to?.anchors||[])].map(slot))
   const impact=affected.flatMap(t=>(byTask.get(t)??[]).map(brief))
   need(!db.shared||!impact.some(h=>h.pending),'本次项目变更仍有待同步内容或待核结果。')
-  const basis=hash([mode,db.shared?storageState(env).stamp:null,db.snapshot,change,db.last.get(projectId),before,after,pair??null,pair?db.last.get(pair.other):null,impact.map(h=>h.id)])
-  return {...info(),mode,change,before,after,impact,basis,...(db.shared?{previous:db.previous,scope:db.scope,snapshot:db.snapshot}:{}),...(pair?{pair}:{})}
+  const plan=db.shared?folderChanges(config(env,mode).path,{before,after,pair,change}):null
+  const placement=plan?{fingerprint:plan.fingerprint,files:plan.files.length,folders:plan.dirs.map(d=>path.basename(d.dest))}:null
+  const basis=hash([mode,placement,db.shared?storageState(env).stamp:null,db.snapshot,change,db.last.get(projectId),before,after,pair??null,pair?db.last.get(pair.other):null,impact.map(h=>h.id)])
+  return {...info(),mode,change,before,after,impact,basis,...(placement?{placement}:{}),...(db.shared?{previous:db.previous,scope:db.scope,snapshot:db.snapshot}:{}),...(pair?{pair}:{})}
 }
 
 export function previewProject(env,mode,input){
@@ -392,7 +418,16 @@ export function applyProject(env,preview,authorize){
   const event={schema:1,mode,previous:db.previous,change,basis,before:ticket.before,after:ticket.after,...(ticket.pair?{pair:ticket.pair}:{})}
   if(root){
     need(db.previous===ticket.previous,'共享项目记录已变化。')
-    publishChange(root,event)
+    const plan=folderChanges(root,event)
+    if(plan){
+      need(plan.fingerprint===ticket.placement?.fingerprint,'项目文件已变化。')
+      applyFolders(plan,validateCheckpoint,check=>check.fingerprint===ticket.placement.fingerprint,()=>{
+        try{publishChange(root,event)}catch(e){
+          // The first durable journal copy is already authoritative.
+          if(!replay(load()))throw e
+        }
+      })
+    }else publishChange(root,event)
     need(replay(load()),'项目记录待核对。')
     return receipt()
   }

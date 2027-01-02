@@ -148,63 +148,11 @@ function candidates(env){
   return [...found.values()]
 }
 // A project manifest identifies ownership, never a permission to resume a task.
-function treeRoot(cfg){
-  if(!cfg.path)return
-  const root=path.join(cfg.path,'SLD','项目')
-  if(!fs.existsSync(root))return
-  check(fs.realpathSync(root)===root&&fs.lstatSync(root).isDirectory(),'项目目录异常')
-  check(read(path.join(root,'layout.json')).schema===1,'项目布局待核对')
-  return root
-}
-function treeEntries(root,m){
-  const rows=[],ids=new Set(),tasks=new Set()
-  for(const name of names(root)){
-    if(name.startsWith('.')||name==='layout.json')continue
-    const dir=path.join(root,name)
-    check(fs.lstatSync(dir).isDirectory(),'项目目录存在未识别文件')
-    const p=read(path.join(dir,'project.json'))
-    check(p.schema===1&&uuid(p.projectId)&&!ids.has(p.projectId)&&typeof p.name==='string'&&
-      p.name.trim()&&!/[\p{Cc}\p{Cf}\p{Zp}\p{Zl}]/u.test(p.name),'项目编号或名称异常')
-    ids.add(p.projectId)
-    const scope=path.join(dir,m)
-    if(!fs.existsSync(scope))continue
-    check(fs.lstatSync(scope).isDirectory(),'项目模式目录异常')
-    for(const task of names(scope).filter(n=>!n.startsWith('.'))){
-      const folder=path.join(scope,task)
-      check(uuid(task)&&!tasks.has(task)&&fs.lstatSync(folder).isDirectory(),'子断点重复或目录异常')
-      tasks.add(task)
-      rows.push({folder,task,projectId:p.projectId,name:p.name})
-    }
-  }
-  return rows
-}
-function outputFolder(cfg,m,r,create){
-  const root=treeRoot(cfg)
-  if(!root&&!create)return path.join(cfg.path,'SLD',m,'history')
-  if(!root)return folder(cfg,m,create&&m==='general')
-  const row=treeEntries(root,m).find(x=>x.task===r.task)
-  if(row)return row.folder
-  check(uuid(r.task)&&modes.includes(m),'断点归属异常')
-  // A new independent task gets its own stable ID. Never merge by title.
-  const name=r.product.split(/[｜\n]/)[0].replace(/[\p{Cc}\p{Cf}\p{Zp}\p{Zl}]/gu,' ').trim().slice(0,48)||m
-  const dir=path.join(root,'项目 ['+r.task+']')
-  const dest=path.join(dir,m,r.task)
-  if(create){
-    if(!fs.existsSync(dir))fs.mkdirSync(dir,{mode:0o700})
-    check(fs.lstatSync(dir).isDirectory(),'项目目录异常')
-    const file=path.join(dir,'project.json')
-    if(!fs.existsSync(file))fs.writeFileSync(file,JSON.stringify({schema:1,projectId:r.task,name}),{flag:'wx',mode:0o600})
-    check(read(file).projectId===r.task,'项目编号冲突')
-    for(const part of [path.dirname(dest),dest]){
-      if(!fs.existsSync(part))fs.mkdirSync(part,{mode:0o700})
-      check(fs.lstatSync(part).isDirectory(),'子断点目录异常')
-    }
-  }
-  return dest
-}
+import {registry} from './registry.mjs'
+import {treeRoot,treeEntries,outputFolder,checkInventory,planFolders,applyFolders} from './project-folders.mjs'
 export function sharedProjects(env,m){
   const cfg=config(env,m),root=treeRoot(cfg)
-  const rows=root?treeEntries(root,m):[]
+  const rows=root?treeEntries(root,m).filter(r=>!r.unbound):[]
   for(const {record,projectId,name} of restoredHistory(env,m)){
     if(!rows.some(row=>row.task===record.task))rows.push({task:record.task,projectId,name})
   }
@@ -244,6 +192,11 @@ function configure(env,[m,type,target],api,prepare=false){
     }
     check(target&&path.isAbsolute(target),'请指定已有同步目录的绝对路径')
     cfg.path=fs.realpathSync(target)
+    // Accept the SLD directory itself on a new device without nesting SLD/SLD.
+    if(path.basename(cfg.path)==='SLD'&&(
+      fs.lstatSync(path.join(cfg.path,'项目','layout.json'),{throwIfNoEntry:false})?.isFile()||
+      modes.some(mode=>fs.lstatSync(path.join(cfg.path,mode,'history'),{throwIfNoEntry:false})?.isDirectory())
+    ))cfg.path=path.dirname(cfg.path)
     fs.mkdirSync(root(env),{recursive:true,mode:0o700})
     const local=fs.realpathSync(home(env))
     const outside=(a,b)=>{
@@ -525,6 +478,19 @@ function upload(api,base,r){
   check(reply?.content?.sha===oid,'GitHub 回执待核实')
 }
 function publish(cfg,m,r){
+  // An explicit continuation of an old flat lineage brings its existing
+  // versions along. A read-only list never changes the selected store.
+  const flat=legacyFolder(cfg,m)
+  if(flat&&r.parents.some(v=>fs.existsSync(path.join(flat,v+'.json')))){
+    const tree=treeRoot(cfg),row=tree&&treeEntries(tree,m).find(x=>x.task===r.task)
+    const db=registry(cfg.path),project=db.projects.get(db.tasks.get(m+'/'+r.task))
+    const previous=r.parents.find(v=>fs.existsSync(path.join(flat,v+'.json')))
+    const first=validate(read(path.join(flat,previous+'.json')),m)
+    check(first.task===r.task,'父版本归属不符。')
+    const name=project?.name||row?.name||first.product.split(/[｜\n]/)[0].replace(/[\p{Cc}\p{Cf}\p{Zp}\p{Zl}]/gu,' ').trim().slice(0,100).trim()||m
+    const group={id:project?.id||row?.projectId||r.task,name,tasks:[{mode:m,task:r.task}]}
+    applyFolders(planFolders(cfg.path,[group],validate),validate,()=>true)
+  }
   const dir=outputFolder(cfg,m,r,true)
   // Independent filenames preserve concurrent branches even on eventually consistent drives.
   const file=path.join(dir,r.id+'.json')
@@ -695,16 +661,19 @@ function catalog(env,api,only,allLocal=false,primaryOnly=false){
     }else{
       const tree=treeRoot(cfg)
       if(tree){
-        const rows=treeEntries(tree,m)
-        bindings.push(...rows.map(({task,name,projectId})=>({mode:m,task,name,projectId,source:'layout'})))
+        const rows=treeEntries(tree,m),present=new Set(),companions=new Set()
+        bindings.push(...rows.filter(r=>!r.unbound).map(({task,name,projectId})=>({mode:m,task,name,projectId,source:'layout'})))
         for(const row of rows)for(const n of names(row.folder)){
+          if(n.endsWith('.md')&&fs.lstatSync(path.join(row.folder,n)).isFile())companions.add(n.slice(0,-3))
           if(!n.endsWith('.json'))continue
           try{
             const r=validate(read(path.join(row.folder,n)),m)
             check(n===r.id+'.json'&&row.task===r.task,'版本与目录不一致')
+            present.add(r.id)
             add(r)
           }catch{warnings.push(m+' 项目内有未下载或异常的版本，请核对。')}
         }
+        checkInventory(tree,m,present,companions)
         if(!legacyFolder(cfg,m))continue
       }
       if(m==='general'&&cfg.inherited&&fs.existsSync(cfg.path)&&!fs.existsSync(path.join(cfg.path,'SLD',m)))continue

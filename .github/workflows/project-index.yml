@@ -24,6 +24,7 @@ jobs:
         with:
           name: source-mac
           path: exchange
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
   receive_mac:
@@ -41,6 +42,7 @@ jobs:
         with:
           name: source-windows
           path: exchange
+          include-hidden-files: true
       - name: Compare native mappings and recover the other platform's files
         run: node tests/index-transfer.mjs receive exchange ${{ needs.send_mac.outputs.fingerprint }}
 
@@ -64,6 +66,7 @@ jobs:
         with:
           name: source-windows
           path: exchange
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
   receive_windows:
@@ -81,5 +84,6 @@ jobs:
         with:
           name: source-mac
           path: exchange
+          include-hidden-files: true
       - name: Compare native mappings and recover the other platform's files
         run: node tests/index-transfer.mjs receive exchange ${{ needs.send_windows.outputs.fingerprint }}

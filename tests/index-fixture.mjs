@@ -45,3 +45,11 @@ export function fixture(t){
   }
   return {a,b,base,drive,peer,dispose,file,add}
 }
+
+// Locate by file name, independently of the production project reader.
+export function versionFile(drive,id,ext='md'){
+  const root=path.join(drive,'SLD')
+  const rows=fs.readdirSync(root,{recursive:true}).filter(f=>path.basename(f)===id+'.'+ext&&!f.startsWith('资料库'+path.sep))
+  if(rows.length>1)throw Error('duplicate checkpoint files')
+  return rows.length?path.join(root,rows[0]):null
+}

@@ -1,3 +1,4 @@
+import {versionFile} from './index-fixture.mjs'
 import {testHost} from './reading-fixture.mjs'
 import {verifiedHost} from './production-fixture.mjs'
 import {approve,initial,revision,propose,seen} from './prd-fixture.mjs'
@@ -79,7 +80,7 @@ test('offline folder queues and retries, corrupt head exposes history, switching
   a.run('sync','retry')
   const id=a.state().portable.id
   assert.match(b.run('resume'),new RegExp(id))
-  fs.writeFileSync(path.join(cloud,'SLD','prd','history',id+'.json'),'{')
+  fs.writeFileSync(versionFile(cloud,id,'json'),'{')
   assert.match(b.run('resume'),new RegExp(old))
   assert.throws(()=>b.start('--from='+old))
   fs.renameSync(cloud,cloud+'-offline')
@@ -176,7 +177,7 @@ test('general relay inherits common cloud and is readable on a clean second devi
   const data={goal:'dev work',done:'tested',next:'verify',refs:'repo',constraints:'private'}
   const msg=a.run('relay','standard',JSON.stringify(data))
   const id=msg.match(/[a-f0-9]{64}/)[0]
-  assert.match(fs.readFileSync(path.join(cloud,'SLD','general','history',id+'.md'),'utf8'),/dev work/)
+  assert.match(fs.readFileSync(versionFile(cloud,id),'utf8'),/dev work/)
   assert.match(b.run('resume'),/dev work/)
   assert.match(b.run('sync','show','general',id),/verify/)
   assert.match(a.run('status'),/没有|无进行/)
@@ -334,13 +335,13 @@ test('an offline preview and its alias never deliver a queued snapshot',t=>{
   const task={id:randomUUID(),mode:'general',source:{id:''},stage:'handoff',product:'preview',file:'',rev:0,active:true,relay:{level:'standard',data:JSON.parse(brief('- [ ] inspect locally'))}}
   snapshot(a.env,task)
   const id=task.portable.id
-  const remote=path.join(cloud,'SLD','general','history',id+'.md')
+  const remote=()=>versionFile(cloud,id)
   for(const argv of [['resume'],['res'],['resume',id],['res','general',id]]){
     assert.match(a.run(...argv),/inspect locally/)
-    assert(!fs.existsSync(remote))
+    assert.equal(remote(),null)
   }
   a.run('sync','retry')
-  assert(fs.existsSync(remote))
+  assert(fs.existsSync(remote()))
 })
 
 test('same-machine interrupted session cannot skip the handoff or reuse a stale receipt',t=>{
@@ -560,7 +561,9 @@ test('project layout preserves independent task identity and subsequent versions
   for(const client of [a,b])client.run('sync','set','general','folder',cloud)
   const id=ver(a.run('relay','standard',brief('initial')))
   const task=lookup(b.env,'general',id).task
-  const dir=path.join(root,'项目 ['+task+']','general',task)
+  const dir=path.dirname(versionFile(cloud,id))
+  assert.equal(path.basename(dir),task)
+  assert.equal(path.dirname(path.dirname(path.dirname(dir))),root)
   assert(fs.existsSync(path.join(dir,id+'.json')))
   const next=ver(a.run('relay','standard',brief('progress'),'--from='+id))
   assert(fs.existsSync(path.join(dir,next+'.md')))

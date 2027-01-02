@@ -10,7 +10,7 @@ import {checkpointText,config,primaryStatus,primaryCatalog,storageState,delivery
 import {portableMenu} from './recovery.mjs'
 import {cmp,digest,slot,workflows} from './registry.mjs'
 
-export const indexRule='sld-project-list/1'
+export const indexRule='sld-project-list/2'
 export const ordinal=/^\d+(?:\.\d+)?$/
 const num=n=>String(n).padStart(2,'0')
 const uniq=xs=>[...new Set(xs)].sort()
@@ -149,9 +149,11 @@ function collect(env,cwd,host,local){
     archived:uniq(archived),merged:uniq(merged)}
 }
 function pick(rows,preferred){
-  if(!rows.length||rows.some(r=>r.fork||r.h.pending||!r.h.active))return null
+  if(!rows.length||rows.some(r=>r.h.pending))return null
   const pinned=preferred&&rows.find(r=>r.h.id===preferred)
-  if(pinned)return pinned.h.id
+  if(pinned)return !pinned.fork&&pinned.h.active?pinned.h.id:null
+  // Older, unrelated forks stay visible and cannot be selected via a child.
+  if(rows[0].fork||!rows[0].h.active)return null
   if(rows.length>1&&(!rows[0].h.at||rows[0].h.at===rows[1].h.at))return null
   return rows[0].h.id
 }
@@ -190,7 +192,8 @@ function notices(rows,data){
     if(ids.length)list.push(label+ids.join('、')+'。')
   }
   if(rows.some(r=>r.unbound))list.push('归属未全部确认，项目表不完整。未绑定项按任务链分列。')
-  mark(p=>p.status==='conflict','分支冲突，保留各版本，暂停自动接续项目 ')
+  mark(p=>p.status==='conflict'&&!p.target,'分支冲突，保留各版本，暂停自动接续项目 ')
+  mark(p=>p.status==='conflict'&&p.target,'旧子断点有分支冲突，已保留双方。接续仅使用无冲突的主断点，项目 ')
   mark(p=>p.status==='pending','写入结果待核，暂停接续项目 ')
   mark(p=>p.status==='ambiguous','主版本不明确，请核对项目 ')
   return uniq(list)
@@ -209,10 +212,10 @@ export function verifyIndex(data,actual,text,warnings){
   const groups=new Map(ids.map(id=>[id,all.filter(f=>f.id===id)]))
   ids.sort((a,b)=>cmp(newest(groups.get(b)),newest(groups.get(a)))||cmp(a,b))
   function expected(xs,choice){
-    if(xs.some(x=>!x.h.active||x.h.pending||x.fork))return null
-    if(choice&&xs.some(x=>x.h.id===choice))return choice
-    const last=xs.filter(x=>(x.h.at||'')===newest(xs))
-    return last.length===1?last[0].h.id:null
+    if(xs.some(x=>x.h.pending))return null
+    const pinned=choice&&xs.find(x=>x.h.id===choice)
+    const last=pinned?[pinned]:xs.filter(x=>(x.h.at||'')===newest(xs))
+    return last.length===1&&last[0].h.active&&!last[0].fork?last[0].h.id:null
   }
   const lines=text.split('\n')
   if(ids.length!==actual.length)errors.push('项目数')

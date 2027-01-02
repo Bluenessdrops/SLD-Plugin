@@ -6,7 +6,7 @@
 
 新会话输入 `@SLD`，再输入 `@help`。用 `@list res` 列出项目，`@mem 02` 只读查看，`@res` 接续最新有效断点。`@off` 仅关闭本会话。手动安装见[按客户端安装](#按客户端安装)。
 
-0.22.0 将工程包保存到 `SLD/delivery/`，仍可读取旧目录。个人资源跟随主目录，保存不等于投稿。提交反馈无需登录 GitHub 或 ChatGPT。内容只归档到私库，取件服务未通过验证时暂停接收。
+0.23.0 将工程包保存到 `SLD/delivery/`，仍可读取旧目录。个人资源跟随主目录，保存不等于投稿。提交反馈无需登录 GitHub 或 ChatGPT。内容只归档到私库，取件服务未通过验证时暂停接收。
 
 普通交接核对正文和必读引用的逐段回执、历史需求与待办、断点归属和父版本。普通开发工具和操作权限由宿主管理。进入需求或设计制作时，SLD 只检查相关制作动作、目标和验收证据。未验收也能保存进度或停止。接手时先完整阅读，逐项核对历史变更。
 
@@ -14,11 +14,11 @@
 
 用一个 SLD 入口做需求原型或正式 UI。支持 Codex、Antigravity、DeepSeek Harness、Claude Code、Cursor、Gemini CLI 和[豆包](#豆包)，另有 [8 种独立 Skill 安装方式](#其他客户端的-skill-安装)。默认使用[公开 PRD 库](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public)和[公开设计库](https://github.com/Bluenessdrops/SelfLearningDesign-Public)，无需 GitHub 账号。
 
-## 0.22.0
+## 0.23.0
 
 用 `@list res` 查看项目，每个项目一行。`@mem 02` 只读展开项目，`@res 02.01` 接续项目 02 的第一个子断点。编号过期请重新列出。离线时只能查看带时间的快照。
 
-共享目录保留原布局。项目改名、合并、拆分、选择主版本和撤销都保留变更记录。历史归属不清时分开显示，可用 `project history general` 预览。确认归属不会改写原断点。
+共享目录按项目存储断点。打开 `SLD/项目/` 即可看到每个项目的文件夹，里面按 general、prd、design 和任务编号保留各版 JSON 和 Markdown。方括号内是稳定标识的缩写，列表编号按最近更新排序。改名、合并、拆分和撤销会同步整理文件，迁移时逐份核对内容。旧 history 仍可读，`@list resume` 只读列出，不按同名合并。归属不清时用 `project history general` 预览。换设备请选择同一份已同步完成的 SLD 目录或它的上级目录。
 
 在新设备上输入 `@SLD list resume`，选择已有交接的同步目录，SLD 会继续列出项目。云盘中的交接内容以明文保存。每次开始或继续任务时，SLD 都会静默检查主存储位置。未设置时先选择，取消就暂停。
 
