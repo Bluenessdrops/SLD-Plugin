@@ -87,7 +87,7 @@ test('manual setup opens in both languages and does not write to a drive',t=>{
   const cloud=mkdir('OneDrive')
   assert.match(ask('SLD 配置同步'),/A　OneDrive(?!（推荐）)/)
   assert.match(ask('SLD configure sync','en'),/Where should SLD save/)
-  ask('A')
+  assert.match(ask('cancel','en'),/Cancelled/)
   assert(!storageState(env).configured)
   assert.deepEqual(fs.readdirSync(cloud),[])
 })
@@ -416,7 +416,7 @@ test('partial configuration asks only for the missing mode',t=>{
 test('unconfigured entry asks before menu, no task or default on unrelated chat',t=>{
  const x=setup(t)
  assert.equal(x.ask('你好'),'')
- assert.match(x.ask('@sld help'),/基础/)
+ assert.match(x.ask('@sld help'),/断点保存在哪里/)
  assert.match(x.ask('@sld'),/断点保存在哪里/)
  assert.match(x.ask('local'),/你想做什么/)
  assert(!fs.existsSync(x.loc.file))

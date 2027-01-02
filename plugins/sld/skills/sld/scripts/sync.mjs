@@ -205,7 +205,7 @@ function configure(env,[m,type,target],api,prepare=false){
       return path.isAbsolute(rel)||rel==='..'||rel.startsWith('..'+path.sep)
     }
     check(outside(local,cfg.path)&&outside(cfg.path,local),'同步目录不能与本机状态目录重叠')
-    fs.accessSync(folder(cfg,m,true),fs.constants.W_OK)
+    fs.accessSync(folder(cfg,m,true),fs.constants.R_OK|fs.constants.W_OK)
   }else check(type==='local','请选择 local、icloud、onedrive、gdrive、dropbox、folder 或 github')
   if(old.type===type&&old.path===cfg.path&&old.binding?.id===cfg.binding?.id)cfg.key=old.key
   if(prepare)return cfg

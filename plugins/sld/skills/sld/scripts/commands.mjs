@@ -107,6 +107,11 @@ export function commandHint(topic,event={},translate){
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  const [locale,...topic]=process.argv.slice(2)
-  console.log(commandTable(topic.join(' '),locale))
+  // The standalone help entry uses the same profile and prerequisite as the
+  // normal CLI. Defer the import because that CLI uses this module for text.
+  const [locale='en',...topic]=process.argv.slice(2)
+  import('./sld.mjs').then(({cli,clientEnv})=>{
+    const env=clientEnv?clientEnv(process.env):process.env
+    console.log(cli(['help',...topic],env,process.cwd(),undefined,undefined,{locale}))
+  }).catch(error=>{console.error('SLD · '+error.message);process.exitCode=1})
 }

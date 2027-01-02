@@ -48,12 +48,13 @@ test('offline does not erase local history or imply that the version is current'
 })
 test('standalone CLI supports a three-line report, optional offer and offline fallback',t=>{
   const {env,root}=setup(t)
+  chooseLocal(env)
   const host={lookupRelease:()=>({...release(2),version:'2.0.1'})}
   const call=(...args)=>cli(args,env,root,undefined,undefined,host)
   assert.equal(call('upd','--only').split('\n').length,3)
   assert.match(call('UPDATE','--locale=zh-CN'),/现在更新.*稍后再说/)
   assert.match(queryVersion('en',false,'0.7.1',()=>{throw Error()}),/Remote version unavailable/)
-  assert(!fs.existsSync(env.SLD_HOME))
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
 })
 test('new user work between preparation and activation defers a switch and reuses the prepared package',async t=>{
   const {u,live,host,cfg}=setup(t)
@@ -252,6 +253,7 @@ test('if restore cannot be verified, another upgrade requires recovery first',as
 })
 test('manual command on an integrated host refreshes automatic check time and immediately honors explicit choice',async t=>{
   const {env,root,host,cfg,u}=setup(t)
+  chooseLocal(env)
   const r=await cli(['upd'],env,root,undefined,undefined,{updates:host})
   assert.equal(r.state,'installed')
   assert.equal(r.hooks,'unverified')

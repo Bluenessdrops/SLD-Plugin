@@ -6,7 +6,7 @@ import {home} from './source.mjs'
 import {check,save,read,hash} from './notes.mjs'
 import {displayLocale,localeOf,translateCopy,message} from './locale.mjs'
 import {transferPlan} from './recovery.mjs'
-import {providers,cloudConfigured,storageState,selectStorage,markOffered,deferStorage} from './sync.mjs'
+import {providers,cloudConfigured,storageState,primaryStatus,selectStorage,markOffered,deferStorage} from './sync.mjs'
 import {resourceEvent} from './recommend.mjs'
 
 // One action key per row. zh-CN and en are authored strings, never translated at runtime.
@@ -163,7 +163,7 @@ export function promptPanel(env,session,kind,options={}){
   return locked(env,()=>{
     const p=kind==='storage'?storage(env,locale,scope,undefined,options.storageObservations):panel(kind,locale)
     // Carry a fixed workflow name across follow-up panels, never a prompt or command line.
-    if(kind==='storage'&&['start','index','request','resume','handoff','design','prd'].includes(options.followUp))p.followUp=options.followUp
+    if(kind==='storage'&&['start','help','storage','index','request','resume','handoff','design','prd'].includes(options.followUp))p.followUp=options.followUp
     return display(env,session,p,now,present,options.translate)
   })
 }
@@ -195,6 +195,15 @@ export function choosePanel(env,session,input,{now=Date.now(),present,translate,
     const [selected]=matches
     const key=selected.key
     dismiss(env,session)
+    if(['start','design','prd'].includes(kind)){
+      const mode=kind==='start'?(key==='help'?'general':key):kind
+      const status=primaryStatus(env,mode)
+      if(status==='missing'){
+        const scope=storageState(env).configured?mode:undefined
+        return next({...storage(env,locale,scope,undefined,storageObservations),followUp:key==='help'?'help':mode})
+      }
+      check(status==='ready','主存储不可用，请检查保存位置。原操作已暂停。')
+    }
     if(kind==='start')return key==='help'?{action:'help',locale}:next(panel(key,locale))
     if(kind==='design'||kind==='prd')return {action:key,mode:kind,locale}
     if(kind==='scope')return next(storage(env,locale,key,undefined,storageObservations))
@@ -227,7 +236,10 @@ export function choosePanel(env,session,input,{now=Date.now(),present,translate,
       check(typeof input.folder==='string'&&path.isAbsolute(input.folder),message('path',locale))
       target=input.folder
     }
-    try{selectStorage(env,{scope,type,target,stamp})}catch(err){
+    try{
+      selectStorage(env,{scope,type,target,stamp})
+      check((scope==='all'?modes:[scope]).every(m=>primaryStatus(env,m)==='ready'),'请检查保存位置。原操作已暂停。')
+    }catch(err){
       if(displayLocale(locale)==='zh-CN')throw err
       throw Error(message('failed',locale,translate))
     }

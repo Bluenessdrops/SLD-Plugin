@@ -4,6 +4,7 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {home} from './source.mjs'
 import {cli} from './core.mjs'
+export {cli}
 export {singleFeedback,lessonSubmission,authorMonthly,designCall,hook,resumeProgress,projectFootprint,stagingPreview,auditHistory,repairIncident,noteDelta,traceLearning,reviewThreads,replayWorkflow,reviewEgm,diagnoseRun,compareReplays,planRepair,recheckRepair,reviewFocus,freezeVerification,verifyRepair,recallLessons,checkLessonPlan,checkLessonUse,evaluateLearning,learningFollowup,proposeRevision,evaluateRevision,indexProjection,historyPreview,lastAudit,listProjects,resolveProject,previewProject,applyProject,mainContext,previewMain,publishMain,readMain,readRules,resolveRules,comparePlan,checkCurrentPlan,checkPrototype,reviewRollup,retentionPreview,auditHooks,verifyPanel,projectMaterials,exportProjectPair,bundlePreview,publishConfigured,restoreConfigured,transferPlan,inventory,publishBundle,restoreBundle,waitForBundle,checkReading,prepareResume,recordIncident,incidents,compareBranches,workItems,impactOf,projectMenu} from './core.mjs'
 export const client='claude'
 export function clientEnv(env){
