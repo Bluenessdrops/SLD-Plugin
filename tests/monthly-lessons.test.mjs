@@ -1,4 +1,8 @@
 import test from 'node:test'
+import fs from 'node:fs'
+import path from 'node:path'
+import {spawnSync} from 'node:child_process'
+import {issue,repaired,lesson,project} from '../maintainer/simulation.mjs'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
 import {localProfile} from './storage-fixture.mjs'
@@ -132,11 +136,11 @@ function ownerRepo(t){
   put(indexPath,index)
   const at='2026-01-31T00:00:00.000Z',now='2026-03-01T00:00:00.000Z'
   const author=(action,options={})=>authorMonthly(env,action,{session:'session',point:'startup',now,...options},api)
-  function add(report,id=randomUUID(),summary=null){
+  function add(report,id=randomUUID(),summary=null,time){
     const old=index.rows[id]
     const sha=put('community/v4/'+id+'.json',{id,report})
     const changed=++index.cursor
-    index.rows[id]={sha,at,updated:old?now:at,active:!!report,first:old?.first??changed,changed,
+    index.rows[id]={sha,at:old?.at??time??at,updated:time??(old?now:at),active:!!report,first:old?.first??changed,changed,
       revision:(old?.revision??0)+1,kind:report?.scope||report?.kind||old.kind,summary}
     put(indexPath,index)
     return id
@@ -217,4 +221,144 @@ test('conflicting edits stop the write and resume statistics from verified uncha
   assert.equal(changed.active,3)
   assert.match(changed.report.body,/修订或撤回 1 份/)
   assert.equal(author('status').additions,0)
+})
+
+const monthEntry=id=>'community/v4/'+id+'.json'
+const onVersion=sld=>({client:'codex',clientVersion:'0.180.0',phase:'review',provider:null,model:null,effort:null,sld})
+const firstMonth='2028-01-31T23:59:59.000Z',secondMonth='2028-02-29T23:59:59.000Z',thirdMonth='2028-03-31T23:59:59.000Z'
+test('V24 amended and fully withdrawn months are restated without inflating new events or claiming a pass rate',t=>{
+  const {add,author,reads,files}=ownerRepo(t)
+  const old={...sample,checks:issue([...repaired,'recurred']),environments:[onVersion('0.24.1')]}
+  const latest={...sample,kind:'acceptance',checks:issue(['found','repair','repair-failed']),environments:[onVersion('0.25.2')]}
+  const one=add(old,undefined,null,firstMonth)
+  const two=add(latest,undefined,null,secondMonth)
+  add(project,undefined,null,secondMonth)
+  add(lesson,undefined,null,secondMonth)
+  const options={...okay,now:secondMonth}
+  const initial=author('generate',options)
+  const body=initial.report.body
+  assert.match(body,/记录 2 条问题。首次发现 2 条，复发 1 次，修复尝试 2 次，修复失败 1 次/)
+  assert.match(body,/0\.24\.1　报告 1 份，复发 1 次，修复失败 0 次/)
+  assert.match(body,/0\.25\.2　报告 1 份，复发 0 次，修复失败 1 次/)
+  assert.match(body,/逐稿首检及最终通过率未知/)
+  assert.equal(author('approve',options).state,'approved')
+  add({...latest,checks:issue(repaired)},two,null,thirdMonth)
+  add(null,one,null,thirdMonth)
+  files.delete(monthEntry(one))
+  add({...sample,checks:issue(['found'],{rule:'clip'})},undefined,null,thirdMonth)
+  const now={...okay,now:thirdMonth}
+  assert.equal(author('show',now).report,null)
+  assert.equal(author('show',now).approved,null)
+  const rev=author('generate',now)
+  assert.deepEqual([rev.active,rev.approved,rev.through],[4,null,7])
+  assert.match(rev.report.body,/本次新增 1 份，修订或撤回 2 份，其中撤回 1 份/)
+  for(const row of ['2028-01 | 0 | 1 | 0 | 0 | 0 | 0','2028-02 | 0 | 1 | 0 | 0 | 1 | 0','2028-03 | 1 | 0 | 1 | 0 | 1 | 0'])
+    assert.ok(rev.report.body.includes('| '+row+' |'),row)
+  assert.doesNotMatch(rev.report.body,/0\.24\.1/)
+  assert.match(rev.report.body,/0\.25\.2　报告 1 份，复发 0 次，修复失败 0 次/)
+  assert.equal(reads.filter(p=>p===monthEntry(one)).length,1)
+  assert.equal(reads.filter(p=>p===monthEntry(two)).length,2)
+  assert.equal(author('generate',now).state,'empty')
+  const verified=author('sources',now).receipts
+  assert.equal(verified.filter(r=>r.inLatest).length,4)
+  assert.equal(verified.find(r=>r.id===two).at,secondMonth)
+  assert.equal(verified.find(r=>r.id===one).active,false)
+})
+test('V24 a force-stopped process resumes only intact facts, a cold second client sees the same committed report',t=>{
+  const {env,add,author,api,files,reads,repo,user,now}=ownerRepo(t)
+  const other=localProfile(t)
+  const ids=Array.from({length:4},(_,i)=>add({...sample,targets:i+1,checks:issue(repaired)}))
+  // The subprocess has only an in-memory fixture and its own temporary profile.
+  // Stop as the third receipt is requested, before any report can be committed.
+  const entry=new URL('../plugins/sld/skills/sld/scripts/author-monthly.mjs',import.meta.url)
+  const code=[
+    'import fs from "node:fs"',
+    'import {authorMonthly} from '+JSON.stringify(entry.href),
+    'const {user,repo,files,stop,now}=JSON.parse(fs.readFileSync(0,"utf8"))',
+    'const base="repos/"+repo.full_name',
+    'authorMonthly(process.env,"generate",{confirm:()=>true,now},(key,payload)=>{',
+    ' if(payload)throw Error("Unexpected write")',
+    ' if(key==="user")return user',
+    ' if(key===base)return repo',
+    ' if(key===base+"/contents/"+stop){fs.writeSync(1,"interrupt");process.kill(process.pid,"SIGKILL")}',
+    ' return files[key.slice((base+"/contents/").length)]??null',
+    '})'
+  ].join('\n')
+  const child=spawnSync(process.execPath,['--input-type=module','-e',code],{
+    cwd:env.HOME,env:{...env,...(process.platform==='win32'?{SystemRoot:process.env.SystemRoot}:{})},encoding:'utf8',timeout:15000,
+    input:JSON.stringify({repo,user,stop:monthEntry(ids[2]),now,files:Object.fromEntries(files)})})
+  assert.equal(child.stdout,'interrupt',child.stderr)
+  if(process.platform!=='win32')assert.equal(child.signal,'SIGKILL')
+  assert.notEqual(child.status,0)
+  const cache=path.join(env.SLD_HOME,'monthly','resume')
+  assert.equal(fs.readdirSync(cache).length,2)
+  const first=path.join(cache,hash([ids[0],files.get(monthEntry(ids[0])).sha,'v1'])+'.json')
+  fs.writeFileSync(first,'{"facts":')
+  assert.equal(authorMonthly(other,'show',{now},api).report,null)
+  assert.equal(files.has(draftPath),false)
+  const result=author('generate',okay)
+  assert.equal(result.active,4)
+  assert.match(result.report.body,/首次发现 4 条/)
+  assert.deepEqual(ids.map(id=>reads.filter(p=>p===monthEntry(id)).length),[1,0,1,1])
+  assert.equal(fs.readdirSync(cache).length,4)
+  assert.equal(authorMonthly(other,'show',{now},api).report.proof,result.report.proof)
+  assert.equal(authorMonthly(other,'generate',{...okay,now},api).state,'empty')
+  assert.equal(fs.existsSync(path.join(other.SLD_HOME,'monthly','resume')),false)
+})
+test('V24 two devices handle lost replies, competing draft writes, approval and source changes',t=>{
+  const {env,add,author,api,files,now}=ownerRepo(t)
+  const b=localProfile(t)
+  const call=(client,op,port=api,opt={})=>authorMonthly(client,op,{...okay,now,...opt},port)
+  const id=add(sample)
+  const before=author('status').version
+  let winner,writes=0
+  assert.throws(()=>call(env,'generate',api,{confirm(){
+    winner=call(b,'generate')
+    return true
+  }}),/处理期间发生变化/)
+  assert.equal(author('show').report.proof,winner.report.proof)
+  assert.throws(()=>call(env,'approve',api,{version:before}),/版本已改变/)
+  assert.throws(()=>call(env,'approve',api,{confirm(){add({...sample,targets:4},id);return true}}),/处理期间发生变化/)
+  assert.equal(author('show').report,null)
+  const saved=files.get(draftPath)
+  const offline=(key,payload)=>{
+    if(payload)throw Error('connection lost before save')
+    return api(key)
+  }
+  assert.throws(()=>call(b,'generate',offline),/未核实保存/)
+  assert.equal(files.get(draftPath),saved)
+  const lost=(key,payload)=>{
+    const response=api(key,payload)
+    if(payload){writes++;throw Error('lost reply after save')}
+    return response
+  }
+  const reply=call(env,'generate',lost)
+  assert.equal(reply.state,'draft')
+  assert.equal(call(b,'generate').state,'empty')
+  assert.equal(call(b,'approve',lost).approved.proof,reply.report.proof)
+  assert.equal(writes,2)
+  assert.equal(author('show').approved.proof,reply.report.proof)
+  assert.throws(()=>call(env,'approve'),/不可核准/)
+  add(null,id)
+  assert.equal(call(b,'show').approved,null)
+  assert.equal(call(b,'show').report,null)
+  assert.equal(call(b,'generate').active,0)
+  assert.equal(author('status').through,3)
+})
+test('V24 the leap-month boundary, seven-day snooze and no-change rule survive a client switch',t=>{
+  const {env,add,api}=ownerRepo(t)
+  const second=localProfile(t)
+  add(sample,undefined,null,firstMonth)
+  const ask=(client,now,op='reminder',opts={})=>authorMonthly(client,op,{...okay,now,session:'test',point:'startup',...opts},api)
+  assert.equal(ask(env,secondMonth,'status').dueAfter,secondMonth)
+  assert.equal(ask(env,secondMonth),null)
+  const due='2028-03-01T00:00:00.000Z'
+  assert.equal(ask(env,due,'reminder',{busy:true}),null)
+  assert.ok(ask(env,due))
+  assert.equal(ask(env,due),null)
+  assert.equal(ask(env,due,'skip').snooze,'2028-03-08T00:00:00.000Z')
+  assert.equal(ask(second,'2028-03-07T23:59:59.999Z'),null)
+  assert.ok(ask(second,'2028-03-08T00:00:00.000Z'))
+  assert.equal(ask(second,thirdMonth,'generate').active,1)
+  assert.equal(ask(env,'2028-06-01T00:00:00.000Z','reminder',{session:'after'}),null)
 })

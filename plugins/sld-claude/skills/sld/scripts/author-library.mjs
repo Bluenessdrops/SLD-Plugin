@@ -184,18 +184,20 @@ export async function reviewAuthor(env,request,confirm,api=github){
   const saved=write(api,before,log)
   return {id,revision,state:row.state,sha:saved.sha}
 }
-export function authorSuggestions(env,{workflow,query},api=github){
+const stamp=row=>hash([row.id,row.revision])
+export function authorSuggestions(env,{workflow,query},api=github,seen=new Set()){
   check(['design','prd'].includes(workflow)&&plain(query)&&query.length<=200,'请给出具体场景与工作流。')
   const {log,sha}=load(api)
   const terms=uniq(query.normalize('NFKC').toLowerCase().match(/[\p{Script=Han}]+|[a-z0-9._-]+/gu)||[]).filter(t=>t.length>1)
   const matches=[]
   for(const {id,state,revision,proposal} of replay(log).heads.values()){
-    if(state!=='approved'||!proposal.workflows.includes(workflow)||!live(env,proposal))continue
+    if(state!=='approved'||!proposal.workflows.includes(workflow)||seen.has(stamp({id,revision})))continue
     const text=proposal.text.scenario.normalize('NFKC').toLowerCase()
-    if(!terms.some(t=>text.includes(t)))continue
+    if(!terms.some(t=>text.includes(t))||!live(env,proposal))continue
     matches.push({id,revision,workflow,...proposal.text,hardGate:false})
+    if(matches.length===10)break
   }
-  return {initialized:!!sha,referenceOnly:true,matches:matches.slice(0,10)}
+  return {initialized:!!sha,referenceOnly:true,matches}
 }
 
 // A displayed card is only a recommendation. Replies cannot sign, publish or
@@ -214,9 +216,8 @@ export function authorPanel(env,host,input){
     }
     const now=host.now?.()??Date.now()
     if(state.silent||host.busy||state.last!==null&&now-state.last<3600000)return {state:'deferred'}
-    const {matches}=authorSuggestions(env,input,host.github)
-    const stamp=row=>hash([row.id,row.revision])
-    const rows=matches.filter(row=>!state.seen.includes(stamp(row)))
+    // Apply the shared display history before the ten-row page limit.
+    const {matches:rows}=authorSuggestions(env,input,host.github,new Set(state.seen))
     if(!rows.length)return {state:'no-match'}
     if(host.presentAuthor?.({referenceOnly:true,rows:structuredClone(rows)})!==true)return {state:'not-displayed'}
     state.seen.push(...rows.map(stamp))

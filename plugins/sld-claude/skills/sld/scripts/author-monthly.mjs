@@ -71,8 +71,13 @@ function loadFacts(env,api,id,row){
   check(fs.lstatSync(dir).isDirectory(),'统计缓存目录不可用。')
   const file=path.join(dir,hash([id,row.sha,'v1'])+'.json')
   if(fs.existsSync(file)&&fs.lstatSync(file).isFile()){
-    const old=read(file)
-    if(old.proof===hash([row.sha,old.facts])&&old.facts?.kind===row.kind)return old.facts
+    let old
+    try{old=read(file)}catch(error){
+      // A truncated derived cache is disposable. The archive must still
+      // pass the same content and receipt checks as on a cold start.
+      if(!(error instanceof SyntaxError)&&error.code!=='ENOENT')throw error
+    }
+    if(old?.proof===hash([row.sha,old?.facts])&&old?.facts?.kind===row.kind)return old.facts
   }
   const source=get(api,'community/v4/'+id+'.json')
   check(source?.sha===row.sha&&source.value.id===id&&source.value.report?.kind===row.kind,'来源已变化，等待归档更新。')
@@ -92,7 +97,10 @@ function generate(env,api,s,info,now){
     else grouped[id]={...r,proof:r.sha,facts:loadFacts(env,api,id,r)}
   }
   const since=info.through
-  const result=analyze({cursor:s.index.cursor,rows:grouped},since)
+  // Keep affected months visible when the last report was withdrawn.
+  // Never load withdrawn records or include them in active totals.
+  const removed=ordered.map(([,r])=>r).filter(r=>!r.active&&!extras.includes(r.kind)&&r.first<=since&&r.changed>since)
+  const result=analyze({cursor:s.index.cursor,rows:grouped},since,removed)
   const active=Object.values(grouped)
   const fresh=aux.filter(x=>x.first>since)
   const lessons=aux.filter(r=>r.kind===lessonScope)

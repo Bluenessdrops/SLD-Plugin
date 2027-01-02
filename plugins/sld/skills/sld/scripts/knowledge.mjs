@@ -153,7 +153,13 @@ export function knowledge(env,op,input={}){
   const result={state:'current',referenceOnly:true,notes:entries.size,videos:new Set([...entries.values()].map(x=>x.meta.bvid)).size,
     duplicates,snapshot:hash(index)}
   if(op==='lookup')return {...result,matches:search(entries,input)}
-  if(op==='check')return {...result,refs:assess(index,input.refs)}
+  // An offline share can leave its empty mount point behind. An empty
+  // listing alone cannot confirm withdrawal of every existing reference.
+  if(op==='check'){
+    const refs=assess(index,input.refs)
+    if(!entries.size&&refs.length)return {state:'unknown',matches:[],reason:unavailable}
+    return {...result,refs}
+  }
   if(op==='chapter'){
     const item=entries.get(input.id),section=item?.chapters.get(input.section)
     check(section&&input.proof===section.proof,'所选章节已变更或撤回，请重新查阅。')
@@ -175,6 +181,7 @@ export function knowledge(env,op,input={}){
     const stored=fs.existsSync(target)?read(target):null
     check(!stored||stored.schema===1&&stored.proof===hash(stored.index),'上次记录不可核实。')
     const previous=stored?.index||{}
+    if(!entries.size&&Object.keys(previous).length)return {state:'unknown',reason:unavailable}
     if(stored?.proof!==result.snapshot){
       // Do not let a slower scan replace a more recent device's result.
       let live

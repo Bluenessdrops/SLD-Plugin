@@ -282,3 +282,40 @@ test('concurrent decision mutation rejected, no background approval by model',()
   assert.throws(()=>decide(f.port,row))
   assert.equal(f.decisions.length,0)
 })
+
+test('V24 labeled cases keep independent events, unknowns and folded groups even when suggestions omit findings',()=>{
+  const f=fixture()
+  const cases=[
+    sample({checks:issue(repaired)}),sample({kind:'acceptance',checks:issue(repaired)}),
+    sample({workflow:'prd',mode:'prd',checks:issue(repaired)}),
+    sample({checks:issue(['found'],{rule:null})}),sample({checks:issue(['found'],{rule:null})}),
+    sample({checks:issue(['found','repair','repair-failed'],{rule:'clip'})}),
+    sample({checks:issue([...repaired,'recurred'],{rule:'icon'})}),
+    sample({checks:issue(repaired,{rule:'visual',part:'visual'})}),lesson,project
+  ]
+  for(const row of cases)f.receive(row)
+  const index=f.refresh(),a=analyze(index),groups=cards(index)
+  const x=a.current
+  assert.deepEqual([x.count,x.stages,x.issues,x.occurrences,x.recurrences,x.failedRepairs,x.verified],[10,8,8,9,1,1,4])
+  const labels=groups.map(g=>[g.workflow,g.rule,g.level,g.cases,g.folded].join('/')).sort()
+  assert.deepEqual(labels,[
+    'design/width/repeat/2/false','prd/width/sample/1/true',
+    'design//verify/1/false','design//verify/1/false',
+    'design/clip/critical/1/false','design/icon/critical/1/false',
+    'design/visual/author/1/false','design/method/author/1/false'
+  ].sort())
+  const batch=adviceBatch(groups,groups.map(g=>g.version))
+  assert.equal(batch.input.length,6)
+  const expected=groups.map(g=>[g.version,g.level,g.cases,g.folded])
+  const response={ref:batch.input[0].ref,check:'replay',hypothesis:'coverage'}
+  for(const results of [[],[response],[response,response],[{...response,ref:'unknown'}]]){
+    const visible=explain(groups,batch,batch.binding,results).items
+    assert.deepEqual(visible.map(g=>[g.version,g.level,g.cases,g.folded]),expected)
+  }
+  const eventId=f.journal[6].id
+  f.journal.push(event(11,sample({checks:issue(repaired,{rule:'icon'})}),{at:march,id:eventId,revision:2}))
+  const corrected=cards(f.refresh())
+  assert.equal(explain(corrected,batch,batch.binding,[response]).valid,false)
+  assert.equal(corrected.find(g=>g.rule==='icon').folded,true)
+  assert.equal(corrected.filter(g=>g.level==='critical').length,1)
+})

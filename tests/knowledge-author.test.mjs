@@ -11,7 +11,7 @@ import {hash} from '../plugins/sld/skills/sld/scripts/notes.mjs'
 import {cli,hook} from '../plugins/sld/skills/sld/scripts/sld.mjs'
 import {knowledge} from '../plugins/sld/skills/sld/scripts/knowledge.mjs'
 import {inspectPublic,licenseEvidence} from '../plugins/sld/skills/sld/scripts/public-source.mjs'
-import {external,rememberPolicy,resourcePolicy,linkAllowed} from '../plugins/sld/skills/sld/scripts/resources.mjs'
+import {external,rememberPolicy,resourcePolicy,linkAllowed,resourceIntent} from '../plugins/sld/skills/sld/scripts/resources.mjs'
 import {resourceSession,resourceEvent} from '../plugins/sld/skills/sld/scripts/recommend.mjs'
 import {authorStatus,reviewAuthor,authorSuggestions,authorPanel,selectLocalMethod} from '../plugins/sld/skills/sld/scripts/author-library.mjs'
 import {learn} from '../plugins/sld/skills/sld/scripts/learn.mjs'
@@ -165,8 +165,18 @@ function repo(){
     race:()=>{entry.sha='b'.repeat(40)}}
 }
 const confirm=async({snapshot,resolution})=>({confirmed:true,snapshot,resolution})
-function ownerFixture(t){
+function secondClient(t,env){
+  const second=localProfile(t)
+  const drive=path.join(fs.realpathSync(env.HOME),'share')
+  fs.mkdirSync(drive)
+  for(const c of [env,second])cli(['sync','set','general','folder',drive],c,c.HOME)
+  second.SLD_NOTES_SPACE=env.SLD_NOTES_SPACE
+  second.SLD_NOTES_ROOT=env.SLD_NOTES_ROOT
+  return second
+}
+function ownerFixture(t,shared=false){
   const {env,ask,put}=setup(t)
+  const second=shared?secondClient(t,env):null
   const {api,user,info,writes,data,race}=repo()
   const m=manifest()
   const resolver=link=>({link,final:link,verified:true,public:true,publicPath:true,safeHost:true,
@@ -179,7 +189,7 @@ function ownerFixture(t){
   const review=(action,patch={},approval=confirm)=>reviewAuthor(env,{id,action,revision:1,reason:'Reviewed cases',...patch},approval,api)
   const request={workflow:'design',query:'操作'}
   const advice=(patch={})=>authorSuggestions(env,{...request,...patch},api).matches
-  return {env,api,user,info,op,item,id,m,writes,data,race,review,propose,advice,ask,put,request}
+  return {env,second,api,user,info,op,item,id,m,writes,data,race,review,propose,advice,ask,put,request}
 }
 test('owner ledger verifies permissions, initializes once, requires exact confirmation and checks concurrency',async t=>{
   const {api,user,info,writes,race,review}=ownerFixture(t)
@@ -316,4 +326,242 @@ test('a held or private decision remains held across sessions until the relevant
   assert.equal(linkAllowed(env,url,'candidate'),false)
   assert.equal(linkAllowed(env,url,'recommend'),false)
   assert.notEqual(run(env,'inspect',{link:url}).status,0)
+})
+
+test('V19 shared chapter index isolates an amendment, a new part and a withdrawal across 384 citations',t=>{
+  const {env,ask,file}=setup(t),other=secondClient(t,env)
+  fs.unlinkSync(file('one'))
+  const titles=['摘要','核心知识点','关键时间戳','操作步骤','相关资源','可溯源证据']
+  const video=i=>'BV'+String(Math.min(i,63)).padStart(10,'0')
+  const part=i=>Math.max(1,i-62)
+  const key=i=>hash(['video',video(i),part(i)])
+  function write(i,amend=false){
+    const lines=['---','bvid: "'+video(i)+'"','page: '+part(i),'title: "Case '+i+'"','author: "Fixture"','---']
+    titles.forEach((title,k)=>lines.push('## '+title,'case'+i+'step'+k+(amend&&k===2?' expanded':'')))
+    lines.push('## 角色理解','PRIVATE','## 复盘资料','PRIVATE')
+    fs.writeFileSync(file(String(i)),lines.join('\n'))
+  }
+  for(let i=1;i<=64;i++)write(i)
+  fs.copyFileSync(file('64'),file('copy'))
+  const baseline=ask('refresh')
+  assert.deepEqual([baseline.notes,baseline.videos,baseline.duplicates],[64,63,1])
+  const state=path.join(fs.realpathSync(env.HOME),'share','SLD','external-skills','notes-'+hash(env.SLD_NOTES_SPACE)+'.json')
+  const original=fs.readFileSync(state,'utf8')
+  assert.doesNotMatch(original,/PRIVATE|case64|Fixture|BV000/)
+  const index=JSON.parse(original).index
+  const refs=Object.entries(index).flatMap(([id,r])=>Object.entries(r.sections).map(([section,proof])=>({id,section,proof})))
+  assert.equal(refs.length,384)
+  const old=ask('lookup',{query:'case64step2'}).matches[0]
+  assert.equal(old.id,key(64))
+  assert.equal(old.section,'关键时间戳')
+  assert.match(old.link,/\?p=2$/)
+  const remote=(op,input)=>knowledge(other,op,{purpose,...input})
+  fs.unlinkSync(file('copy'))
+  write(64,true)
+  write(65)
+  fs.unlinkSync(file('3'))
+  assert.deepEqual(remote('refresh').changes,{added:[key(65)],withdrawn:[key(3)],changed:[{id:key(64),sections:['关键时间戳']}]})
+  assert.deepEqual(ask('refresh').changes,{added:[],withdrawn:[],changed:[]})
+  const states=ask('check',{refs}).refs
+  assert.equal(states.filter(x=>x.state==='current').length,377)
+  for(const r of states)assert.equal(r.state,r.id===key(3)?'withdrawn':r.id===key(64)&&r.section==='关键时间戳'?'changed':'current')
+  assert.throws(()=>remote('chapter',old))
+  const fresh=remote('lookup',{query:'case64step2'}).matches[0]
+  assert.equal(ask('chapter',fresh).text,'case64step2 expanded')
+  assert.equal(ask('lookup',{query:'case65step3'}).matches[0].page,3)
+  write(3)
+  write(64)
+  fs.unlinkSync(file('65'))
+  assert.equal(remote('refresh').snapshot,baseline.snapshot)
+  assert.ok(ask('check',{refs}).refs.every(r=>r.state==='current'))
+  assert.equal(fs.readFileSync(state,'utf8'),original)
+})
+test('V19 missing, empty, unreadable and inconsistent shares keep the last known manifest until recovery',t=>{
+  const {env,ask,file}=setup(t)
+  const original=ask('refresh'),ref=ask().matches[0]
+  const index=path.join(env.SLD_HOME,'external-skills','notes-'+hash(env.SLD_NOTES_SPACE)+'.json')
+  const before=fs.readFileSync(index)
+  const unknown=()=>{
+    assert.equal(ask('refresh').state,'unknown')
+    assert.equal(ask('check',{refs:[ref]}).state,'unknown')
+    assert.deepEqual(fs.readFileSync(index),before)
+  }
+  const root=env.SLD_NOTES_ROOT
+  fs.renameSync(root,root+'.away')
+  unknown()
+  fs.mkdirSync(root)
+  unknown()
+  fs.rmdirSync(root)
+  fs.renameSync(root+'.away',root)
+  const open=fs.openSync
+  try{
+    fs.openSync=(p,...args)=>{
+      if(p===file('one'))throw Object.assign(Error('simulated denial'),{code:'EACCES'})
+      return open(p,...args)
+    }
+    unknown()
+  }finally{fs.openSync=open}
+  fs.copyFileSync(file('one'),file('diverged'))
+  fs.appendFileSync(file('diverged'),'\n## 操作步骤\nnew version\n')
+  unknown()
+  fs.unlinkSync(file('diverged'))
+  assert.equal(ask('refresh').snapshot,original.snapshot)
+  assert.equal(ask('chapter',ref).text,'first')
+})
+test('V19 anonymous publication checks reject redirects and private paths even at a pinned version',t=>{
+  const env=localProfile(t),api=service(),client=resourceSession(env,'external',api)
+  const probe=api.publicSource
+  for(const patch of [{final:'https://private.internal/notes'},{publicPath:false},{anonymous:false},{safeHost:false}]){
+    api.publicSource=link=>({...probe(link),...patch})
+    assert.equal(client.offer({urls:[urls[0]]}),null)
+  }
+  const pinned=urls[0]+'/blob/'+example.version+'/entry.md'
+  const fake=key=>{
+    if(key==='/repos/sample/ui')return {full_name:'sample/ui',private:false,visibility:'public',owner:{login:'sample'},default_branch:'main'}
+    assert.equal(key,'/repos/sample/ui/contents/entry.md?ref='+example.version)
+    return {type:'symlink',target:'../private.md'}
+  }
+  assert.throws(()=>inspectPublic(pinned,[],fake),/指定版本/)
+  assert.equal(api.rows.size,0)
+})
+
+
+test('V20 simultaneous authors cannot apply a stale confirmation or restore a rejected version',async t=>{
+  const {env,second,api,review,propose,advice,request,id,writes}=ownerFixture(t,true)
+  const remote=(action,revision)=>reviewAuthor(second,{action,revision,id,reason:'Independent review'},confirm,api)
+  await review('submit')
+  await assert.rejects(review('approve',{},async preview=>{
+    assert.equal((await remote('reject',1)).state,'rejected')
+    return confirm(preview)
+  }),/私库已变化/)
+  assert.equal(writes(),2)
+  assert.deepEqual(advice(),[])
+  await assert.rejects(remote('approve',1))
+  propose({execution:'修订后重新测量'})
+  await review('submit')
+  await assert.rejects(review('approve',{revision:2},async preview=>{
+    propose({execution:'新增适用条件'})
+    return confirm(preview)
+  }),/来源已改变/)
+  await review('submit')
+  await assert.rejects(remote('approve',2))
+  await remote('approve',3)
+  assert.equal(authorSuggestions(env,request,api).matches[0].revision,3)
+  await review('withdraw',{revision:3})
+  assert.deepEqual(authorSuggestions(second,request,api).matches,[])
+  assert.deepEqual(authorStatus(api).rows,[{id,revision:3,state:'withdrawn'}])
+  assert.equal(writes(),6)
+})
+test('V19 V20 a changed or inaccessible chapter affects only dependent advice on the second device',async t=>{
+  const {env,second,api,review,propose,ask,put,request,id,data}=ownerFixture(t,true)
+  const ref=ask().matches[0]
+  propose({noteRefs:[ref]})
+  const alt=propose({key:'independent',workflows:['prd','design']}).id
+  const alias=propose({key:'narrow',type:'conflict',workflows:['design'],rule:'另一种测量方法'}).id
+  await review('submit',{aliases:[alias]})
+  await assert.rejects(review('approve',{},async p=>({snapshot:p.snapshot,confirmed:true})),/未确认/)
+  await review('approve')
+  await review('submit',{id:alt})
+  await review('approve',{id:alt})
+  const ids=(workflow='design')=>authorSuggestions(second,{...request,workflow},api).matches.map(x=>x.id)
+  assert.deepEqual(ids(),[id,alt])
+  assert.deepEqual(ids('prd'),[alt])
+  put('one',1,'first','BV0000000001','unrelated edit')
+  assert.deepEqual(ids(),[id,alt])
+  put('one',1,'new summary')
+  assert.deepEqual(ids(),[alt])
+  put()
+  const mount=second.SLD_NOTES_ROOT
+  second.SLD_NOTES_ROOT=path.join(second.HOME,'unavailable')
+  assert.deepEqual(ids(),[alt])
+  assert.equal(authorSuggestions(env,request,api).matches.length,2)
+  second.SLD_NOTES_ROOT=mount
+  assert.deepEqual(ids(),[id,alt])
+  await review('withdraw')
+  assert.deepEqual(ids(),[alt])
+  assert.doesNotMatch(data(),/PRIVATE|检索示范|BV000|new summary|sample\/ui/)
+})
+test('V20 unseen recommendations survive the first ten, cross-device cooldown, mute and a new revision',async t=>{
+  const {env,second,api,review,propose,request,id,writes}=ownerFixture(t,true)
+  const ids=[id]
+  for(let i=1;i<11;i++)ids.push(propose({key:'independent'+i,rule:'规则 '+i}).id)
+  for(const key of ids){
+    await review('submit',{id:key})
+    await review('approve',{id:key})
+  }
+  let now=0
+  const panels=[]
+  const host={authorLibrary:true,projectId:'shared',github:api,now:()=>now,presentAuthor:card=>{
+    assert.equal(card.referenceOnly,true)
+    assert.ok(card.rows.every(r=>!r.hardGate))
+    panels.push(card.rows.map(r=>[r.id,r.revision]))
+    return true
+  }}
+  const offer=(client,patch={},input=request)=>authorPanel(client,{...host,...patch},input).state
+  const switchPanel=(client,action)=>offer(client,{actor:'user',explicit:true},{action})
+  assert.equal(offer(env,{busy:true}),'deferred')
+  assert.equal(offer(second,{presentAuthor:()=>false}),'not-displayed')
+  assert.equal(offer(env),'shown')
+  assert.deepEqual(panels[0],ids.slice(0,10).map(key=>[key,1]))
+  now=3599999
+  assert.equal(offer(second),'deferred')
+  now++
+  assert.equal(offer(second),'shown')
+  assert.deepEqual(panels[1],[[ids[10],1]])
+  now+=3600000
+  assert.equal(offer(env),'no-match')
+  assert.equal(switchPanel(second,'off'),'silenced')
+  propose({rule:'修订后重新检查'})
+  await review('submit')
+  await review('approve',{revision:2})
+  assert.equal(offer(env),'deferred')
+  assert.equal(offer(env,{actor:'assistant',explicit:true},{action:'on'}),'deferred')
+  assert.equal(switchPanel(env,'on'),'enabled')
+  assert.equal(offer(second),'shown')
+  assert.deepEqual(panels[2],[[id,2]])
+  assert.equal(offer(second,{projectId:'separate'}),'shown')
+  assert.equal(writes(),24)
+})
+test('V20 reference, save, study, refusal, compact and explicit recommendation stay separate on two devices',t=>{
+  const a=localProfile(t),b=secondClient(t,a),api=service()
+  let now=1
+  const host={active:true,project:'matches',simulation:true,service:api,now:()=>now,present:()=>true}
+  const fire=(client,event)=>resourceEvent(client,host,event)
+  const point={kind:'milestone',point:'handoff',delivered:true}
+  const keep=(client,urls)=>fire(client,{kind:'links',actor:'user',intent:'candidate',urls,relevant:true})
+  const intent=(text,url)=>resourceIntent(text+' '+url).action
+  assert.equal(intent('仅供参考',urls[0]),'reference')
+  assert.equal(intent('save only',urls[1]),'save')
+  assert.equal(intent('learn',urls[2]),'study')
+  assert.equal(intent('recommend to SLD',urls[3]),'recommend')
+  rememberPolicy(a,[urls[0]],[],resourcePolicy('reference only').deny)
+  rememberPolicy(a,[urls[1]],[],resourcePolicy('只收藏，不推荐').deny)
+  assert.throws(()=>external(b,'save',{urls:[urls[0]]}))
+  const [saved]=external(b,'save',{urls:[urls[1]]})
+  assert.throws(()=>external(a,'progress',{id:saved.id,...manifest()}),/拒绝/)
+  assert.equal(keep(b,urls).count,2)
+  assert.equal(fire(b,{kind:'compact'}).state,'deferred')
+  assert.equal(fire(b,{...point,delivered:false}).state,'deferred')
+  const shown=fire(b,point)
+  assert.equal(shown.state,'shown')
+  assert.equal(keep(a,urls).count,0)
+  const reply={kind:'selection',actor:'user',explicit:true,id:shown.id,rows:[{number:1,category:'design'}]}
+  assert.equal(fire(a,reply).state,'stale')
+  assert.equal(fire(b,{...reply,explicit:false}).state,'ignored')
+  assert.equal(fire(b,{...reply,rows:[]}).state,'skipped')
+  assert.equal(fire(b,reply).state,'stale')
+  assert.equal(api.rows.size,0)
+  const manual=fire(a,{kind:'recommend',actor:'user',urls:[urls[2]]})
+  assert.equal(manual.state,'shown')
+  const job=fire(a,{...reply,id:manual.id})
+  assert.equal(job.state,'pending')
+  const client=resourceSession(a,'matches',api)
+  assert.equal(client.send(job.id).state,'queued')
+  api.store(job.id)
+  assert.equal(client.send(job.id).state,'archived')
+  assert.deepEqual(api.rows.get(job.id).payload,[{link:urls[2],category:'design'}])
+  assert.equal(fire(b,{kind:'silence',actor:'user',explicit:true}).state,'silenced')
+  now+=3600001
+  assert.equal(fire(a,point).state,'deferred')
+  assert.equal(api.rows.size,1)
 })

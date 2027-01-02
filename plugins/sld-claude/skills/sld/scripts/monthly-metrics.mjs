@@ -187,19 +187,20 @@ const priority=['critical','repeat','author','verify','sample']
 
 // Use the original month for an amended contribution. Previously reported rows
 // are restated separately, never counted as fresh work.
-export function analyze(index,after=0){
+export function analyze(index,after=0,removed=[]){
   check(validNumber(after)&&after<=index.cursor,'月报范围无效。')
   const all=Object.values(index.rows)
   const selected=all.filter(r=>r.changed>after)
   const fresh=selected.filter(r=>r.first>after)
   const revisions=selected.filter(r=>r.first<=after)
-  const months=[...new Set(selected.map(r=>r.at.slice(0,7)))].sort().map(month=>{
+  const amendments=[...revisions,...removed]
+  const months=[...new Set([...selected,...removed].map(r=>r.at.slice(0,7)))].sort().map(month=>{
     const inMonth=row=>row.at.startsWith(month)
-    return {month,newRecords:summarize(fresh.filter(inMonth)),revised:revisions.filter(inMonth).length,
+    return {month,newRecords:summarize(fresh.filter(inMonth)),revised:amendments.filter(inMonth).length,
       restated:summarize(all.filter(inMonth))}
   })
   const groups=grouped(selected,all)
-  return {after,through:index.cursor,months,current:summarize(fresh),revisions:revisions.length,
+  return {after,through:index.cursor,months,current:summarize(fresh),revisions:amendments.length,
     groups:groups.map((g,i)=>({...g,ref:'E'+(i+1)}))}
 }
 
@@ -233,7 +234,7 @@ const sample=v=>num(v.total)+'（'+v.known+'/'+(v.known+v.missing)+'）'
 export function renderMonthly(a,at,from,live=false){
   const x=a.current,top=a.groups.filter(g=>g.level!=='sample'),folded=a.groups.length-top.length
   const out=[live?'# SLD Feedback 月报':'# SLD Feedback 月报 · 离线演示',live?'**作者私有草稿，待人工审核。**':'**模拟数据，仅供检查统计口径。未生成正式月报。**',
-    (from?'上次核实日期 '+date(from):'首次汇总')+'　·　截至 '+date(at)+' UTC　·　'+(live?'阶段与归档报告新增 ':'新增 ')+x.count+' 份，修订 '+a.revisions+' 份。',
+    (from?'上次核实日期 '+date(from):'首次汇总')+'　·　截至 '+date(at)+' UTC　·　'+(live?'阶段与归档报告新增 ':'新增 ')+x.count+(live?' 份，修订或撤回 ':' 份，修订 ')+a.revisions+' 份。',
     '## 优先复核','']
   for(const g of top){
     if(g.part==='lesson'){
@@ -252,7 +253,7 @@ export function renderMonthly(a,at,from,live=false){
   const l=x.lessons
   out.push('',x.expensive?'Token 用量最高的关联返工轮次为 '+num(x.expensive.tokens)+' Token，用时 '+num(x.expensive.seconds)+' 秒。整轮可能含其他工作。':'缺少可比较的关联返工轮次。',
     '本期新增经验候选中，可复用方法 '+(l.method||0)+' 条，执行偏差 '+(l.execution||0)+' 条，可复现问题 '+(l.defect||0)+' 条。采纳须由作者另行审核。',
-    '## 按月覆盖','| 入库月份 | 新增反馈 | 修订旧记录 | 新增发生 | 新增复发 | 更正后当月发生 | 更正后当月复发 |',
+    '## 按月覆盖','| 入库月份 | 新增反馈 | '+(live?'修订或撤回':'修订旧记录')+' | 新增发生 | 新增复发 | 更正后当月发生 | 更正后当月复发 |',
     '| --- | ---: | ---: | ---: | ---: | ---: | ---: |')
   for(const {month,newRecords:n,revised,restated:r} of a.months)out.push('| '+[month,n.count,revised,n.occurrences,n.recurrences,r.occurrences,r.recurrences].join(' | ')+' |')
   out.push('', '修订替换原月份的贡献。优先复核包含本次修订，以下用量与事件仅统计新入库记录。',
