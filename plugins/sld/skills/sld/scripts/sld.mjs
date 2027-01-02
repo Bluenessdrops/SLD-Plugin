@@ -1068,7 +1068,7 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
     }
     ensure(params.length===1||(a==='ask'&&params.length===2&&['zh-CN','en'].includes(b)),'feedback status|on|off')
     ensure(['status','on','off','ask','submit'].includes(a),'feedback status|on|off')
-    return JSON.stringify(privateFeedback(env,a,{locale:b}))
+    return JSON.stringify(privateFeedback(env,a,{locale:b},host?.intake))
   }
   if((!cmd||cmd==='help'))return 'SLD · archive / arc · list archives / list arc · review [编号] | review show|apply|receipt 原始SectionID 需求标识 [编号或 -] · learn [问题号…] | learn show|save|canvas|receipt|export|push|share - · feedback / fb [status|on|off] · storage / sto [check|setup|set 2,8] · upd|update 核对插件版本，聊天中用 @sld upd 继续安装 · route [prd|design] · memory design|prd configure OWNER/REPO · material design|prd 文件路径 · source [prd|design] · start prd|concept|extend|asset 产品名 fileKey|new|local [参数] --pin=版本 · status · memory · handoff · checkpoint · relay standard|full - · verify · sync · resume · decision · decisions · wait · continue · engineer · read [尾码] · add · plan · bind · change · reconcile · targets · round · scope · probe · trial · repair · todo · visual · evidence · precheck · assess · sample · expand · finish · cancel。详见 prd.md 或 workflow.md。'
   if(cmd==='sync'){
