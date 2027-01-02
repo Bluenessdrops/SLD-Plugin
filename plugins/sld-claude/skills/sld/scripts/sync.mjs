@@ -27,7 +27,7 @@ function write(p,data){
   fs.writeFileSync(tmp,typeof data==='string'?data:JSON.stringify(data),{flag:'wx',mode:0o600})
   fs.renameSync(tmp,p)
 }
-function config(env,m){
+export function config(env,m){
   check(modes.includes(m),'请选择 design、prd 或 general')
   const p=path.join(root(env),m+'.json')
   if(fs.existsSync(p))return read(p)
@@ -573,10 +573,19 @@ export function archiveIndex(env){
 }
 // Store only the disposition of an exact, already published lineage. Never
 // publish the local catalogue, review, working directory or cleanup authority.
+// A transition may leave a populated flat history alongside layout.json.
+function legacyFolder(cfg,mode){
+  const dir=path.join(cfg.path,'SLD',mode,'history')
+  if(!fs.existsSync(dir))return
+  check(fs.realpathSync(dir)===dir&&fs.lstatSync(dir).isDirectory(),'旧断点目录异常')
+  return dir
+}
 function archiveLocations(cfg,mode){
   if(!cfg.path||['github','local','unset'].includes(cfg.type))return []
   const tree=treeRoot(cfg)
-  return tree?treeEntries(tree,mode):[{folder:folder(cfg,mode)}]
+  if(!tree)return [{folder:folder(cfg,mode)}]
+  const flat=legacyFolder(cfg,mode)
+  return [...treeEntries(tree,mode),...(flat?[{folder:flat}]:[])]
 }
 function markerDirectory(row,create=false){
   const dir=path.join(row.folder,'archives')
@@ -619,7 +628,7 @@ export function publishArchiveState(env,e,head){
   const mode=head.mode,cfg=config(env,mode)
   check(primaryStatus(env,mode)==='ready','归档位置不可用，请先恢复原配置。')
   if(cfg.type==='local'||!e.covered.length)return false
-  const row=archiveLocations(cfg,mode).find(r=>!r.task||r.task===head.task)
+  const row=archiveLocations(cfg,mode).find(r=>(!r.task||r.task===head.task)&&fs.existsSync(path.join(r.folder,head.id+'.json')))
   check(row&&head.id===e.head&&hash(e.id),'未找到原项目，未同步归档状态。')
   const data={schema:1,id:e.id,workflow:mode,task:head.task,project:row.projectId||head.task,
     head:head.id,covered:e.covered,version:e.version,at:e.at,undo:e.undo||null}
@@ -635,28 +644,28 @@ export function publishArchiveState(env,e,head){
   check(digest(read(file))===digest(data),'归档状态回读失败。')
   return true
 }
-export function archived(env,warnings=[],only){
-  const byId=new Map(archiveIndex(env).entries.map(e=>[e.id,e]))
+export function archived(env,warnings=[],only,primaryOnly=false){
+  const byId=new Map(primaryOnly?[]:archiveIndex(env).entries.map(e=>[e.id,e]))
   for(const e of sharedArchives(env,warnings,only)){
     if(!byId.get(e.id)?.undo)byId.set(e.id,e)
   }
-  for(const e of packageIndex(env,warnings))byId.set(e.id,e)
+  for(const e of packageIndex(env,warnings,primaryOnly?only:undefined))byId.set(e.id,e)
   const states=new Map()
-  for(const e of [...byId.values()].sort((a,b)=>a.at.localeCompare(b.at))){
+  for(const e of [...byId.values()].sort((a,b)=>a.at===b.at?(a.id<b.id?-1:1):a.at<b.at?-1:1)){
     for(const id of e.covered)states.set(id,!e.undo)
   }
   return new Set([...states].filter(([,hide])=>hide).map(([id])=>id))
 }
-function catalog(env,api,only,allLocal=false){
-  const records=new Map(),warnings=[]
-  const entries=archiveIndex(env).entries
+function catalog(env,api,only,allLocal=false,primaryOnly=false){
+  const records=new Map(),warnings=[],bindings=[]
+  const entries=primaryOnly?[]:archiveIndex(env).entries
   const retiredFolders=new Set(entries.filter(e=>e.cleanup==='cleaned').flatMap(e=>e.pairs.map(p=>p.name)))
   const branches=new Set(entries.flatMap(e=>e.branches||[]))
   const restored=new Set(entries.filter(e=>e.undo).map(e=>e.head))
   for(const m of only?[only]:modes)try{
     const cfg=config(env,m)
     const add=r=>records.set(r.id,r)
-    if(allLocal||m==='general'||branches.size||names(path.join(root(env),m)).length){
+    if(!primaryOnly&&(allLocal||m==='general'||branches.size||names(path.join(root(env),m)).length)){
       const local=path.join(root(env),m)
       for(const task of names(local).filter(uuid)){
         try{
@@ -672,7 +681,7 @@ function catalog(env,api,only,allLocal=false){
     }
     if(cfg.type==='unset'||cfg.type==='local')continue
     const dir=queue(env,cfg)
-    for(const n of pending(dir))add(validate(read(path.join(dir,n)),m))
+    if(!primaryOnly)for(const n of pending(dir))add(validate(read(path.join(dir,n)),m))
     if(cfg.type==='github'){
       const base=repository(cfg.binding,api)+'portable/'+m
       const entries=api(base)||[]
@@ -686,7 +695,9 @@ function catalog(env,api,only,allLocal=false){
     }else{
       const tree=treeRoot(cfg)
       if(tree){
-        for(const row of treeEntries(tree,m))for(const n of names(row.folder)){
+        const rows=treeEntries(tree,m)
+        bindings.push(...rows.map(({task,name,projectId})=>({mode:m,task,name,projectId,source:'layout'})))
+        for(const row of rows)for(const n of names(row.folder)){
           if(!n.endsWith('.json'))continue
           try{
             const r=validate(read(path.join(row.folder,n)),m)
@@ -694,10 +705,10 @@ function catalog(env,api,only,allLocal=false){
             add(r)
           }catch{warnings.push(m+' 项目内有未下载或异常的版本，请核对。')}
         }
-        continue
+        if(!legacyFolder(cfg,m))continue
       }
       if(m==='general'&&cfg.inherited&&fs.existsSync(cfg.path)&&!fs.existsSync(path.join(cfg.path,'SLD',m)))continue
-      const dir=folder(cfg,m)
+      const dir=tree?legacyFolder(cfg,m):folder(cfg,m)
       for(const n of names(dir)){
         if(!n.endsWith('.json'))continue
         try{
@@ -708,29 +719,56 @@ function catalog(env,api,only,allLocal=false){
       }
     }
   }catch(e){warnings.push(m+' 无法完整读取 '+e.message)}
-  for(const {record} of restoredHistory(env,only,warnings))records.set(record.id,record)
+  for(const {record,projectId,name} of restoredHistory(env,only,warnings,primaryOnly)){
+    records.set(record.id,record)
+    bindings.push({mode:record.mode,task:record.task,name,projectId,source:'restored'})
+  }
   const previous=new Set()
-  for(const r of records.values())for(const id of r.parents)previous.add(r.task+id)
-  const hidden=allLocal?new Set():archived(env,warnings,only)
+  for(const r of records.values())for(const id of r.parents)previous.add(r.mode+r.task+id)
+  const hidden=allLocal?new Set():archived(env,warnings,only,primaryOnly)
   for(const id of hidden)records.delete(id)
-  const heads=[...records.values()].filter(r=>!previous.has(r.task+r.id))
-  const conflict=r=>heads.some(other=>other.task===r.task&&other.id!==r.id)
-  return {heads,records,warnings,conflict}
+  const heads=[...records.values()].filter(r=>!previous.has(r.mode+r.task+r.id))
+  const conflict=r=>heads.some(other=>other.mode===r.mode&&other.task===r.task&&other.id!==r.id)
+  return {heads,records,warnings,conflict,bindings,hidden}
+}
+// Numbering projects is scoped to the selected store, never a union with a
+// previous drive, this device's outbox, or its private archive dispositions.
+export function primaryCatalog(env,mode,api=github){
+  const cfg=config(env,mode)
+  const remote=!!cfg.path||cfg.type==='github'
+  const view=catalog(env,api,mode,false,remote)
+  const waitingTasks=new Set()
+  if(remote){
+    const dir=queue(env,cfg)
+    for(const n of pending(dir))waitingTasks.add(validate(read(path.join(dir,n)),mode).task)
+  }
+  for(const r of view.heads)for(const id of r.parents){
+    const p=view.records.get(id)
+    if(p&&p.task!==r.task)view.warnings.push(mode+' 父版本与当前任务不一致。')
+  }
+  return {...view,waiting:waitingTasks.size>0,waitingTasks}
+}
+export function projectBrief(r){
+  return {task:r.task,id:r.id,parents:r.parents,active:r.active,pending:r.pending,
+    title:display(r.product).slice(0,72),reminders:reminders({...r,bindings:undefined},'project')}
 }
 export function archiveSources(env,m,id){
   check(modes.includes(m)&&hash(id),'请选择本机断点的模式与完整版本。')
   const cfg=config(env,m)
   check(cfg.type!=='github','GitHub 源待核对，本地归档不访问远端。')
-  const {records,heads,warnings,conflict}=catalog(env,()=>{throw Error('离线')},m,true)
+  const {records,heads,warnings,conflict}=catalog(env,()=>{throw Error('离线')},m,true,!!cfg.path)
   const head=records.get(id)
+  if(cfg.path){
+    const dir=queue(env,cfg)
+    for(const n of pending(dir)){
+      const queued=validate(read(path.join(dir,n)),m)
+      check(queued.id!==id&&queued.task!==head?.task,'项目仍有待同步内容。')
+    }
+  }
   check(head&&heads.includes(head)&&!conflict(head)&&!warnings.length,'断点已变化、存在分支或记录不完整。请先核对。')
   check(!head.pending,'写入结果未知，先核对。')
   const history=[...records.values()].filter(r=>r.task===head.task&&(r.id===id||head.parents.includes(r.id)))
     .sort((a,b)=>a.parents.length-b.parents.length||a.at.localeCompare(b.at))
-  if(cfg.type!=='local'&&cfg.type!=='unset'){
-    const q=queue(env,cfg)
-    check(!pending(q).some(n=>read(path.join(q,n)).task===head.task),'项目仍有待同步内容。')
-  }
   return {head,history,local:cfg.type==='local'}
 }
 export function localBranch(env,original){
@@ -923,7 +961,7 @@ export {markdown as checkpointText,validate as validateCheckpoint}
 export function projectHistory(env,mode,tasks){
   const cfg=config(env,mode)
   check(cfg.type!=='github'&&primaryStatus(env,mode)==='ready','项目中有无法访问的工作流。')
-  const {records,warnings}=catalog(env,undefined,mode,true)
+  const {records,warnings}=catalog(env,undefined,mode,true,!!cfg.path)
   check(!warnings.length,'项目历史存在未下载或损坏的版本。')
   if(cfg.path)check(!pending(queue(env,cfg)).some(n=>tasks.has(read(path.join(queue(env,cfg),n)).task)),'项目仍在同步。')
   const list=[...records.values()].filter(r=>tasks.has(r.task))
@@ -941,10 +979,7 @@ export function projectHeads(env,mode){
     const parent=records.get(id)
     if(parent && parent.task!==r.task)warnings.push('父版本与当前任务不一致。')
   }
-  return {warnings:[...new Set(warnings)],heads:visible.map(r=>({
-    task:r.task,id:r.id,parents:r.parents,active:r.active,pending:r.pending,
-    title:display(r.product).slice(0,72),reminders:reminders({...r,bindings:undefined},'project')
-  })).sort((a,b)=>a.id.localeCompare(b.id))}
+  return {warnings:[...new Set(warnings)],heads:visible.map(projectBrief).sort((a,b)=>a.id.localeCompare(b.id))}
 }
 
 // C2 uses the same reader and legacy validator. No publication, queue or external file reads.
@@ -978,7 +1013,7 @@ export function checkMainProjection(data,id,at){
 // Inspect only local records. A missing base is never reconstructed from the tips.
 export function lineageRecords(env,mode){
   check(modes.includes(mode),'请选择断点模式。')
-  const {records,heads,warnings}=catalog(env,()=>{throw Error('需要核对远端目录。')},mode,true)
+  const {records,heads,warnings}=catalog(env,()=>{throw Error('需要核对远端目录。')},mode,true,!!config(env,mode).path)
   check(!warnings.length,'存在未核实记录。')
   return {records,heads}
 }

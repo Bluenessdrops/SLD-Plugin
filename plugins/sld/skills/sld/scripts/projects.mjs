@@ -1,11 +1,13 @@
 // C1. Identity is independent of title, cwd, file, task and version.
-// Local sidecar only. A binding does not select a main version or confer permission.
+// Local sidecar or immutable shared metadata. A binding does not select a main version or confer permission.
 import fs from 'node:fs'
 import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {home} from './source.mjs'
-import {projectHeads,sharedProjects} from './sync.mjs'
+import {config,storageState,primaryCatalog,projectBrief,projectHeads,sharedProjects} from './sync.mjs'
+import {materialBindings} from './vault.mjs'
+import {registry,publishChange,slot,cmp} from './registry.mjs'
 import {flags} from './focus.mjs'
 
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
@@ -92,40 +94,114 @@ export function workedProjects(env,mode,taskHashes){
   const tasks=new Set(taskHashes)
   return [...ledger(env,mode).tasks].filter(([id])=>tasks.has(hash(id))).map(([,project])=>hash(project))
 }
-const follows=(head,a)=>head.task===a.task && (head.id===a.id||head.parents.includes(a.id))
+const follows=(head,a)=>slot(head)===slot(a) && (head.id===a.id||head.parents.includes(a.id))
 const brief=({parents,...h})=>h
-function state(env,mode){
+const byId=(a,b)=>cmp(a.id,b.id)
+const shortName=(name,mode)=>name.split(/[｜\n]/)[0].replace(/[\p{Cc}\p{Cf}\p{Zp}\p{Zl}]/gu,' ').trim().slice(0,100).trim()||mode
+
+// Project operations on a directory use one history for all of its workflows.
+// Sessions and repository hints remain private to the device.
+function scoped(db,mode){
+  const projects=new Map(),tasks=new Map()
+  for(const p of db.projects.values()){
+    const anchors=p.anchors.filter(a=>a.mode===mode).map(({task,id})=>({task,id}))
+    if(!anchors.length)continue
+    for(const a of anchors)tasks.set(a.task,p.id)
+    projects.set(p.id,{...p,anchors})
+  }
+  return {...db,shared:true,projects,tasks}
+}
+export function bindingLedger(env,mode){
+  const root=config(env,mode).path
+  return root?scoped(registry(root),mode):ledger(env,mode)
+}
+export function sharedState(env,mode){
+  const root=config(env,mode).path
+  const modes=names.filter(m=>config(env,m).path===root)
+  const db=registry(root),heads=[],warnings=[],views=new Map(),sources=new Map()
+  const evidence=new Map()
+  for(const m of modes){
+    const view=primaryCatalog(env,m)
+    views.set(m,view)
+    heads.push(...view.heads.map(r=>({...projectBrief(r),mode:m})))
+    // A pending task cannot invalidate an unrelated, explicitly verified
+    // checkpoint. Its own binding and any affected project remain blocked.
+    for(const h of heads)if(h.mode===m&&view.waitingTasks.has(h.task))h.pending=true
+    const rows=[...view.bindings,...materialBindings(env,m,view.heads,view.warnings)]
+    warnings.push(...view.warnings)
+    for(const row of rows){
+      const key=slot(row)
+      if(db.tasks.has(key)){sources.set(key,'confirmed');continue}
+      if(db.last.has(row.projectId))continue
+      const old=evidence.get(key)
+      if(old&&old.projectId!==row.projectId){
+        warnings.push(m+' 项目归属凭据不一致，须先核对。')
+        continue
+      }
+      if(!old)evidence.set(key,row)
+    }
+  }
+  heads.sort(byId)
+  for(const h of heads){
+    const key=slot(h),row=evidence.get(key)
+    if(!row)continue
+    const id=row.projectId,name=shortName(row.name,h.mode)
+    if(!db.projects.has(id))db.projects.set(id,{id,name,aliases:[],hints:[],sessions:[],anchors:[]})
+    const p=db.projects.get(id)
+    if(p.name!==name&&row.source==='layout')warnings.push('项目名称存在冲突，请核对。')
+    p.anchors.push({mode:h.mode,task:h.task,id:h.id})
+    db.tasks.set(key,id)
+    sources.set(key,row.source)
+  }
+  for(const p of db.projects.values())for(const a of p.anchors){
+    if(!modes.includes(a.mode))warnings.push('关联工作流未指向同一主存储。')
+    if(!sources.has(slot(a)))sources.set(slot(a),'confirmed')
+  }
+  // A choice for a previous set of heads must not survive a later save.
+  db.shared=true
+  db.scope=modes
+  db.snapshot=hash([modes,db.previous,heads.map(h=>h.id),[...db.projects.values()].sort(byId)])
+  const observed=registry(root).previous
+  if(observed!==db.previous)warnings.push('读取期间共享索引已变化，请刷新。')
+  return {db,heads,warnings:unique(warnings),views,sources,observed}
+}
+function state(env,mode,aggregate=false){
+  if(config(env,mode).path){
+    const s=sharedState(env,mode)
+    if(aggregate)return report(mode,s)
+    const db=scoped(s.db,mode)
+    const heads=s.heads.filter(h=>h.mode===mode).map(({mode,...h})=>h)
+    for(const p of db.projects.values())if(p.choice){
+      const live=s.heads.filter(h=>s.db.tasks.get(slot(h))===p.id)
+      if(equal(p.choice.heads,unique(live.map(h=>h.id)))&&heads.some(h=>h.id===p.choice.version))
+        p.choice={version:p.choice.version,heads:unique(live.filter(h=>h.mode===mode).map(h=>h.id))}
+      else delete p.choice
+    }
+    return report(mode,{...s,db,heads})
+  }
   const db=ledger(env,mode)
   const {heads,warnings}=projectHeads(env,mode)
+  for(const row of sharedProjects(env,mode)){
+    const matches=heads.filter(h=>h.task===row.task)
+    if(!matches.length||db.tasks.has(row.task))continue
+    const id=row.projectId
+    if(!db.projects.has(id))db.projects.set(id,{id,name:row.name,aliases:[],sessions:[],hints:[],anchors:[],shared:true})
+    const p=db.projects.get(id)
+    if(!p.shared){warnings.push('本机项目缺少已恢复子断点关联，请核对。');continue}
+    p.anchors.push(...matches.map(h=>({id:h.id,task:h.task})))
+    db.tasks.set(row.task,id)
+  }
+  return report(mode,{db,heads,warnings})
+}
+function report(mode,{db,heads,warnings}){
   const byTask=new Map()
   for(const h of heads){
-    if(!byTask.has(h.task))byTask.set(h.task,[])
-    byTask.get(h.task).push(h)
+    const key=slot(h)
+    if(!byTask.has(key))byTask.set(key,[])
+    byTask.get(key).push(h)
   }
-  // Read portable identity without importing local sessions, choices or approvals.
-  try{
-    for(const row of sharedProjects(env,mode)){
-      const related=byTask.get(row.task)||[]
-      if(!related.length)continue
-      const existing=db.tasks.get(row.task)
-      if(existing){
-        if(existing!==row.projectId)warnings.push('本机与云端项目编号不一致，请核对归属。')
-        continue
-      }
-      const id=row.projectId
-      if(!db.projects.has(id))db.projects.set(id,{id,name:row.name,aliases:[],sessions:[],hints:[],anchors:[],shared:true})
-      const entry=db.projects.get(id)
-      if(!entry.shared){
-        // A closed historical task belongs in its project folder, not on the active menu.
-        if(related.length>1||related.some(h=>h.active))warnings.push('本机项目缺少云端子断点关联，请核对。')
-        continue
-      }
-      entry.anchors.push(...related.map(h=>({id:h.id,task:h.task})))
-      db.tasks.set(row.task,id)
-    }
-  }catch{warnings.push('云端项目索引未能完整读取。')}
   const projects=[...db.projects.values()].map(p=>{
-    const tasks=unique(p.anchors.map(a=>a.task))
+    const tasks=unique(p.anchors.map(slot))
     const related=tasks.flatMap(k=>byTask.get(k)??[])
     const rows=related.filter(h=>p.anchors.some(a=>follows(h,a)))
     const missing=p.anchors.filter(a=>!rows.some(h=>follows(h,a))).map(a=>a.id)
@@ -138,8 +214,8 @@ function state(env,mode){
   })
   // Keep inactive versions available for resolving a bound task, but do not
   // resurrect completed work on the ordinary list. A conflict shows both sides.
-  const unbound=heads.filter(h=>(h.active || byTask.get(h.task).length>1) &&
-    !db.projects.get(db.tasks.get(h.task))?.anchors.some(a=>follows(h,a))).map(brief)
+  const unbound=heads.filter(h=>(h.active || byTask.get(slot(h)).length>1) &&
+    !db.projects.get(db.tasks.get(slot(h)))?.anchors.some(a=>follows(h,a))).map(brief)
   return {db,heads,byTask,report:{...info(),mode,projects,unbound,warnings}}
 }
 export function listProjects(env,mode='general'){
@@ -176,16 +252,27 @@ export function resolveProject(env,mode,query={}){
 }
 
 function prepare(env,mode,change){
-  const {db,byTask,heads,report}=state(env,mode)
+  const {db,byTask,heads,report}=state(env,mode,true)
   need(!report.warnings.length,'目录不完整，先核对缺失或损坏的断点。')
   const {action,id,projectId,versions,sessions,hints,aliases,name,target}=change
   need(uuid(id) && uuid(projectId) && fields(change,['action','id','projectId','versions','sessions','hints','aliases','name','target']) &&
     ['create','attach','rename','undo','merge','split','prefer','align'].includes(action) && [sessions,hints,versions].every(a=>Array.isArray(a)&&a.every(version)) &&
     Array.isArray(aliases) && aliases.every(title),'项目变更参数无效。')
+  need(!db.shared||(!sessions.length&&!hints.length),'私人会话和路径线索不写入共享项目索引。')
   const before=db.projects.get(projectId)??null
   need(!before?.shared&&!db.projects.get(target)?.shared,'云端项目仅供读取，请先核对项目关联。')
   let after,pair
-  if(action==='align'){
+  if(action==='align'&&db.shared){
+    const other=db.projects.get(target)
+    need(before&&other&&projectId!==target&&before.name===other.name&&
+      before.anchors.every(a=>a.mode===mode)&&other.anchors.every(a=>a.mode!==mode)&&
+      report.projects.filter(p=>[projectId,target].includes(p.projectId)).every(p=>['identified','conflict'].includes(p.status)),
+      '请核对原项目和跨工作流目标。')
+    after=null
+    const to={...other,anchors:[...other.anchors,...before.anchors],aliases:unique([...other.aliases,...before.aliases])}
+    delete to.choice
+    pair={other:target,from:other,to}
+  }else if(action==='align'){
     // Re-key one workflow in a single reversible ledger event. No content or grants cross modes.
     need(before && uuid(target) && target!==projectId && !db.last.has(target) &&
       !sessions.length && !aliases.length && !hints.length && !versions.length && name===null,'请核对原项目与目标编号。')
@@ -217,12 +304,12 @@ function prepare(env,mode,change){
       }else{
         need(!other && !db.last.has(target) && title(name) && versions.length && versions.every(v=>current.includes(v)),
           '拆分目标或版本无效。')
-        const moving=new Set(selected.heads.filter(h=>versions.includes(h.id)).map(h=>h.task))
-        need(equal(versions.slice().sort(),unique(selected.heads.filter(h=>moving.has(h.task)).map(h=>h.id))),
+        const moving=new Set(selected.heads.filter(h=>versions.includes(h.id)).map(slot))
+        need(equal(versions.slice().sort(),unique(selected.heads.filter(h=>moving.has(slot(h))).map(h=>h.id))),
           '同一任务的分支须一起保留。')
-        after={...before,anchors:before.anchors.filter(a=>!moving.has(a.task)),sessions:[]}
+        after={...before,anchors:before.anchors.filter(a=>!moving.has(slot(a))),sessions:[]}
         pair={other:target,from:null,to:{id:target,name,aliases:[],hints:[],sessions:[],
-          anchors:before.anchors.filter(a=>moving.has(a.task))}}
+          anchors:before.anchors.filter(a=>moving.has(slot(a)))}}
         validateEntry(pair.to)
       }
       delete after.choice
@@ -246,12 +333,12 @@ function prepare(env,mode,change){
     const project=before??{id:projectId,name,aliases:[],sessions:[],hints:[],anchors:[]}
     need(versions.length && unique(versions).length===versions.length,'请选择完整且不重复的末端版本。')
     const selected=versions.map(v=>heads.find(h=>h.id===v))
-    need(selected.every(h=>h && (h.active||byTask.get(h.task).length>1)),'版本已变化，请刷新。')
+    need(selected.every(h=>h && (h.active||byTask.get(slot(h)).length>1)),'版本已变化，请刷新。')
     const anchors=[...project.anchors]
     for(const h of selected){
-      need(!db.tasks.has(h.task)||db.tasks.get(h.task)===projectId,'任务已属于其他项目。')
-      need(byTask.get(h.task).every(b=>versions.includes(b.id)),'需要同时保留该任务的全部分支。')
-      if(!anchors.some(a=>a.id===h.id))anchors.push({task:h.task,id:h.id})
+      need(!db.tasks.has(slot(h))||db.tasks.get(slot(h))===projectId,'任务已属于其他项目。')
+      need(byTask.get(slot(h)).every(b=>versions.includes(b.id)),'需要同时保留该任务的全部分支。')
+      if(!anchors.some(a=>a.id===h.id))anchors.push({...(h.mode?{mode:h.mode}:{}),task:h.task,id:h.id})
     }
     for(const k of sessions)need(!db.sessions.has(k)||db.sessions.get(k)===projectId,'会话已属于其他项目。')
     after={...project,anchors,aliases:unique([...project.aliases,...aliases]).filter(a=>a!==project.name),
@@ -259,10 +346,11 @@ function prepare(env,mode,change){
     validateEntry(after)
     need(!equal(after,before),'本次关联没有变化。')
   }
-  const affected=unique([...(before?.anchors||[]),...(after?.anchors||[]),...(pair?.from?.anchors||[]),...(pair?.to?.anchors||[])].map(a=>a.task))
+  const affected=unique([...(before?.anchors||[]),...(after?.anchors||[]),...(pair?.from?.anchors||[]),...(pair?.to?.anchors||[])].map(slot))
   const impact=affected.flatMap(t=>(byTask.get(t)??[]).map(brief))
-  const basis=hash([mode,change,db.last.get(projectId),before,after,pair??null,pair?db.last.get(pair.other):null,impact.map(h=>h.id)])
-  return {...info(),mode,change,before,after,impact,basis,...(pair?{pair}:{})}
+  need(!db.shared||!impact.some(h=>h.pending),'本次项目变更仍有待同步内容或待核结果。')
+  const basis=hash([mode,db.shared?storageState(env).stamp:null,db.snapshot,change,db.last.get(projectId),before,after,pair??null,pair?db.last.get(pair.other):null,impact.map(h=>h.id)])
+  return {...info(),mode,change,before,after,impact,basis,...(db.shared?{previous:db.previous,scope:db.scope,snapshot:db.snapshot}:{}),...(pair?{pair}:{})}
 }
 
 export function previewProject(env,mode,input){
@@ -292,14 +380,23 @@ export function applyProject(env,preview,authorize){
       equal(ticket.after,event.after) && equal(ticket.pair,event.pair),'同一操作号对应不同内容。')
     return true
   }
-  if(replay(ledger(env,mode)))return receipt()
+  const root=config(env,mode).path
+  const load=()=>root?registry(root):ledger(env,mode)
+  if(replay(load()))return receipt()
   need(equal(prepare(env,mode,change),ticket),'预览已失效。')
   need(typeof authorize==='function' && authorize(structuredClone(ticket))===true,'缺少本次关联的宿主授权。')
-  const db=ledger(env,mode)
+  need(config(env,mode).path===root,'主存储已变化，请重新预览。')
+  const db=load()
   if(replay(db))return receipt()
   need(equal(prepare(env,mode,change),ticket),'项目或断点已变化，请重新预览。')
-  const dir=folder(env,mode,true)
   const event={schema:1,mode,previous:db.previous,change,basis,before:ticket.before,after:ticket.after,...(ticket.pair?{pair:ticket.pair}:{})}
+  if(root){
+    need(db.previous===ticket.previous,'共享项目记录已变化。')
+    publishChange(root,event)
+    need(replay(load()),'项目记录待核对。')
+    return receipt()
+  }
+  const dir=folder(env,mode,true)
   const tmp=path.join(dir,'.tmp-'+randomUUID())
   const out=path.join(dir,number(db.events.size+1))
   const fd=fs.openSync(tmp,'wx',0o600)

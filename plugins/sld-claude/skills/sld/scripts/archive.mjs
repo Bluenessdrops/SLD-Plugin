@@ -1,7 +1,7 @@
 // One project, across workflows. The portable index is published after its contents.
 import {archivePlan,packageIndex,packArchive,packageDetail,restoreArchive,openPackage} from './vault.mjs'
 import {readMain} from './main-handoff.mjs'
-import {ledger} from './projects.mjs'
+import {bindingLedger} from './projects.mjs'
 import {sharedProjects,projectHistory} from './sync.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -379,9 +379,10 @@ export function browse(env,input={},cwd=process.cwd()){
 }
 function groupHistory(env,head){
   const groups=['general','design','prd'].map(mode=>{
-    const db=ledger(env,mode)
+    const db=bindingLedger(env,mode)
     const tasks=new Map(db.tasks)
     for(const row of sharedProjects(env,mode)){
+      if(db.shared&&tasks.has(row.task))continue
       check(!tasks.has(row.task)||tasks.get(row.task)===row.projectId,'项目归属冲突，请先核对。')
       tasks.set(row.task,row.projectId)
     }

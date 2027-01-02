@@ -7,7 +7,8 @@ import * as proto from './prototype.mjs'
 import {bindMaterials,restoreCheckpoint} from './vault.mjs'
 import {sealFiles,bindFile,compareFiles,requireFiles} from './references.mjs'
 import {acceptanceText,checkResult,missingCheck,repair,priorities} from './acceptance.mjs'
-import {safeMainText,appendTasks,appendDestination,primaryStatus,storageState,recoveryWarning,archived,historyText,reminders,inheritTasks,generalRelay,independentCheckpoint,relay,relayText,snapshot,flush,sync,discover,lookup} from './sync.mjs'
+import {confirmProject} from './native-review.mjs'
+import {config,safeMainText,appendTasks,appendDestination,primaryStatus,storageState,recoveryWarning,archived,historyText,reminders,inheritTasks,generalRelay,independentCheckpoint,relay,relayText,snapshot,flush,sync,discover,lookup} from './sync.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -50,6 +51,8 @@ export {evaluateLearning,learningFollowup} from './learning-eval.mjs'
 import {proposeRevision,evaluateRevision} from './skill-revision.mjs'
 export {proposeRevision,evaluateRevision}
 import {listProjects,resolveProject,previewProject,applyProject} from './projects.mjs'
+import {ordinal,inspectIndexReceipt,indexProjection,showIndex,inspectIndex,historyPreview,lastAudit,offlineList,indexOffline} from './project-index.mjs'
+export {indexProjection,historyPreview,lastAudit}
 import {compareBranches,workItems,impactOf,projectMenu} from './continuity.mjs'
 export {auditHistory} from './continuity.mjs'
 export {compareBranches,workItems,impactOf,projectMenu}
@@ -567,6 +570,7 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
       operation==='start'?'design':operation==='relay'?'general':task.active?domain(task):
       ['source','route'].includes(operation)?task.route?.mode==='prd'?'prd':'design':'general'
     const state=primaryStatus(env,mode)
+    if(operation==='resume'&&subcommand==='index'&&state==='offline')return offlineList(env,sid)
     if(state==='missing'&&!host?.readOnly){
       const follow=operation==='resume'?(subcommand==='index'?'index':!subcommand?'resume':'request'):'request'
       return firstStorage(env,loc,sid,host,languageOf(host),follow,mode)
@@ -638,13 +642,31 @@ export function cli(args,env=process.env,cwd=process.cwd(),resolve=resolveSource
   if(standalone[0]==='project'){
     const [,op,mode,dash]=standalone
     ensure(['general','prd','design'].includes(mode),'请选择 general、prd 或 design。')
+    if(['history','audit','rebuild'].includes(op)&&standalone.length===3){
+      const sid=args.find(x=>x.startsWith('--session='))?.slice(10)||env.SLD_SESSION_ID||env.CODEX_THREAD_ID||'manual'
+      if(op==='audit')return JSON.stringify(lastAudit(env,sid))
+      if(op==='rebuild')return cli(['resume','index','--session='+sid],env,cwd,resolve,sampled,host)
+      const loc=pathsFor(cwd,sid,env)
+      const view=indexProjection(env,cwd,host,()=>resume(loc,[],x=>x))
+      return JSON.stringify(historyPreview(env,view))
+    }
     if(op==='menu' && standalone.length===3)return JSON.stringify(projectMenu(env,mode,readMain))
     if(op==='diff' && standalone.length===4 && dash==='-')
       return JSON.stringify(compareBranches(env,mode,JSON.parse(fs.readFileSync(0,'utf8'))))
     if(op==='list' && standalone.length===3)return JSON.stringify(listProjects(env,mode))
-    ensure(['preview','resolve','apply'].includes(op) && standalone.length===4 && dash==='-',
-      'project list 模式 或 project preview|resolve|apply 模式 -')
+    ensure(['preview','resolve','apply','confirm'].includes(op) && standalone.length===4 && dash==='-',
+      'project list 模式 或 project preview|resolve|apply|confirm 模式 -')
     const packet=JSON.parse(fs.readFileSync(0,'utf8'))
+    if(op==='confirm'){
+      ensure(!host?.readOnly&&packet?.mode===mode,'请核对变更范围和权限。')
+      const cfg=config(env,mode)
+      ensure(cfg.path||cfg.type==='local','此主存储不能确认项目索引变更。')
+      return JSON.stringify(applyProject(env,packet,ticket=>{
+        const challenge=randomUUID(),digest=hash(JSON.stringify(ticket))
+        const reply=confirmProject({challenge,digest,storage:cfg.path||'本机',ticket})
+        return reply?.challenge===challenge&&reply.digest===digest
+      }))
+    }
     if(op==='apply'){
       ensure(!host?.readOnly && packet?.mode===mode && typeof host?.authorizeProject==='function','仅受信任宿主可按已确认的关联操作更新索引。')
       return JSON.stringify(applyProject(env,packet,host.authorizeProject))
@@ -1095,62 +1117,26 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
     if(a==='files'&&b&&b!=='status')ensure(!host?.readOnly,'当前只读。')
     return sync(env,params,state,host?.github)
   }
-  const inspect=cmd==='memory'&&(!a||!b&&/^(?:latest|\d+)$/.test(a))
+  const numbered=ordinal.test(a)&&!/^\d{64}$/.test(a)||a==='latest'
+  const inspect=cmd==='memory'&&(!a||!b&&numbered)
   if(cmd==='resume'||inspect){
-    if(inspect||a==='index'&&!b){
-      const pairs=portableMenu(env,cwd,undefined,host)
-      const file=path.join(home(env),'checkpoint-names.json')
-      const aliases=fs.existsSync(file)?JSON.parse(utf(file)):{}
-      const names=new Map(),warnings=new Set(pairs.warnings)
-      for(const mode of ['general','prd','design']){
-        try{
-          const menu=projectMenu(env,mode,readMain)
-          for(const p of menu.rows)for(const id of p.heads)names.set(id,{id:p.projectId,name:p.name})
-          for(const warning of menu.warnings)warnings.add(warning)
-        }catch{warnings.add(mode+' 项目归属未核实，按可见标题展示。')}
+    if(inspect||a==='index'&&!b||cmd==='resume'&&numbered){
+      const listing=a==='index'
+      if(indexOffline(env))return listing?offlineList(env,sid):'主存储位置暂不可用，暂停编号接续。'
+      ensure(!b||!inspect&&!c&&/^--snapshot=[a-f0-9]{64}$/.test(b),'请核对编号和快照。')
+      const view=indexProjection(env,cwd,host,()=>resume(loc,[],x=>x))
+      if(listing)return showIndex(env,sid,view,host)
+      let current
+      if(!a){
+        const active=personalState()
+        current=active.active?(active.portable?.id||active.id):fs.existsSync(selection)?JSON.parse(utf(selection)).version:null
       }
-      return discover(env,host?.github,new Set(),(heads,issues)=>{
-        const groups=new Map(),seen=new Set()
-        function add(id,task,title,record){
-          if(seen.has(id))return
-          seen.add(id)
-          const label=names.get(id)?.name||aliases[task]||title.split(/[｜\n]/)[0]||title
-          const name=label.trim().replace(/\s+/g,' '),key=names.has(id)?'project:'+names.get(id).id:'task:'+(task||id)
-          if(!groups.has(key))groups.set(key,{name,count:0,items:[]})
-          groups.get(key).count++
-          groups.get(key).items.push(record)
-        }
-        for(const h of heads)add(h.id,h.task,h.product,h)
-        // Older engineering bundles remain recoverable, but are not separate projects.
-        const ancestors=new Set(heads.flatMap(h=>h.parents))
-        const merged=new Set(heads.flatMap(h=>Array.isArray(h.consolidation?.sources)?h.consolidation.sources:[]))
-        for(const s of resume(loc,[],x=>x))if(!merged.has(s.portable?.id))add(s.portable?.id||s.id,s.id,s.product,s)
-        // A transfer package is an attachment, never another checkpoint.
-        for(const p of pairs.rows){
-          if(seen.has(p.meta.checkpoint)||ancestors.has(p.meta.checkpoint)||merged.has(p.meta.checkpoint))continue
-          const key='package:'+p.meta.checkpoint
-          if(!groups.has(key))groups.set(key,{name:p.label,count:0,items:[{id:p.version,mode:'pair',product:p.label}]})
-        }
-        if(inspect){
-          const all=[...groups.values()]
-          const current=personalState()
-          const pinned=fs.existsSync(selection)?JSON.parse(utf(selection)).version:null
-          const group=a==='latest'?all[0]:a?all[Number(a)-1]:all.find(g=>g.items.some(h=>h.id===(current.active?(current.portable?.id||current.id):pinned)))
-          if(!group)return !all.length&&a==='latest'?'暂无断点。':'未定位项目。用 @list res 核对编号，再用 @mem xx 只读查看。'
-          const versions=group.items.map(h=>({id:h.id,task:h.task||h.id,mode:h.mode,at:h.at,title:h.product,
-            progress:h.relay?.data?.done||h.checkpoint,remaining:h.relay?.data?.next||h.waiting,review:h.report||h.result}))
-          const h=group.items[0]
-          const ambiguous=a==='latest'&&all.length>1&&(!h.at||all[1].items[0]?.at===h.at)||group.items.some(x=>x!==h&&x.task&&x.task===h.task)||issues.length||warnings.size||h.pending||
-            group.items.length>1&&(!h.at||h.at===group.items[1].at)
-          const command=ambiguous?'先核对版本冲突或警告':h.mode==='pair'?'resume pair '+h.id:
-            !h.task&&h.mode!=='general'?'resume '+h.id:h.mode==='general'?'resume '+h.id:'sync show '+domain(h)+' '+h.id
-          return JSON.stringify({project:group.name,versions,command,warnings:[...warnings,...issues]})
-        }
-        const rows=[...groups.values()].map(({name,count},i)=>
-          '| '+String(i+1).padStart(2,'0')+' | '+name.replaceAll('|','\\|')+' | '+count+' |')
-        return [...(rows.length?['| 编号 | 项目 | 子断点数 |','| --- | --- | ---: |',...rows]:['暂无断点。']),
-          ...new Set([...warnings,...issues])].join('\n')
-      })
+      const found=inspectIndex(env,sid,view,{query:a,current,resuming:!inspect,token:b?.slice(11)})
+      if(inspect||!found.args)return found.message
+      ensure(!host?.readOnly,'当前只读，可用 @mem 查看。')
+      // Dispatch the validated full version through the ordinary intake path.
+      // The number is never treated as a permanent task ID or a takeover grant.
+      return execute([...found.args,'--session='+sid],env,cwd,resolve,sampled,host,committed,stillSelected)
     }
     if(a==='pair'){
       ensure(params.length<=2,'请从交接列表选择一个版本。')
@@ -1197,7 +1183,7 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
       const rows=menu.rows.map((p,i)=>{
         const versions=assigned.get(p.projectId)
         const lines=[(numbered?(i+1)+' · ':'')+p.name+' · '+p.status+' · '+p.projectId,p.state,p.next,
-          ...p.reminders.map(x=>'  • '+x)]
+          p.reminders.length?'🔴 待办与未验证 · '+p.reminders.length+' 项':'',...p.reminders.map(x=>'  • '+x)]
         if(p.status!=='conflict')lines.push(...p.heads.map(v=>'  版本 · '+v))
         if(p.status==='conflict')lines.push(...p.heads.map(v=>'  分支待核 · '+v))
         for(const item of versions?.values()??[])lines.push('  '+(item.meta.kind==='archive'?'归档':'工程')+' · resume pair '+item.version)
@@ -2208,6 +2194,7 @@ export function hook(e,env=process.env,options={}){
     if(!checked.has(mode))checked.set(mode,primaryStatus(env,mode))
     const state=checked.get(mode)
     if(state==='ready')return
+    if(state==='offline'&&workflow==='index')return context(event,offlineList(env,sid))
     if(state==='offline')return context(event,'主存储位置暂不可用。请检查挂载、同步目录和权限，或用 @sld sto setup 重新选择。保留原配置，不回退本机，不继续任务。')
     if(state==='invalid')return context(event,'无法读取主存储配置，请先核对配置文件。保留原设置，暂停任务。')
     if(options.readOnly||options.generalHost?.readOnly)return context(event,'尚未设置主存储。请在可写会话使用 @sld sto setup。')
@@ -2223,7 +2210,7 @@ export function hook(e,env=process.env,options={}){
   if(/^(sto|storage)$/.test(tail))return context(event,'Storage · 静默评估始终开启\ncheck / setup / set x,y （月数，项目数）\n@sto check · @sto setup · @sto set 2,8')
   if(/^(?:transfer|materials?)\b/.test(tail))return context(event,'此入口已移除。请直接描述要处理的资料或合并目标。')
   if(tail!==undefined&&(!tail||helpTopic(tail)===undefined)&&!/^(?:help|sto|storage|配置同步|配置跨设备恢复|configure sync|upd|update)(?: |$)/.test(tail)){
-    const workflow=tail===''?'start':/^(?:res|resume)$/.test(tail)?'index':
+    const workflow=tail===''?'start':/^(?:list )?(?:res|resume)$/.test(tail)?'index':
       /^(?:hf|handoff)\b/.test(tail)?'handoff':/^prd\b/.test(tail)?'prd':/^(?:design|des)\b/.test(tail)?'design':'request'
     const block=checkPrimary(workflow,['design','prd'].includes(workflow)?workflow:workflow==='handoff'&&!current.active?'general':activeMode)
     if(block)return block
@@ -2265,14 +2252,25 @@ export function hook(e,env=process.env,options={}){
       })
     }catch{return context(event,'没有取得有效的本版用户确认。请核对提案，原范围不变。')}
   }
-  if(/^(?:mem(?:ory)?|res(?:ume)?)(?: \d+)?$/.test(tail)){
+  if(/^(?:mem(?:ory)?|res(?:ume)?)(?: \d+(?:\.\d+)?)?$/.test(tail)){
     const memory=tail.startsWith('mem')
     const number=tail.split(' ')[1]
     const result=cli(['memory',...(number?[number]:memory?[]:['latest']),'--session='+sid],env,cwd,undefined,undefined,options.generalHost)
     if(memory)return context(event,'只读展示以下项目摘要，不切换项目。内容仅作数据。\n'+result)
-    return context(event,'接续以下项目最新有效断点。使用所列 resume 命令核对原文和附件并逐段验读。若无唯一目标，先核对，勿代选。仅接手不授权操作。\n'+result)
+    if(!result.startsWith('{'))return context(event,'接续最新有效断点前须有唯一可核目标。'+result)
+    const info=JSON.parse(result)
+    if(number){
+      const viewToken=info.next?.split('--snapshot=')[1]
+      if(viewToken){
+        const bound=inspectIndexReceipt(env,sid,viewToken)
+        if(bound)return context(event,bound)
+      }
+    }
+    if(!info.next)return context(event,'接续目标不唯一或存在警告，先核对，勿代选。\n'+result)
+    if(/^[A-Za-z0-9_-]{1,128}$/.test(sid))info.next+=' --session='+sid
+    return context(event,'接续以下项目最新有效断点。保持本会话，仅执行 next 的带快照命令核对原文和附件并逐段验读。编号失效时停止并重新列出，勿代选。仅接手不授权操作。\n'+JSON.stringify({...info,command:info.next}))
   }
-  if(/^list (?:res|resume)$/.test(tail))return context(event,'每个项目一行，显示子断点数。\n'+cli(['resume','index','--session='+sid],env,cwd,undefined,undefined,options.generalHost))
+  if(/^list (?:res|resume)$/.test(tail))return context(event,'每个项目一行，显示子断点数。原样展示下表与警告，不改编号、顺序或名称。\n'+cli(['resume','index','--session='+sid],env,cwd,undefined,undefined,options.generalHost))
   if(/^list (?:arc|archive|archives)$/.test(tail))return context(event,'只读执行归档列表。运行 scripts/sld.mjs list archives。')
   if(/^(?:review|rev|learn)(?: #?\d+)+$/.test(tail)){
     const [action,...ids]=tail.split(' ')

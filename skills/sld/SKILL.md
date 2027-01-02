@@ -40,7 +40,7 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 ## 英文指令
 
-指令忽略大小写。@list res 只列项目，@res [编号] 接续最新有效版本，@mem [编号] 只读且不切换。编号短期有效，分支有歧义先确认。@rev 和 @learn 仅查当前项目，支持多个 #01 #02。@sto 后选择 check、setup、set x,y，@fb 显示 ON/OFF 和 on / off。菜单内 off 只关闭反馈。选项也可连输。
+指令忽略大小写。@list res 只列项目，@res [编号] 接续最新有效版本，@mem [编号] 只读且不切换。可用 02.01 指定项目 02 的第一个子断点。编号绑定本次列表，变更后重新列出，分支有歧义先确认。按程序原样展示表格和警告。@rev 和 @learn 仅查当前项目，支持多个 #01 #02。@sto 后选择 check、setup、set x,y，@fb 显示 ON/OFF 和 on / off。菜单内 off 只关闭反馈。选项也可连输。
 
 需求默认主动找遗漏，无需用户输入问询指令。新构思已能说明入口、关键动作和可见结果时，按[需求与原型](prd.md)先画获准的一条线框路径。更新先整理对话和图钉，按本轮差异统一确认和写入。用户只讨论、要求停下或仅要文档时不改画板。round 是助手内部记录步骤，不要求用户操作。
 

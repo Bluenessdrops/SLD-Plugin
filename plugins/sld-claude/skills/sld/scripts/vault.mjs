@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
-import {ledger} from './projects.mjs'
+import {bindingLedger} from './projects.mjs'
 import {home} from './source.mjs'
 import {bundleLocation,deliveryRoots,sharedProjects,checkpointText,validateCheckpoint} from './sync.mjs'
 
@@ -192,14 +192,36 @@ export function snapshotMaterials(env,r,localFiles){
       files.set('reference:'+ref.path,{...file,reference:ref.sha256,prior:true})
     }else files.set(ref.path,{...file,reference:ref.sha256})
   }
-  const db=ledger(env,mode)
+  const db=bindingLedger(env,mode)
   const localId=db.tasks.get(task)
-  const row=sharedProjects(env,mode).find(x=>x.task===task)
-  const project=localId||row?.projectId||previous?.project||task
-  const name=db.projects.get(project)?.name||row?.name||previous?.name||r.product
-  const item={schema:1,project,name,record:r,files:[...files.values()],missing}
+  const row=localId?undefined:sharedProjects(env,mode).find(x=>x.task===task)
+  const inherited=previous?.project&&!db.last.has(previous.project)?previous.project:null
+  const project=localId||row?.projectId||inherited||task
+  const name=db.projects.get(project)?.name||row?.name||(inherited?previous.name:null)||r.product
+  // The original identity survives a lost local cache. A later binding or
+  // undo is authoritative over this immutable, historical observation.
+  const origin=previous?.origin||(!r.parents.length?{id:project,name}:null)
+  const item={schema:1,project,name,...(origin?{origin}:{}),record:r,files:[...files.values()],missing}
   put(recordDir(env,mode,true),r.id+'.json',json({...item,digest:sha(json(item))}))
   return missing
+}
+export function materialBindings(env,mode,heads,warnings){
+  const dir=recordDir(env,mode)
+  if(!dir)return []
+  const files=new Set(names(dir)),rows=[]
+  for(const h of heads){
+    const id=[h.id,...h.parents.slice().reverse()].find(v=>files.has(v+'.json'))
+    if(!id)continue
+    try{
+      const data=loadSnapshot(env,mode,id)
+      need(data.record.task===h.task&&uuid(data.project))
+      const original=data.origin??(data.project!==h.task?{id:data.project,name:data.name}:null)
+      if(!original)continue
+      need(uuid(original.id)&&typeof original.name==='string')
+      rows.push({mode,task:h.task,projectId:original.id,name:original.name,source:'manifest'})
+    }catch{warnings.push(mode+' 归属凭据未同步或已损坏。')}
+  }
+  return rows
 }
 export function materialHistory(env,mode,tasks){
   const dir=recordDir(env,mode)
@@ -252,9 +274,10 @@ function metadata(dir,id){
   }
   return {...e,packaged:true,sharedOnly:true}
 }
-export function packageIndex(env,warnings=[]){
+export function packageIndex(env,warnings=[],only){
   const items=[]
-  for(const root of deliveryRoots(env))try{
+  const roots=only?deliveryRoots(env,only).slice(0,-1):deliveryRoots(env)
+  for(const root of roots)try{
     const dir=vault(root,['归档'])
     for(const name of names(dir).filter(hex))try{
       const folder=archiveRoot(root,name)
@@ -378,9 +401,9 @@ export function restoreArchive(env,cwd,e,reactivate,extractFiles=true){
   return {...result,project:info.project,reactivated:!!reactivate,versions:inventory.length}
 }
 
-export function restoredHistory(env,only,warnings=[]){
+export function restoredHistory(env,only,warnings=[],primaryOnly=false){
   const rows=[]
-  for(const e of packageIndex(env,warnings))if(e.undo)try{
+  for(const e of packageIndex(env,warnings,primaryOnly?only:undefined))if(e.undo)try{
     const {data}=openPackage(env,e)
     for(const record of data.history)if(!only||record.mode===only)
       rows.push({record,projectId:e.project,name:e.title})

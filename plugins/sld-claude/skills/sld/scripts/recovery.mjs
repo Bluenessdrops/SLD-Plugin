@@ -252,9 +252,26 @@ function gitFiles(target,commit,host,approved){
   return f=>{
     need(approved(),'authority_changed')
     const repo=target.binding.repository
-    const data=host.readProjectFile?
-      host.readProjectFile({repository:repo,id:target.binding.id,commit,path:f.path}):
-      checkedBlob(api('repos/'+repo+'/contents/'+f.path.split('/').map(encodeURIComponent).join('/')+'?ref='+commit),f.path)
+    let data
+    if(host.readProjectFile)data=host.readProjectFile({repository:repo,id:target.binding.id,commit,path:f.path})
+    else{
+      const entry=api('repos/'+repo+'/contents/'+f.path.split('/').map(encodeURIComponent).join('/')+'?ref='+commit)
+      need(entry,'unpublished_changes')
+      if(f.size<=blockSize)data=checkedBlob(entry,f.path)
+      else{
+        // GitHub Contents may omit the body above 1 MiB. Resolve the path at
+        // the pinned commit first, then fetch only that repository's verified
+        // object. A bounded CLI response avoids buffering arbitrarily large files.
+        need(entry.type==='file'&&entry.path===f.path&&entry.size===f.size&&gitRef(entry.sha),'unpublished_changes')
+        need(f.size<=16*blockSize,'large_file_reader_required')
+        need(approved(),'authority_changed')
+        const blob=api('repos/'+repo+'/git/blobs/'+entry.sha)
+        need(blob?.sha===entry.sha&&blob.size===f.size&&blob.encoding==='base64'&&typeof blob.content==='string','private_blob_unavailable')
+        data=Buffer.from(blob.content,'base64')
+        need(createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex')===entry.sha,'wrong_git_blob')
+      }
+    }
+    need(approved(),'authority_changed')
     need(Buffer.isBuffer(data)&&data.length===f.size&&sha(data)===f.hash,'unpublished_changes')
     return data
   }
@@ -726,7 +743,7 @@ function slots(dir){
   if(!stat(dir)?.isDirectory())return []
   return fs.readdirSync(dir,{withFileTypes:true}).filter(e=>e.isDirectory()&&valid(e.name)).map(e=>e.name).sort()
 }
-export function portableMenu(env,cwd,mode,host){
+export function portableMenu(env,cwd,mode,host,selectedRoots){
   const rows=[],warnings=[],visited=new Set()
   function probe(dir,group,version){
     if(visited.has(dir))return
@@ -738,12 +755,12 @@ export function portableMenu(env,cwd,mode,host){
         warnings.push(host?.transferState?.()==='in_transit'?'同步中':'发现 project.zip，缺少 guide.md，请核对交接文件。')
     }catch{warnings.push('交接文档或版本信息异常，请核对 guide.md。')}
   }
-  const roots=new Set()
+  const roots=new Set(selectedRoots)
   // Some clients supply a prospective workspace before creating it.
-  try{roots.add(fs.realpathSync(cwd))}catch(e){
+  if(!selectedRoots)try{roots.add(fs.realpathSync(cwd))}catch(e){
     if(e.code!=='ENOENT')warnings.push('当前工作目录暂不可读。')
   }
-  try{for(const dir of deliveryRoots(env,mode))roots.add(dir)}catch{warnings.push('请核对交接位置设置。')}
+  if(!selectedRoots)try{for(const dir of deliveryRoots(env,mode))roots.add(dir)}catch{warnings.push('请核对交接位置设置。')}
   for(const root of roots){
     try{
       if(!stat(root)?.isDirectory()||fs.realpathSync(root)!==root)continue

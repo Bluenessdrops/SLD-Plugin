@@ -1,0 +1,85 @@
+name: SLD project index parity
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+
+  send_mac:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    outputs:
+      fingerprint: ${{ steps.parity.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: parity
+        run: node tests/index-parity.mjs
+      - name: Save synthetic handoff and independent archive
+        run: node tests/index-transfer.mjs send exchange ${{ steps.parity.outputs.fingerprint }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-mac
+          path: exchange
+          if-no-files-found: error
+          retention-days: 1
+  receive_mac:
+    needs: [send_mac, send_windows]
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: source-windows
+          path: exchange
+      - name: Compare native mappings and recover the other platform's files
+        run: node tests/index-transfer.mjs receive exchange ${{ needs.send_mac.outputs.fingerprint }}
+
+  send_windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      fingerprint: ${{ steps.parity.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: parity
+        run: node tests/index-parity.mjs
+      - name: Save synthetic handoff and independent archive
+        run: node tests/index-transfer.mjs send exchange ${{ steps.parity.outputs.fingerprint }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-windows
+          path: exchange
+          if-no-files-found: error
+          retention-days: 1
+  receive_windows:
+    needs: [send_mac, send_windows]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: source-mac
+          path: exchange
+      - name: Compare native mappings and recover the other platform's files
+        run: node tests/index-transfer.mjs receive exchange ${{ needs.send_windows.outputs.fingerprint }}

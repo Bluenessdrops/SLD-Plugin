@@ -233,3 +233,31 @@ test('temporary extra location can be used once without changing either default'
  assert.deepEqual(x.content(x.second),['asset','lock','project'])
  assert.equal(x.settings().selected,before)
 })
+
+test('V10 large private files require a pinned path and a matching Git object, with no fallback upload',t=>{
+ const x=setup(t,'archive');x.start()
+ const commit='3'.repeat(40),big=Buffer.alloc(1048577,42)
+ const sha=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex')
+ let changed=false
+ fs.writeFileSync(path.join(x.src,'project.txt'),big)
+ x.host.github=(endpoint,body)=>{
+   assert.equal(body,undefined)
+   if(endpoint==='user')return {id:77}
+   if(endpoint==='repos/O/P')return {owner:{id:77,type:'User'},private:true,visibility:'private',id:88,full_name:'O/P'}
+   if(endpoint==='repos/O/P/git/blobs/'+sha(big))return {sha:sha(big),size:big.length,encoding:'base64',
+     content:(changed?Buffer.alloc(big.length):big).toString('base64')}
+   const file=endpoint.split('/contents/')[1].split('?')[0]
+   assert.equal(endpoint,'repos/O/P/contents/'+file+'?ref='+commit)
+   if(file==='project.txt')return {path:file,type:'file',size:big.length,sha:sha(big),encoding:'none'}
+   const b=Buffer.from(file.split('.')[0])
+   return {path:file,type:'file',encoding:'base64',content:b.toString('base64'),sha:sha(b)}
+ }
+ x.settings('set','github','O/P')
+ assert.equal(x.put({commit}).status,'published')
+ const out=x.get()
+ assert.deepEqual(fs.readFileSync(path.join(out.output,'project.txt')),big)
+ changed=true
+ assert.equal(x.get().status,'needs_review')
+ assert.throws(()=>x.put({commit}),/wrong_git_blob/)
+ assert.deepEqual(x.content(x.primary),['brief','report','requirement'])
+})

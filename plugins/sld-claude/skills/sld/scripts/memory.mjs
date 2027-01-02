@@ -37,7 +37,7 @@ function github(endpoint,payload){
   const args=['api','--hostname','github.com',endpoint]
   if(payload)args.push('--method','PUT','--input','-')
   const r=spawnSync('gh',args,{input:payload?JSON.stringify(payload):'',encoding:'utf8',
-    timeout:15000,maxBuffer:2_000_000,windowsHide:true,
+    timeout:15000,maxBuffer:endpoint.includes('/git/blobs/')?24*1024*1024:2_000_000,windowsHide:true,
     env:{...process.env,GH_PROMPT_DISABLED:'1',GH_DEBUG:''}})
   if(!payload&&r.status===1&&/\(HTTP 404\)/.test(r.stderr))return null
   check(!r.error&&r.status===0,'未能核实 GitHub 结果，请检查 gh 登录、网络与权限。写入不明时先 pull。')
