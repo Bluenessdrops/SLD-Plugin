@@ -6,7 +6,7 @@ Ask your client to install SLD from https://github.com/Bluenessdrops/SLD-Plugin,
 
 Enter `@SLD` in a new session, then `@help`. Use `@list res` to list projects, `@mem 02` to inspect one, and `@res` to resume. `@off` pauses only this session. See [manual installation](#install-by-client).
 
-0.21.0 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
+0.21.1 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
 
 SLD checks handoff reading receipts, historical requirements and checkpoint ownership. The host handles ordinary development tools and permissions. For selected PRD and design work, SLD checks production scope and evidence. Formal acceptance requires an independent review. Saving progress and leaving a draft unverified remain available.
 
@@ -14,7 +14,7 @@ SLD checks handoff reading receipts, historical requirements and checkpoint owne
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
-## SLD 0.21.0
+## SLD 0.21.1
 
 On a new device, enter `@sld res` and choose the folder with your existing handoffs. SLD lists the projects after your choice. Cloud copies use plain text. SLD silently checks the primary storage location each time you start or resume work. If it is missing, choose a location to proceed. Cancelling pauses the request.
 
@@ -34,7 +34,7 @@ Review the project, version, destination, materials and tasks in the system dial
 
 Use `@sld resume` to find a project. Select it to verify and restore a handoff in a separate folder and start reading the brief and required files. Interrupted tasks keep their progress references. SLD checks uncertain operations before any retry.
 
-Use `@sld sto` for storage advice and `@sld fb` to view the ongoing feedback setting. You choose where files go. Controlled edits, batch operations and independent rechecks need a trusted host. Without that evidence, review remains read-only. Reading coverage cannot guarantee model comprehension. Cross-device delivery, live usage and online receipt still need field verification. See [runtime and recovery](plugins/sld/skills/sld/runtime.md).
+Use `@sld sto` for storage advice and `@sld fb` to view the ongoing feedback setting. You choose where files go. Controlled edits, batch operations and independent rechecks need a trusted host. Without that evidence, review remains read-only. Reading coverage cannot guarantee model comprehension. Cross-device delivery, live usage and individual host integrations still need field verification. See [runtime and recovery](plugins/sld/skills/sld/runtime.md).
 
 Send `@sld` to choose **A Design**, **B Requirements** or **C Help**. You can also describe a task directly. For example, “Turn this prototype into a settings screen. Check long labels and narrow layouts first.”
 
@@ -157,7 +157,7 @@ Use `@sld help` for the full list or `@sld help rev xx` for one topic. Help is r
 
 **Handoffs and local cache.** Hosts with a verified inventory and permission checks can export `guide.md` and `project.zip`. Interrupted tasks keep the data needed to resume. You can choose a separate project location. Capacity and speed only affect suggestions. `@SLD list resume` lists SLD handoffs by project in the working directory and configured locations. Select one to verify it, restore a separate copy and begin reading. Older packages and text-only handoffs also work. ZIP recovery requires `/usr/bin/python3`. Projects in a separate private repository need independent verification. Packaging, update checks and rebuildable public Git objects prefer the client cache supplied by the host through `SLD_CLIENT_CACHE_DIR`, with a local system cache or temporary directory as a fallback. Existing user data stays in place.
 
-**Personal results stay local by default.** Private intake and community recommendations have been tested offline. This distribution does not enable live submissions. `feedback on` cannot activate an unavailable service. Suggesting a public resource is separate from ongoing feedback consent. Save links and track learning locally. Proposed lessons require review before publication.
+**Personal results stay local by default.** Compatible hosts verify the local user and receiver before submitting with consent. No GitHub or ChatGPT sign-in is required to submit. Cloudflare clears queued content after verified archival in a private repository on GitHub. Unsupported hosts stay local. `feedback on` cannot activate an unavailable service. Suggesting a public resource is separate from ongoing feedback consent. Save links and track learning locally. Proposed lessons require review before publication.
 
 SLD includes Simplified Chinese and English interface text. A compatible assistant can translate the current panel into other languages. Invalid results fall back to English. Actions, identifiers, paths, links and project content stay out of translation requests. Natural-language intent tests cover English and Chinese.
 

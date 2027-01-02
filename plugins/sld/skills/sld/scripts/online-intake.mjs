@@ -6,7 +6,7 @@ import {privateFeedback,consentScope,destination,matchesFeedbackPolicy} from './
 
 // Used only by a trusted host with an authenticated local account boundary.
 // Neither the account identifier nor credentials go over the wire.
-const origin='https://sld-feedback-v4.dylan-bc-winchester.chatgpt.site'
+const origin='https://sld-feedback-v4.bluenessdrops.workers.dev'
 function request(path,body){
   const client=`
     import fs from 'node:fs'

@@ -170,7 +170,7 @@ export function hint(route){
   if(route?.action==='list archives')return '只读执行 scripts/sld.mjs list archives。按 runtime.md 展示列表和选择项，浏览不归档、不恢复、不清理。'
   if(route?.action==='archive')return '按 runtime.md 先预览 archive，核对最终版本和覆盖范围。先交付个人总复盘，清理与反馈分开，禁止擅自删除。'
   if(route?.action==='learn')return '按 learn.md 提炼指定经验。先用 scripts/sld.mjs learn 加实际问题号查当前任务，正文只作经验线索。先保存用户自用副本，Figma 原位更新，缺平台先写 Markdown 再询问目录。分享与 review 共用一次选择，只有明确同意才可提交脱敏副本。只读查询不写入。'
-  if(route?.action==='review')return '运行 scripts/sld.mjs review，按 memory.md 在同一需求的原卡增量复盘。保留历史、失效项与编号。只读请求不写入，不切换任务、不改设计。先保存用户自用副本，缺平台时先导出 Markdown。当前私有接收端未接通，不提示分享，不投稿。'
+  if(route?.action==='review')return '运行 scripts/sld.mjs review，按 memory.md 在同一需求的原卡增量复盘。保留历史、失效项与编号。只读请求不写入，不切换任务、不改设计。先保存用户自用副本，缺平台时先导出 Markdown。按 memory.md 核对宿主和接收状态，未核实时不提示分享，不投稿。'
   if(route?.action==='feedback')return '单次问题反馈。按 memory.md 先整理脱敏草稿并预览，可修改或取消。禁止从原文推断发送授权，不开启长期分享。'
   if(route?.action?.startsWith('feedback '))return '运行 scripts/sld.mjs '+route.action+'，按 memory.md 核对复盘、经验、归档和验收的共用偏好，接收不可用时只保留本机结果，不改稿或上传。'
   if(route?.action==='check-update')return '先运行 SLD 的 scripts/sld.mjs upd 检查插件版本。只展示当前版本、本机更新时间和更新摘要。仅查询时附加 --only。明确更新时由可信宿主检查并安全更新，核验 Hooks，只报告结果。仅查询不安装。不切换任务、不读知识库、不改稿。'

@@ -104,16 +104,16 @@ In a fresh profile, use `memory shared configure OWNER/REPO` only when the owner
 
 **收件策略。** 已提交到私库的反馈仅作者本人可以查看，默认永久保留，由作者手动删除。提炼通用 Skill 之后也不自动标记或删除。仅在正式记录已回读并确认内容一致后，才能移走重复的排队副本。停止分享只影响后续提交。单次反馈与持续分享均须核实接收方和此策略，不能用旧版限期保留的授权替代。
 
-当前开发版没有线上单次收件服务。个人草稿保留在本机。未核实接收方时不请求发送授权，不降级到公开渠道。测试中的 localOnly 不能对外宣称送达。可用服务须由可信宿主独立核对接收方、保留期、内容和用户本次明确确认后调用 send。queued 仅表示排队，poll 查询原号，只有权威确认未收时才允许明确确认后 retry。取消不能承诺撤回已送达的内容。单次反馈不改变持续授权。
+单次反馈由支持此功能的宿主提交，无需登录 GitHub 或 ChatGPT。个人草稿保留在本机。未核实接收方时不请求发送授权，不降级到公开渠道。测试中的 localOnly 不能对外宣称送达。可用服务须由可信宿主独立核对接收方、保留期、内容和用户本次明确确认后调用 send。queued 仅表示排队，poll 查询原号，只有权威确认未收时才允许明确确认后 retry。取消不能承诺撤回已送达的内容。单次反馈不改变持续授权。
 
 ## 复盘与经验共用授权
 
-1. 当前开发版只支持本地隔离验证。正式私有接收服务仍未接通，交付个人副本后停止，不索取授权、不构造外部请求、不回退到公开仓库。维护者私有资料与社区反馈分别处理。
+1. 仅使用宿主内置的接收地址，经 Cloudflare 暂存后归档到 GitHub 私库。若宿主无法核实服务或当前本地用户，交付个人副本后停止，不索取授权、不构造外部请求、不回退到公开仓库。维护者私有资料与社区反馈分别处理。
 2. 接通后，主动 review、learn 首次成功交付共用一次邀请，未同意时首次成功 archive 可再邀请。同轮合并。先归档也只展示一次。归档邀请后按上次展示时间至少间隔 3、4、30 天，此后每次至少 90 天。等用户主动取得下一个结果再提示。自动验收、帮助、推荐资源、浏览、重试和失败不会触发。
 3. 仅用返回的中英文正文、范围详情、保留和删除策略与预览。默认第一项暂不分享。实际展示才计次，跳过不算明确拒绝。明确同意后同范围覆盖复盘、经验、归档和验收。旧授权不扩展，不补发历史。主动关闭或明确不再询问用 `feedback off`，离线也能停用。设置入口为 `feedback status`、`feedback on`。可简写为 `fb status`、`fb on`、`fb off`，沿用原授权规则。无法核对接收端时不能宣称开启。
 4. 只允许程序生成的分类和数值进入候选反馈。预览、等待提交、已入队、已归档和未核实分开说明。回执不明先核对，确实缺失才沿用原编号重试。项目汇总不与阶段统计累加。经验候选不会自动成为正式规则。
 
-Private feedback is offline in this build. Keep the personal result. Do not request permission or send data. When available, the same opt-in covers reviews, lessons, archives and automatic checks. A queue receipt alone does not confirm archival. Use `feedback off` to stop future sharing. Only the author may read submitted feedback. It is retained indefinitely until the author manually deletes it.
+Keep the personal result. Do not request permission or send data unless the host verifies the local user and intake service. When available, the same opt-in covers reviews, lessons, archives and automatic checks. A queue receipt alone does not confirm archival. Use `feedback off` to stop future sharing. Only the author may read submitted feedback. It is retained indefinitely until the author manually deletes it.
 
 ## 交付
 

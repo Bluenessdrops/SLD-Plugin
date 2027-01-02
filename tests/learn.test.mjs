@@ -136,7 +136,7 @@ test('legacy consent stays review-only without prompting or silently expanding p
   const {root,env,apply,command,posts}=setup(t)
   const f=path.join(root,'feedback')
   fs.mkdirSync(f)
-  const key=hash(['guest',repo.id,target,'public-environment-structure-v2','https://sld-feedback-intake.tastybush64.chatgpt.site/api/reviews'])
+  const key=hash(['guest',repo.id,target,'public-environment-structure-v2','https://legacy-feedback.invalid/api/reviews'])
   fs.writeFileSync(path.join(f,key+'.json'),'{"consent":"on"}')
   apply()
   const old=feedback(env,'ask',lookup)

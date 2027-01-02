@@ -25,13 +25,13 @@ export function feedbackQuestion(locale,translate){
       '为了帮助我们发现潜在的问题，减少等待和返工，您的反馈对 SLD 非常重要。',
       '**对 SLD 有帮助的脱敏信息：**\n客户端、AI 模型、运行参数、耗时、Token 用量、检查结果、返工情况及经验摘要。',
       '**不会收集或使用的私人信息：**\n设计和需求内容、项目相关信息、项目代码、私人链接、对话记录等。',
-      'SLD 在收集反馈时不会读取您的私人资料。反馈信息将存储于 GitHub 托管的私有仓库中，仅用于改进 SLD，不对外公开。仅作者本人可查看，默认永久保留，由作者手动删除。停用分享仅影响后续提交。'
+      'SLD 在收集反馈时不会读取您的私人资料。经您同意后，反馈信息由 Cloudflare 暂存并归档到 GitHub 托管的私有仓库中，仅用于改进 SLD，不对外公开。仅作者本人可查看，默认永久保留，由作者手动删除。停用分享仅影响后续提交。'
     ]:[
       'Help make SLD easier to use!',
       'Your feedback helps us find problems and reduce waiting and rework.',
       '**Helpful de-identified information**\nClient, AI model, runtime settings, elapsed time, token usage, check results, rework and lesson summaries.',
       '**Private information we won’t collect or use**\nDesigns, requirements, project details, source code, private links, conversations and similar content.',
-      'SLD won’t read your private materials to collect feedback. Feedback is stored in a private repository hosted by GitHub. Feedback is not public. Only the author can read it to improve SLD. Feedback is retained indefinitely until the author manually deletes it. Turning sharing off stops future submissions.'
+      'SLD won’t read your private materials to collect feedback. With your consent, Cloudflare temporarily holds feedback for archival in a private repository on GitHub. Feedback is not public. Only the author can read it to improve SLD. Feedback is retained indefinitely until the author manually deletes it. Turning sharing off stops future submissions.'
     ]).join('\n\n'),
     options:zh?['暂不分享','同意帮助改进 SLD']:['Not now','I agree to help improve SLD'],
     details:zh?'本次及以后的复盘、经验提炼、项目归档和自动验收共用授权。可预览提交内容，随时在设置中停止后续分享。':

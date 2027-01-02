@@ -140,7 +140,7 @@ Codex Windows 的可选提醒由插件 hooks/monitor.mjs 单独启用。提醒�
 
 1. 先定位同一项目的最终版本。制作任务运行 `archive` 只预览，普通交接从 resume 取完整 ID 用 `archive --from=版本`。同名项目分别处理。来源有冲突、未同步或写入结果不明时先核实。GitHub 断点暂不在本地试点内。
 2. 通过 `archive -` 传入 head、mode、title、release、summary、assessment（有效做法、反例和风险）、gaps（缺口数组）。对照所有可追溯版本、卡片历史、验收、经验、评论和获准的项目文档补足分析。旧卡片或其他需求归属核实后才把预览 candidates 中选中的 key 放入 cards 数组。核对 files 数组内各项的项目相对路径 path 和用途 purpose，附件须获准且不含凭据。明确属于项目的外链逐条放入 links 数组，含 url、purpose、source、version。链接不自动访问，检查去除临时参数后的入口是否有效。
-3. 预览只是核对，输入相同参数并带上预览返回的 confirm 才封存。在范围明确且用户已要求归档时直接办理。交付 report 指向的独立 Markdown，说明材料、验收结论和缺口。缺独有材料时保留断点。缺失文件可补齐后重新预览。发布和反馈接收尚未接通，不索取授权或宣称已上传。
+3. 预览只是核对，输入相同参数并带上预览返回的 confirm 才封存。在范围明确且用户已要求归档时直接办理。交付 report 指向的独立 Markdown，说明材料、验收结论和缺口。缺独有材料时保留断点。缺失文件可补齐后重新预览。归档和分享分开处理。仅按 memory.md 核实授权和回执，不将本地归档视为提交成功。
 4. 列表和详情只读。`list archives -` 支持 search、page。按用户选择的展示编号定位版本 ID，传 id 看详情。需要继续时先核对现场，传 id、action=continue、checked（实物核对依据）。新记录通过现有 resume 或 start --from 流程接力，原稿权限不继承。撤销清理传 id、action=undo，保留归档记录。
 5. 默认保留 72 小时，之后下一次成功归档时重新核对本机旧副本。未确定空间预算时不触发立即删除。有明确的独立空间预算且预计可清理量超过预算，才以 id、action=cleanup、budgetBytes 查询清单。单独说明位置、旧断点个数、字节数和不可撤销性，默认保留三天。仅在用户明确选择立即删除后，原样带回 ticket 作为 deleteNow。云端副本不删。清理与反馈完全分开。
 

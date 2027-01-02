@@ -129,7 +129,7 @@ function active(mode='prd'){
 test('no-login sharing asks once, excludes identifiers and separates review destinations',t=>{
   const env=temp(t),posts=[]
   const send=(state)=>feedback(env,'submit',guestLookup,state,(url,body)=>{
-    assert.equal(url,'https://sld-feedback-intake.tastybush64.chatgpt.site/api/reviews')
+    assert.equal(url,'https://legacy-feedback.invalid/api/reviews')
     posts.push(body)
     return {queued:true,id:body.id}
   })

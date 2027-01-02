@@ -113,7 +113,7 @@ export function reviewData(s){
 // Previous public protocol for compatibility tests using an injected fake API only.
 // The consent key changes when the destination or the disclosure scope changes.
 const target='Bluenessdrops/SelfLearningDesign-Feedback'
-const receiver='https://sld-feedback-intake.tastybush64.chatgpt.site/api/reviews'
+const receiver='https://legacy-feedback.invalid/api/reviews'
 export {feedbackQuestion} from './sharing.mjs'
 import {privateFeedback} from './sharing.mjs'
 

@@ -14,7 +14,7 @@ test('v4 host only sends authorized reports, no account on wire, verified receip
  const calls=[]
  const mock=t.mock.method(cp,'spawnSync',(_,args,options)=>{
   const url=new URL(args.at(-1))
-  assert.equal(url.origin,'https://sld-feedback-v4.dylan-bc-winchester.chatgpt.site')
+  assert.equal(url.origin,'https://sld-feedback-v4.bluenessdrops.workers.dev')
   assert(!options.input.includes('private-account'))
   calls.push(url.pathname)
   const data=options.input?JSON.parse(options.input):{}

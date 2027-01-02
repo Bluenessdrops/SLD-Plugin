@@ -2432,7 +2432,7 @@ export function hook(e,env=process.env,options={}){
     }
     const session=/^[A-Za-z0-9_-]{1,128}$/.test(sid)?' 附加 --session='+sid+'。':''
     if(['save','study','continue','recommend','clarify'].includes(r.action)&&!r.urls.some(u=>/^https:\/\/(?:www\.)?figma\.com\//i.test(u))){
-      const action={save:'仅收录到个人学习库，回读后告知状态。',study:'收录后按范围学习，记录已读版本、未读项和候选。',continue:'核对上一条来源，按缺口继续。',recommend:'仅处理本次推荐。未连接模拟接收端时说明暂不可提交，不转收藏或反馈授权。',clarify:'在讨论学习库时直接收录，否则先确认这次用途。'}[r.action]
+      const action={save:'仅收录到个人学习库，回读后告知状态。',study:'收录后按范围学习，记录已读版本、未读项和候选。',continue:'核对上一条来源，按缺口继续。',recommend:'仅处理本次推荐。未核实接收端时说明暂不可提交，不转收藏或反馈授权。',clarify:'在讨论学习库时直接收录，否则先确认这次用途。'}[r.action]
       return context(event,'按 learn.md 的外部资料流程处理。'+action+'不要执行来源脚本或改动当前任务。'+session)
     }
   }
