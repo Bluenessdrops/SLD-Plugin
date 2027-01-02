@@ -100,6 +100,33 @@ test('changing, omitting, duplicating and reordering immutable tokens fails clos
     assert.deepEqual(translateCopy('fr',parts,()=>({t0})),{translated:false,values:parts})
   }
 })
+test('Japanese consent and storage copy can translate verbs without changing commands, meaning or choices',t=>{
+  const env=fixture(t)
+  const english=feedbackQuestion('en')
+  const consent=feedbackQuestion('ja',({strings})=>{
+    assert.equal(strings.t8,'I agree to help improve {k8_1}')
+    return {t0:'{k0_1} をより使いやすくするために',t1:'問題の発見や待ち時間、手戻りの削減にご協力ください。',
+      t2:'個人を特定できない形で共有する情報',t3:'クライアント、AI モデル、実行設定、所要時間、トークン使用量、確認結果、修正内容と学習の要約。',
+      t4:'収集も利用もしない個人情報',t5:'設計、要件、プロジェクト情報、ソースコード、非公開リンク、会話など。',
+      t6:'{k6_1} はフィードバックの収集のために個人資料を読みません。同意した場合のみ Cloudflare に一時保存し、{k6_2} の非公開リポジトリに保管します。一般には公開されず、作者のみが {k6_3} の改善のために閲覧します。作者が手動で削除するまで無期限に保管します。共有を停止すると今後の送信が止まります。',
+      t7:'今は共有しない',t8:'{k8_1} の改善のための共有に同意する',
+      t9:'今回と今後の振り返り、学習、アーカイブ、自動検証に適用されます。送信内容のプレビューや今後の共有停止は設定から行えます。'}
+  })
+  assert.deepEqual(consent.options,['今は共有しない','SLD の改善のための共有に同意する'])
+  assert.equal(consent.defaultIndex,0)
+  assert.deepEqual(consent.englishOriginal,english)
+  assert.match(consent.title,/読みません。.*同意した場合のみ.*非公開.*無期限.*今後の送信/)
+  const card=promptPanel(env,'jp','storage',{locale:'ja',translate:({strings})=>{
+    assert.match(strings.t1,/can resume on another device/)
+    return {t0:'{k0_1} の保存先を選択',t1:'同期後は別の端末から再開できます。クラウドでは平文で保存されます。保存先は今後の設計、要件、一般の引き継ぎに使います。プロジェクトファイルは別の保存先も選べます。',
+      t2:'ほかのクラウドまたはフォルダ',t3:'この端末に保存',t4:'キャンセル'}
+  }})
+  assert.equal(card.defaultChoice,null)
+  assert.deepEqual(card.options.map(x=>x.key),['other','local','skip'])
+  assert.equal(card.options[2].text,'キャンセル')
+  assert.equal(choosePanel(env,'jp',{id:card.id,answer:'キャンセル'}).action,'deferred')
+  assert.equal(translateCopy('ja',['help · Explore all features'],()=>({t0:'すべての機能'})).translated,false)
+})
 test('native entry and choice resolve the original IDs after reordered replies',t=>{
   const env=fixture(t),cards=[]
   chooseLocal(env)

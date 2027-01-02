@@ -6,13 +6,17 @@ Ask your client to install SLD from https://github.com/Bluenessdrops/SLD-Plugin,
 
 Enter `@SLD` in a new session, then `@help`. Use `@list res` to list projects, `@mem 02` to inspect one, and `@res` to resume. `@off` pauses only this session. See [manual installation](#install-by-client).
 
-0.25.1 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
+0.25.2 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
 
 SLD checks handoff reading receipts, historical requirements and checkpoint ownership. The host handles ordinary development tools and permissions. For selected PRD and design work, SLD checks production scope and evidence. Formal acceptance requires an independent review. Saving progress and leaving a draft unverified remain available.
 
 [简体中文](README.md) · **English** · [PolyForm-Noncommercial-1.0.0](LICENSE)
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
+
+## SLD 0.25.2
+
+Feedback and sync explanations allow translation of ordinary verbs. Help commands and shortcut names retain their original spelling.
 
 ## SLD 0.25.1
 

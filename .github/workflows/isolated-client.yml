@@ -6,7 +6,7 @@ on:
         description: Hosted runner selection
         type: choice
         default: both
-        options: [both, windows-latest, macos-latest]
+        options: [both, windows-latest, macos-15]
 permissions:
   contents: read
 jobs:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ inputs.platform == 'both' && fromJSON('["macos-latest","windows-latest"]') || fromJSON(format('["{0}"]',inputs.platform)) }}
+        os: ${{ inputs.platform == 'both' && fromJSON('["macos-15","windows-latest"]') || fromJSON(format('["{0}"]',inputs.platform)) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:

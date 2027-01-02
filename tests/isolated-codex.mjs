@@ -116,6 +116,7 @@ const stored=path.join(profile,'portable/defaults.json')
 const disabled=path.join(profile,'feedback/private-stop')
 const marker=path.join(profile,'keep.txt')
 const personal=()=>[stored,disabled,marker].map(digest)
+let checkpoint
 async function cycle(stage,source,snapshot){
   const version=read(path.join(source,manifest)).version
   console.log('begin',stage,version)
@@ -144,16 +145,34 @@ async function cycle(stage,source,snapshot){
     assert.match(prompt('local'),/What would you like/)
     assert.match(prompt('C'),/Full command/)
     assert.equal(JSON.parse(cli('feedback','off')).state,'disabled')
+    const text=cli('relay','standard',JSON.stringify({goal:'Isolated handoff',done:'Saved on old release',
+      next:'Continue from the same checkpoint',constraints:'Synthetic test only',refs:'Fixture'}))
+    checkpoint=text.match(/版本 ([a-f0-9]{64})/)?.[1]
+    assert.ok(checkpoint,'Missing initial checkpoint version')
     fs.writeFileSync(marker,'synthetic content')
     snapshot=personal()
   }
   assert.deepEqual(personal(),snapshot)
+  const memory=JSON.parse(cli('mem','01'))
+  assert.equal(memory.command,'resume '+checkpoint)
+  assert.equal(memory.versions[0].remaining,'Continue from the same checkpoint')
+  assert.equal(cli('list','res'),cli('resume','index'))
   assert.match(prompt('@SLD help','zh-CN'),/精简指令/)
   assert.match(prompt('@SLD help','en'),/Full command/)
   assert.match(prompt('@SLD feedback'),/OFF/)
-  assert.doesNotMatch(cli('help'),/undefined/)
+  const help=cli('help')
+  assert.doesNotMatch(help,/undefined/)
+  assert.equal(help.match(/^### /gm).length,5)
+  assert.equal(help.split('\n').filter(row=>row.startsWith('| \x60@SLD')).length,16)
+  if(stage==='upgrade'){
+    assert.match(prompt('@SLD storage'),/Silent checks/)
+    assert.match(prompt('@SLD off'),/paused/)
+    assert.equal(prompt('@help'),'')
+    assert.match(prompt('@SLD','zh-CN'),/你想做什么/)
+    assert.match(prompt('取消','zh-CN'),/已取消/)
+  }
   assert.deepEqual(personal(),snapshot)
-  console.log('verified',JSON.stringify({stage,version,files:verified,events:expected.length,settings:'preserved',consent:'off'}))
+  console.log('verified',JSON.stringify({stage,version,files:verified,events:expected.length,settings:'preserved',consent:'off',checkpoint:'same',commands:16}))
   fs.renameSync(market,source)
   return snapshot
 }

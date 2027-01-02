@@ -16,7 +16,9 @@ export function languageOf(event={}){
 }
 export const localeOf=input=>languageOf(input)||'en'
 export const displayLocale=input=>localeOf(input)==='zh-CN'?'zh-CN':'en'
-const fixed=/\x60[^\x60]*\x60|@sld(?: help)?|SLD configure sync|iCloud Drive|OneDrive|GitHub|Codex|SLD|PRD|\{\{count\}\}|\b(?:design upd|prd upd|help|review|learn|archive|handoff|resume|upd|des|rev|arc|res|hf)\b/g
+// The verbs in consent and sync explanations are ordinary language. The
+// commands on menu rows, their aliases and backtick spans remain immutable.
+const fixed=/\x60[^\x60]*\x60|@sld(?: help)?|SLD configure sync|iCloud Drive|OneDrive|GitHub|Codex|SLD|PRD|\{\{count\}\}|\b(?:design upd|prd upd|help(?! improve\b)|review|learn|archive|handoff|(?<!can )resume|upd|des|rev|arc|res|hf)\b/g
 const bad=/[\x00-\x1f\x7f\u2028\u2029\u202a-\u202e\u2066-\u2069<>|]|https?:|(?:^|\s)www\.|\]\s*\(|\x60|@sld|[*]{2}/i
 // Protect commands before translation. Restore each placeholder in the same field, in order.
 export function translateCopy(locale,parts,translate){
