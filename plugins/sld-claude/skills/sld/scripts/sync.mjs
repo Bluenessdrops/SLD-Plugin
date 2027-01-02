@@ -6,6 +6,7 @@ import * as proto from './prototype.mjs'
 import {bindMaterials,snapshotMaterials,packageIndex,restoredHistory,materialHistory} from './vault.mjs'
 import {localSources,validateFiles,manifest,compareFiles} from './references.mjs'
 import {home} from './source.mjs'
+import {taskLabel,trackedChecklist} from './tasks.mjs'
 import {github,verify,repository,partitioned} from './memory.mjs'
 
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
@@ -251,7 +252,7 @@ function payload(s){
     plan:s.plan||s.previousPlan||[],checkpoint:s.checkpoint||'',decisions:s.decisions||{},result:s.report?.status||(s.cancelled?'已取消':'')}
 }
 const fields={goal:'原始需求',done:'已完成与证据',next:'待办与下一步',constraints:'约束、偏好与纠正',refs:'资源入口',reasons:'决定与依据',attempts:'失败方案与避坑',quotes:'获准摘录'}
-export function relay(level,data){
+export function relay(level,data,{reading=false}={}){
   check(['standard','full'].includes(level)&&data&&typeof data==='object'&&!Array.isArray(data),'relay standard|full 需要结构化摘要')
   if(data.uncertain!==undefined){
     const {uncertain,...rest}=data
@@ -262,6 +263,8 @@ export function relay(level,data){
   check(required.every(k=>typeof data[k]==='string'&&data[k].trim())&&
     Object.entries(data).every(([k,v])=>k==='files'?validateFiles(v):(required.includes(k)||level==='full'&&k==='quotes')&&typeof v==='string'&&v.length<=12000),
     '交接字段不完整、超长或含未允许字段，请核对 runtime.md')
+  // Old snapshots remain readable even when their labels happen to resemble new IDs.
+  if(!reading)trackedChecklist(checklist(data.next,true))
   // Legacy readers validate the text fields strictly. Store metadata next to them.
   if(data.files){
     const {files,...text}=data
@@ -270,7 +273,7 @@ export function relay(level,data){
   return {level,data}
 }
 // Read only the explicit checklist from this task. No link following or project-name matching.
-function checklist(text=''){
+function checklist(text='',strict=false){
   const items=new Map()
   let section=false
   for(const line of text.split(/\r?\n/)){
@@ -280,6 +283,7 @@ function checklist(text=''){
       continue
     }
     const [,box,pin,label]=match
+    if(strict)check(!items.has(label)||!taskLabel(label),'同一断点的待办编号重复，请先核对。')
     items.set(label,{open:box===' ',pinned:!!pin||section})
   }
   return items
@@ -315,8 +319,17 @@ export function inheritTasks(previous,pack){
     pack=relay(pack.level,{...pack.data,files})
   }
   const next=pack.data.next,known=checklist(next),keep=[],promote=new Set()
+  const changed=trackedChecklist(known)
   for(const [label,{open,pinned}] of checklist(previous.data.next)){
-    if(!open)continue
+    const prior=taskLabel(label),replacement=prior&&changed.get(prior.id)
+    if(replacement){
+      if(pinned&&replacement.open&&!replacement.pinned)promote.add(replacement.label)
+      continue
+    }
+    if(!open){
+      if(prior)keep.push('- [x] '+label)
+      continue
+    }
     const current=known.get(label)
     if(!current)keep.push('- [ ] '+(pinned?'🔴 ':'')+label)
     else if(current.open&&pinned&&!current.pinned)promote.add(label)
@@ -358,14 +371,14 @@ export function reminders(s,brief=false){
 
 export function relayText(pack){
   if(!pack)return ''
-  const {level,data}=relay(pack.level,pack.data)
+  const {level,data}=relay(pack.level,pack.data,{reading:true})
   return ['## '+(level==='full'?'完整':'标准')+'交接快照',...Object.entries(fields).filter(([k])=>data[k]).map(([k,v])=>'### '+v+'\n'+data[k]),manifest(pack.files)].filter(Boolean).join('\n\n')
 }
 export const safeMainText=text=>!/github_pat_|gh[pousr]_[a-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY|bearer\s+\S+|(?:token|password|api[_-]?key|secret|密码)\s*[:=]|https?:\/\/[^/\s"]+:[^/\s"]+@|sk-[\w-]{18,}/i.test(text)
 function validate(r,m){
   if(r.relay!==undefined){
     check(r.relay?.data?.files===undefined,'引用清单位置不符')
-    relay(r.relay?.level,r.relay?.data)
+    relay(r.relay?.level,r.relay?.data,{reading:true})
     if(r.relay?.files!==undefined)validateFiles(r.relay.files)
   }
   const {id,...body}=r

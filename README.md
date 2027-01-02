@@ -6,13 +6,19 @@
 
 新会话输入 `@SLD`，再输入 `@help`。用 `@list res` 列出项目，`@mem 02` 只读查看，`@res` 接续最新有效断点。`@off` 仅关闭本会话。手动安装见[按客户端安装](#按客户端安装)。
 
-0.25.3 将工程包保存到 `SLD/delivery/`，仍可读取旧目录。个人资源跟随主目录，保存不等于投稿。提交反馈无需登录 GitHub 或 ChatGPT。内容只归档到私库，取件服务未通过验证时暂停接收。
+0.26.0 将工程包保存到 `SLD/delivery/`，仍可读取旧目录。个人资源跟随主目录，保存不等于投稿。提交反馈无需登录 GitHub 或 ChatGPT。内容只归档到私库，取件服务未通过验证时暂停接收。
 
 普通交接核对正文和必读引用的逐段回执、历史需求与待办、断点归属和父版本。普通开发工具和操作权限由宿主管理。进入需求或设计制作时，SLD 只检查相关制作动作、目标和验收证据。未验收也能保存进度或停止。接手时先完整阅读，逐项核对历史变更。
 
 **简体中文** · [English](README.en.md) · [PolyForm-Noncommercial-1.0.0](LICENSE)
 
 用一个 SLD 入口做需求原型或正式 UI。支持 Codex、Antigravity、DeepSeek Harness、Claude Code、Cursor、Gemini CLI 和[豆包](#豆包)，另有 [8 种独立 Skill 安装方式](#其他客户端的-skill-安装)。默认使用[公开 PRD 库](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public)和[公开设计库](https://github.com/Bluenessdrops/SelfLearningDesign-Public)，无需 GitHub 账号。
+
+## 0.26.0
+
+在当前会话启用 SLD 后，说“记录待办，等真机到位后测恢复”。说“列出代办”先看当前项目的五阶段摘要，“展开 04”只看测试，“查看已完成”回顾做完的事。明确统计所有断点时才加项目数。
+
+推迟工作或回顾进度时，SLD 可以顺口介绍一次待办。忽略即可继续，说“别再提醒我待办”可关闭本会话的主动提示。建议本身不会更改项目。详见[待办与轻提示](plugins/sld/skills/sld/runtime.md#待办与轻提示)。
 
 ## 0.25.3
 

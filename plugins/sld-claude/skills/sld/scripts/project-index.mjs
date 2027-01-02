@@ -370,7 +370,7 @@ export function historyPreview(env,view){
 }
 const stale='编号已过期或无法核对。请用 @list res 刷新后重新选择。'
 const blocked='先核对版本冲突或警告'
-function checklist(h){
+export function checklist(h){
   const rows=(h.todos||[]).map(t=>({id:h.mode+'.'+h.task+'.todo.'+t.id,text:t.text,
     state:t.resolution?'done':'open',evidence:t.resolution||null,source:h.id}))
   const lines=(h.relay?.data?.next||'').split(/\r?\n/)

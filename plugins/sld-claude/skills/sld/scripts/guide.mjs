@@ -49,6 +49,8 @@ const panels = {
     ['local','只存本机，不再提醒','Keep on this device and stop reminders']
   ],
   hints: [
+    ['todoAdd','这项可以先记进待办，下次接着做。','You can say “add a task” to save this for next time.'],
+    ['todoView','说“列出待办”能看剩下的事，说“查看已完成”能回顾做完的内容。','Say “list tasks” to see what’s left or “show completed” to review finished work.'],
     ['review','要用 review 看看哪些地方返工最多吗？','Use review to see where you spent the most time on rework.'],
     ['learn','要用 learn 记下这次改法和适用条件吗？','Use learn to save this fix and when to apply it.'],
     ['handoff','要把当前进度和下一步留成断点吗？','Save your progress and next steps as a checkpoint?'],
@@ -283,8 +285,14 @@ function decide(env,session,event,present,now){
     }
   }
   if(!project||point==='start'||event.explicit&&!['handoff','archive'].includes(point))return null
-  const key=event.explicit?null:event.complete?'archive':event.leaving?'handoff':event.correction?'learn':event.stage?'review':event.confused?'help':null
+  // A cue is a single sentence after a useful result. Never open a panel
+  // for tasks or store the user's words, and don't teach a feature twice.
+  const tip=event.sldActive===true&&!event.todoMuted&&cfg.configured&&
+    (event.todoTip==='add'?'todoAdd':event.todoTip==='view'?'todoView':null)
+  const key=tip|| (event.explicit?null:event.complete?'archive':event.leaving?'handoff':event.correction?'learn':event.stage?'review':event.confused?'help':null)
   if(!turn)return null
+  const once=tip&&hash(['tasks',session])
+  if(tip&&(s.used.includes(once)||['todoAdd','todoView'].some(k=>s.used.includes(hash([project,k])))))return null
   if(key){
     const used=hash([project,key])
     if(s.used.includes(used))return null
@@ -293,6 +301,7 @@ function decide(env,session,event,present,now){
       msg.text+=pick(locale,'等另一台设备完成同步后，就能接着做。',' Once the other device syncs, you can resume there.')
     msg.text=translateCopy(locale,[msg.text],event.translate).values[0]
     if(present&&present(structuredClone(msg))!==true)return null
+    if(once)s.used.push(once)
     s.used.push(used);s.shown.push(turn);persist()
     return msg
   }
@@ -316,7 +325,7 @@ export function guide(env,session,event,present,now=Date.now()){
   try{return locked(env,()=>decide(env,session,event,present,now))}catch{return null}
 }
 export function usedFeature(env,project,key){
-  if(!project||!['help','review','learn','archive','handoff'].includes(key))return
+  if(!project||!['help','review','learn','archive','handoff','todoAdd','todoView'].includes(key))return
   try{locked(env,()=>{
     const s=state(env),id=hash([project,key])
     if(!s.used.includes(id)){s.used.push(id);save(stateFile(env),s)}
