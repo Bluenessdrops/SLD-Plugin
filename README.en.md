@@ -6,13 +6,17 @@ Ask your client to install SLD from https://github.com/Bluenessdrops/SLD-Plugin,
 
 Enter `@SLD` in a new session, then `@help`. Use `@list res` to list projects, `@mem 02` to inspect one, and `@res` to resume. `@off` pauses only this session. See [manual installation](#install-by-client).
 
-0.26.0 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
+0.26.1 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
 
 SLD checks handoff reading receipts, historical requirements and checkpoint ownership. The host handles ordinary development tools and permissions. For selected PRD and design work, SLD checks production scope and evidence. Formal acceptance requires an independent review. Saving progress and leaving a draft unverified remain available.
 
 [简体中文](README.md) · **English** · [PolyForm-Noncommercial-1.0.0](LICENSE)
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
+
+## SLD 0.26.1
+
+New projects start at V01. Summaries run from 01 to 05. A saved task shows its phase as “Definition 01/05”. Ask to “list tasks”, “show completed”, or “list all tasks” for open, completed, or combined views. Compact columns let longer summaries wrap. Codex can offer an Open settings link when SLD hooks require review.
 
 ## SLD 0.26.0
 
@@ -260,7 +264,7 @@ codex plugin marketplace upgrade selflearning-design
 codex plugin add sld@selflearning-design
 ```
 
-Check the version in a new session. If Codex requests review, inspect the eight SLD hooks in Hooks settings or `/hooks` in the CLI. You decide which to trust. Disable any duplicate `sld-local` installation.
+After installation or upgrade, run `node "<installed SLD plugin directory>/hooks/review.mjs" --en --json` from your project. Only offer the returned Open settings action for `approval-required`. If the app opens the main Settings page, select Hooks → SLD. You can also choose Review hooks near the composer or run `/hooks` in the CLI. Review each definition yourself. Confirm loading in a fresh session. Disable any duplicate `sld-local` installation. See [hook review](https://learn.chatgpt.com/docs/hooks) and [settings links](https://learn.chatgpt.com/docs/reference/commands).
 
 Codex installs from the official Git marketplace can check the public version in the background when used, at most once per hour. Set `SLD_NO_UPDATE_CHECK=1` to disable this. Manual checks bypass the interval. An unknown installation date is shown as “No record”. Automatic activation and rollback require host support for idle switching and verified recovery. Use the native steps above for this Codex release. For rollback, verify the saved marketplace in isolation first, then reinstall from it. Keep your personal workspace intact.
 

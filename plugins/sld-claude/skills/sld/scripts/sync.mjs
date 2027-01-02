@@ -6,7 +6,7 @@ import * as proto from './prototype.mjs'
 import {bindMaterials,snapshotMaterials,packageIndex,restoredHistory,materialHistory} from './vault.mjs'
 import {localSources,validateFiles,manifest,compareFiles} from './references.mjs'
 import {home} from './source.mjs'
-import {taskLabel,trackedChecklist} from './tasks.mjs'
+import {taskLabel,trackedChecklist,legacyLabel} from './tasks.mjs'
 import {github,verify,repository,partitioned} from './memory.mjs'
 
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
@@ -327,7 +327,7 @@ export function inheritTasks(previous,pack){
       continue
     }
     if(!open){
-      if(prior)keep.push('- [x] '+label)
+      if(prior||legacyLabel(label))keep.push('- [x] '+label)
       continue
     }
     const current=known.get(label)

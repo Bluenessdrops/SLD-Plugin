@@ -6,13 +6,19 @@
 
 新会话输入 `@SLD`，再输入 `@help`。用 `@list res` 列出项目，`@mem 02` 只读查看，`@res` 接续最新有效断点。`@off` 仅关闭本会话。手动安装见[按客户端安装](#按客户端安装)。
 
-0.26.0 将工程包保存到 `SLD/delivery/`，仍可读取旧目录。个人资源跟随主目录，保存不等于投稿。提交反馈无需登录 GitHub 或 ChatGPT。内容只归档到私库，取件服务未通过验证时暂停接收。
+0.26.1 将工程包保存到 `SLD/delivery/`，仍可读取旧目录。个人资源跟随主目录，保存不等于投稿。提交反馈无需登录 GitHub 或 ChatGPT。内容只归档到私库，取件服务未通过验证时暂停接收。
 
 普通交接核对正文和必读引用的逐段回执、历史需求与待办、断点归属和父版本。普通开发工具和操作权限由宿主管理。进入需求或设计制作时，SLD 只检查相关制作动作、目标和验收证据。未验收也能保存进度或停止。接手时先完整阅读，逐项核对历史变更。
 
 **简体中文** · [English](README.en.md) · [PolyForm-Noncommercial-1.0.0](LICENSE)
 
 用一个 SLD 入口做需求原型或正式 UI。支持 Codex、Antigravity、DeepSeek Harness、Claude Code、Cursor、Gemini CLI 和[豆包](#豆包)，另有 [8 种独立 Skill 安装方式](#其他客户端的-skill-安装)。默认使用[公开 PRD 库](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public)和[公开设计库](https://github.com/Bluenessdrops/SelfLearningDesign-Public)，无需 GitHub 账号。
+
+## 0.26.1
+
+新项目从 V01 开始，阶段按 01 到 05 顺序展示。保存后显示“需求定义 01/05”。说“列出待办”看未完成项，“查看已完成”只看完成项，“列出全部待办”在同一张表中查看两类记录。多项目总览给摘要留出更多空间，长内容可换行。
+
+Codex 安装与更新后可只读检查 SLD 钩子。仅在确认待审阅时显示“打开设置”，由本人决定是否信任。
 
 ## 0.26.0
 
@@ -203,7 +209,7 @@ https://github.com/Bluenessdrops/SLD-Plugin
 
 识别当前客户端，只按 README 安装对应版本，保留已有配置。
 如果是豆包，只在本地生成个人插件工程，核对两个公开库的版本。登录和上传由我完成。
-检查技能和适用的 Hooks。仅用临时 SLD_HOME 分别测试 PRD 和设计公开库，不读个人资料，不画图。请说明是否有自动拦截。
+检查技能和适用的 Hooks。Codex 安装后按下文运行 hooks/review.mjs，待审阅时展示“打开设置”入口。仅用临时 SLD_HOME 分别测试 PRD 和设计公开库，不读个人资料，不画图。请说明是否有自动拦截。
 ```
 
 无需提供密码或令牌。遇到授权或信任提示时，请亲自确认。若客户端无法运行命令，请按[手动安装步骤](#按客户端安装)操作。
@@ -257,7 +263,7 @@ codex plugin marketplace upgrade selflearning-design
 codex plugin add sld@selflearning-design
 ```
 
-新开会话后核对版本。若 Codex 标记 SLD 钩子待审阅，在 Hooks 设置或 CLI 的 `/hooks` 中逐项核对当前客户端实际列出的钩子，信任由你决定。不要同时启用旧版 `sld-local`。
+首次安装或升级后，在原项目目录用 `node "<已安装的 SLD 插件目录>/hooks/review.mjs" --json` 核对本机。插件目录取自 Codex 列出的已安装技能所在的插件根目录。此步骤独立于钩子执行，只读本地目录中的 SLD 钩子状态，不启动新对话。仅在 `approval-required` 时展示返回的“打开设置”按钮或等效链接。客户端不支持直达子页时，会回到设置首页，再选 Hooks → SLD。输入框旁的“审阅钩子”或终端的 `/hooks` 也可使用。检查来源和命令后自行决定是否信任。新开会话核对实际加载与触发情况。不要同时启用旧版 `sld-local`。参见 [Codex 钩子审阅](https://learn.chatgpt.com/docs/hooks)和[设置链接](https://learn.chatgpt.com/docs/reference/commands)。
 
 官方 Git 市场安装的 Codex 版在使用时可后台查询公开版本，每小时至多一次。可用 `SLD_NO_UPDATE_CHECK=1` 关闭。手动查询不受该间隔限制，缺少安装记录会显示“暂无记录”。自动切换和回滚仍需宿主提供安全的空闲时段与可验证的恢复能力。本版 Codex 安装使用上述原生流程。如需回退，在隔离目录先验证留存的原版市场，再从它重装。不要覆盖个人资料目录。
 

@@ -22,6 +22,17 @@ function release(r){
 function strings(locale){
   return (zh,en)=>displayLocale(locale)==='zh-CN'?zh:en
 }
+// Use the documented Settings link. An unsupported subpage also opens Settings.
+// A pending hook cannot present its own review prompt. The installer or the
+// trusted update host supplies this action alongside the text equivalent.
+export function hookReviewNotice(locale='zh-CN'){
+  const l=strings(locale)
+  const action={type:'link',label:l('打开设置','Open settings'),url:'codex://settings'}
+  const link='['+action.label+']('+action.url+')'
+  const text=l('SLD 钩子待审阅。'+link+'，在 Hooks（钩子）中找到 SLD，检查后自行决定是否信任。也可点输入框旁的“审阅钩子”，或在终端用 /hooks。',
+    'SLD hooks need review. '+link+' and choose Hooks → SLD. Review before trusting. You can also use Review hooks in the composer or /hooks in the CLI.')
+  return {text,actions:[action]}
+}
 export function versionView({loaded,installed,receipt,latest,offline,progress,blocked,only,restricted,locale}){
   const l=strings(locale),lang=displayLocale(locale)
   const unknown=l('未核实','Unverified')
@@ -240,14 +251,15 @@ export function updater(env,host){
     if(live.needsSession===true&&version(live.loaded)&&live.loaded!==r.version)
       rows.push(['session',l('当前工作可继续，新开会话即可使用新版。','Keep working here. Start a new session when convenient to use the update.')])
     if(live.hooks==='approval-required'&&host.client==='codex')
-      rows.push(['hooks',l('请在 Codex 的 /hooks 中审阅 SLD 钩子，确认后再信任。','Review the SLD hook in Codex /hooks and approve it when ready.')])
+      rows.push(['hooks',hookReviewNotice(host.locale).text])
     if(!r.rollback&&r.important&&r.summary[lang])rows.push(['feature',r.summary[lang]])
     const unseen=rows.filter(([k])=>!s.notices.includes(r.revision+k))
     if(!unseen.length)return {state:'silent'}
     const text=unseen.map(([,v])=>v).join(' ')
-    if(await host.present?.(text)!==true)return {state:'deferred'}
+    const ui=unseen.some(([k])=>k==='hooks')?{actions:hookReviewNotice(host.locale).actions}:{}
+    if(await host.present?.(text,ui)!==true)return {state:'deferred'}
     s.notices.push(...unseen.map(([k])=>r.revision+k))
-    return {state:'shown',text}
+    return {state:'shown',text,...ui}
   })
   // Defer the entire operation to a trusted host worker. Never poll or run
   // install code from an SLD hook that lacks this capability.
