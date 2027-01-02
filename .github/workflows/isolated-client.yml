@@ -1,5 +1,12 @@
 name: Isolated Codex client checks
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Hosted runner selection
+        type: choice
+        default: both
+        options: [both, windows-latest, macos-latest]
 permissions:
   contents: read
 jobs:
@@ -8,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: ${{ inputs.platform == 'both' && fromJSON('["macos-latest","windows-latest"]') || fromJSON(format('["{0}"]',inputs.platform)) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:

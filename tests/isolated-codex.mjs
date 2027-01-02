@@ -13,13 +13,17 @@ const ci=process.env
 assert.ok(ci.GITHUB_ACTIONS==='true'&&ci.RUNNER_ENVIRONMENT==='github-hosted'&&
   ci.GITHUB_EVENT_NAME==='workflow_dispatch'&&ci.GITHUB_REF==='refs/heads/main'&&ci.RUNNER_TEMP,
   'Use the manual isolated client workflow on a disposable GitHub-hosted runner')
-const root=fs.mkdtempSync(path.join(ci.RUNNER_TEMP,'sld-native-'))
+const root=fs.mkdtempSync(path.join(ci.RUNNER_TEMP,'sld-native-')).replace(/^\\\\\?\\(?=[A-Z]:\\)/i,'')
 const packageRoot=path.join(ci.RUNNER_TEMP,'sld-cli','node_modules','@openai')
 const native=fs.readdirSync(packageRoot,{recursive:true}).filter(p=>path.basename(p)===(process.platform==='win32'?'codex.exe':'codex')&&
   p.split(path.sep).includes('vendor')&&fs.statSync(path.join(packageRoot,p)).isFile())
 assert.equal(native.length,1,'Expected a single platform Codex executable')
 const binary=path.join(packageRoot,native[0])
-const mkdir=name=>fs.mkdirSync(path.join(root,name),{recursive:true})||path.join(root,name)
+function mkdir(name){
+  const dir=path.join(root,name)
+  fs.mkdirSync(dir,{recursive:true})
+  return dir
+}
 const home=mkdir('home'),client=mkdir('client'),profile=mkdir('profile'),cwd=mkdir('empty-work'),tmp=mkdir('scratch')
 const env={HOME:home,USERPROFILE:home,CODEX_HOME:client,SLD_HOME:profile,SLD_NO_UPDATE_CHECK:'1',
   TMPDIR:tmp,TEMP:tmp,TMP:tmp,NO_COLOR:'1',GIT_TERMINAL_PROMPT:'0',CI:'1'}
@@ -41,8 +45,8 @@ const previous='6706f0e4a9e32f3416d995692a4eb6fbd8e66fd9'
 const market=path.join(root,'market')
 function materialize(sha,stage){
   const dest=mkdir(stage),tar=path.join(tmp,stage+'.tar')
-  git('archive','--format=tar','--output='+tar,sha,'.agents/plugins/marketplace.json','plugins/sld')
-  run('tar',['-xf',tar,'-C',dest])
+  git('archive','--format=tar','--output='+path.relative(ci.GITHUB_WORKSPACE,tar).split(path.sep).join('/'),sha,'.agents/plugins/marketplace.json','plugins/sld')
+  run('tar',['-xf',path.basename(tar),'-C',dest],tmp)
   assert.equal(read(path.join(dest,manifest)).repository,'https://github.com/Bluenessdrops/SLD-Plugin')
   return dest
 }
