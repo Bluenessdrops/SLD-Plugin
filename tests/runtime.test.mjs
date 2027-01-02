@@ -120,13 +120,11 @@ test('recovery preserves pending writes and decisions, invalidates evidence and 
   baseline(next,env,{cwd:root,session_id:'new'})
   assert(!denied('prd','','new'))
 })
-test('portable checkpoints stay separate from design handoffs and other modes',t=>{
+test('obsolete transfer commands cannot read or change legacy data',t=>{
   const {run}=setup(t,'prd')
-  run('checkpoint','open questions','portable')
-  assert.match(run('transfer','prd','P','show'),/open questions/)
-  assert.throws(()=>run('transfer','design','P','show'))
-  run('cancel','done')
-  assert.doesNotMatch(run('transfer','design','P','show'),/open questions/)
+  assert.throws(()=>run('checkpoint','open questions','portable'))
+  for(const mode of ['prd','design'])assert.throws(()=>run('transfer',mode,'P','show'))
+  assert.match(run('checkpoint','open questions'),/已更新/)
 })
 test('watcher is opt-in, throttles repeated failures, clears on success or user wait and stores no bodies',t=>{
   const {env,payload,run}=setup(t,'prd')

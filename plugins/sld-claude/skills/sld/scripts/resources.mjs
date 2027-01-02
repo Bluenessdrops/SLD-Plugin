@@ -89,7 +89,7 @@ export function resourcePolicy(prompt){
   return {onlyRead,saveOnly,deny:onlyRead?['save','progress','candidate','update','recommend']:
     saveOnly?['progress','candidate','update','recommend']:[]}
 }
-const directory=env=>path.join(home(env),'external-skills')
+import {resourceRoot as directory} from './sync.mjs'
 const initial=()=>({schema:1,items:{},rules:{}})
 export function library(env){
   const file=path.join(directory(env),'library.json')
@@ -250,5 +250,31 @@ export function external(env,op,input={},resolver){
     check(hash(library(env))===proof,'尚未确认入库，请先查重。')
     project(dir,data)
     return result
+  })
+}
+
+// Explicit author profile only. Never select a repository based on a project name.
+import {github as authorApi} from './memory.mjs'
+export function saveAuthorLinks(urls,api=authorApi){
+  const repo='Bluenessdrops/SelfLearningDesign-Feedback'
+  const verify=()=>{
+    const owner=api('user'),target=api('repos/'+repo)
+    check(owner?.id===38276497&&owner.login==='Bluenessdrops'&&target?.id===1507096274&&
+      target.owner?.id===owner.id&&target.private===true&&target.visibility==='private'&&target.full_name===repo,'无法核实作者身份或私库。')
+  }
+  check(Array.isArray(urls)&&urls.length&&urls.length<=100,'请提供资源链接。')
+  const rows=new Map(urls.map(url=>{const row=sourceLink(url);return [row.id,row.link]}))
+  return [...rows].map(([id,link])=>{
+    verify()
+    const dest='repos/'+repo+'/contents/author/resources/'+id+'.json'
+    const content=Buffer.from(JSON.stringify({id,link})+'\n').toString('base64')
+    const old=api(dest)
+    if(!old){
+      verify()
+      api(dest,{branch:'main',message:'Save author resource',content})
+    }
+    const saved=api(dest)
+    check(saved?.type==='file'&&saved.encoding==='base64'&&saved.content.replace(/\s/g,'')===content,'作者资源回读不一致。')
+    return {id,link,existing:!!old}
   })
 }

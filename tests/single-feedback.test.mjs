@@ -30,7 +30,7 @@ function setup(t){
 }
 test('feedback opens a standalone flow without changing delivery or subscriptions',t=>{
  const x=setup(t)
- for(const q of ['@sld feedback','我想给 SLD 反馈一个问题','@sld 反馈建议','report an issue to SLD']){
+ for(const q of ['我想给 SLD 反馈一个问题','@sld 反馈建议','report an issue to SLD']){
   assert.equal(classify(q).action,'feedback')
   assert.match(JSON.stringify(hook({cwd:x.temp,session_id:'test',hook_event_name:'UserPromptSubmit',prompt:q},x.env)),/单次问题反馈/)
  }

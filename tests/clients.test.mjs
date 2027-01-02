@@ -85,7 +85,7 @@ test('native installer is repeatable, refuses edited content and installs no kno
   for(const pkg of [path.join(project,'plugins/sld'),dir,separate.target]){
     assert.equal(fs.readFileSync(path.join(pkg,'LICENSE'),'utf8'),license)
   }
-  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['acceptance.mjs','archive.mjs','commands.mjs','community.mjs','continuity.mjs','diagnosis.mjs','egm-review.mjs','experience.mjs','feedback-report.mjs','focus.mjs','gate.mjs','guide.mjs','learn-canvas.mjs','learn.mjs','learning-eval.mjs','lesson-recall.mjs','locale.mjs','main-handoff.mjs','memory.mjs','notes.mjs','pair-zip.py','private-records.mjs','projects.mjs','prototype.mjs','reading.mjs','recommend.mjs','recovery.mjs','references.mjs','releases.mjs','repair-plan.mjs','resources.mjs','reverification.mjs','review-card.mjs','review.mjs','router.mjs','rules.mjs','sharing.mjs','single-feedback.mjs','skill-revision.mjs','sld.mjs','source.mjs','storage-advice.mjs','stress.mjs','sync.mjs','targets.mjs','ui-check.mjs','update.mjs','usage.mjs','workflows.mjs','write-guard.mjs'])
+  assert.deepEqual(fs.readdirSync(path.join(separate.target,'scripts')).sort(),['acceptance.mjs','archive.mjs','commands.mjs','community.mjs','continuity.mjs','diagnosis.mjs','egm-review.mjs','experience.mjs','feedback-report.mjs','focus.mjs','gate.mjs','guide.mjs','learn-canvas.mjs','learn.mjs','learning-eval.mjs','lesson-recall.mjs','locale.mjs','main-handoff.mjs','memory.mjs','notes.mjs','online-intake.mjs','pair-zip.py','private-records.mjs','projects.mjs','prototype.mjs','reading.mjs','recommend.mjs','recovery.mjs','references.mjs','releases.mjs','repair-plan.mjs','resources.mjs','reverification.mjs','review-card.mjs','review.mjs','router.mjs','rules.mjs','sharing.mjs','single-feedback.mjs','skill-revision.mjs','sld.mjs','source.mjs','storage-advice.mjs','stress.mjs','sync.mjs','targets.mjs','ui-check.mjs','update.mjs','usage.mjs','vault.mjs','workflows.mjs','write-guard.mjs'])
   assert.throws(()=>install('agy',path.join(root,'skills')))
 })
 
@@ -99,7 +99,8 @@ test('Antigravity recognizes unprefixed requests and answers without capturing d
   assert.match(ask('画一个登录页'),/1\. 需求与原型.*2\. 正式 UI 设计/)
   assert.match(ask('2'),/source design/)
   assert.match(ask('@[plugin:sld] prd upd from UI'),/现有原型/)
-  assert.match(ask('upd'),/检查插件/)
+  assert.equal(ask('upd'),undefined)
+  assert.match(ask('@sld upd'),/检查插件/)
 })
 
 test('Antigravity translates direct and lazy MCP tools and allows a stop after a write',t=>{

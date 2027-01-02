@@ -41,10 +41,10 @@ test('entry is opt-in, enter is inert, synthetic skill opening does not take a t
   assert.equal(ask('@sld','zh-CN',{viaSkill:true}),'')
   assert.match(ask('  '),/你想做什么/)
   assert.equal(currentPanel(env,session).id,first.id)
-  assert.match(ask('C'),/### 常用入口/)
+  assert.match(ask('C'),/### 基础/)
   assert.equal(currentPanel(env,session),null)
   assert(!fs.existsSync(loc.file))
-  assert.deepEqual(fs.readdirSync(env.SLD_HOME).sort(),['guide','portable'])
+  assert.deepEqual(fs.readdirSync(env.SLD_HOME).sort(),['guide','portable','routing'])
 })
 test('entry choice A then B goes to design extension',t=>{
   const {ask,loc}=configured(t)
@@ -295,8 +295,8 @@ test('review help displays lowercase xx, while numeric commands retain the reque
   const {ask}=configured(t)
   for(const locale of ['zh-CN','en']){
     const main=ask('@sld help',locale)
-    const row=main.split('\n').find(s=>s.includes('@sld review xx'))
-    assert.match(row,/@sld review xx.*@sld rev xx/)
+    const row=main.split('\n').find(s=>s.includes('@SLD review'))
+    assert.match(row,/@SLD review.*@rev.*#xx/)
     assert.doesNotMatch(main,/@sld (?:review|rev) #?\d+|问题 03|issue 03/)
     for(const cmd of ['help review xx','help rev xx','review xx','rev xx','rev xx --help','help review #21']){
       const output=ask('@sld '+cmd,locale)
@@ -416,7 +416,7 @@ test('partial configuration asks only for the missing mode',t=>{
 test('unconfigured entry asks before menu, no task or default on unrelated chat',t=>{
  const x=setup(t)
  assert.equal(x.ask('你好'),'')
- assert.match(x.ask('@sld help'),/常用入口/)
+ assert.match(x.ask('@sld help'),/基础/)
  assert.match(x.ask('@sld'),/断点保存在哪里/)
  assert.match(x.ask('local'),/你想做什么/)
  assert(!fs.existsSync(x.loc.file))

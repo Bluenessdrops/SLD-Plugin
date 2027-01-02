@@ -56,7 +56,7 @@ export function localCache(env=process.env,options={}){
     path.join(base,'Library','CloudStorage'),path.join(base,'Library','Mobile Documents'),
     path.join(base,'Library','Mobile Documents','com~apple~CloudDocs','Documents')].filter(Boolean)
     .map(p=>fs.existsSync(p)?fs.realpathSync(p):path.resolve(p))
-  const safe=p=>!/^[/\\]{2}/.test(p)&&!/(^|[/\\])(CloudStorage|Mobile Documents|OneDrive(?: - [^/\\]+)?|Dropbox|iCloudDrive|SLD-bundles-v1|SLD-delivery)([/\\]|$)/i.test(p)&&
+  const safe=p=>!/^[/\\]{2}/.test(p)&&!/(^|[/\\])(CloudStorage|Mobile Documents|OneDrive(?: - [^/\\]+)?|Dropbox|iCloudDrive|SLD-bundles-v1|SLD-delivery|SLD[/\\]delivery)([/\\]|$)/i.test(p)&&
     blocked.every(b=>separated(b,p)&&separated(p,b))
   for(const root of roots){
     if(typeof root!=='string'||!path.isAbsolute(root))continue

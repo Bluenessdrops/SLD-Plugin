@@ -253,10 +253,10 @@ test('if restore cannot be verified, another upgrade requires recovery first',as
 test('manual command on an integrated host refreshes automatic check time and immediately honors explicit choice',async t=>{
   const {env,root,host,cfg,u}=setup(t)
   const r=await cli(['upd'],env,root,undefined,undefined,{updates:host})
-  assert.equal(r.view.lines.length,3)
-  assert.deepEqual(cfg.calls,['lookup'])
+  assert.equal(r.state,'installed')
+  assert.equal(r.hooks,'unverified')
+  assert(cfg.calls.includes('lookup')&&cfg.calls.includes('activate'))
   assert.equal((await u.check()).state,'cached')
-  assert.equal((await u.request('now',r.view.offer)).state,'installed')
   assert.equal((await u.request('rollback')).state,'rolled-back')
 })
 test('manual request stays queued while editing; a subsequent activation never overwrites a different live build',async t=>{

@@ -370,7 +370,7 @@ test('T10 (P1-10): maintenance/install/uninstall prompts with bare SLD stay outs
     assert.deepEqual(antigravity({hookEventName:'PreInvocation',invocationNum:0,conversationId:'maint',cwd:root,lastUserInput:text},env),{})
   }
   assert.equal(fs.existsSync(env.SLD_HOME),false)
-  for(const text of ['@sld upd','upd','请用 SLD 画原型']){
+  for(const text of ['@sld upd','请用 SLD 画原型']){
     assert.equal(pluginMaintenance(text),false,text)
     assert.equal(selected(text),true,text)
   }

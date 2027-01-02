@@ -8,7 +8,7 @@ import {destination,consentScope,privateFeedback} from './sharing.mjs'
 import {displayLocale,textFields,localeOf} from './locale.mjs'
 import {check,hash,read,save} from './notes.mjs'
 import {genericLesson,validLesson} from './community.mjs'
-import {sourceLink,locked,library} from './resources.mjs'
+import {sourceLink,locked,library,external} from './resources.mjs'
 
 export const lessonScope='external-method-v1'
 const actions=['design','prd','both']
@@ -47,8 +47,7 @@ export function validateResourcePayload(payload,probe){
 }
 export function resourceCard(rows,manual,off,locale,translate){
   const zh=displayLocale(locale)==='zh-CN',single=rows.length===1
-  const title=single?(zh?'这个项目值得推荐给 SLD 吗？':'Recommend this resource to SLD?'):
-    (zh?'这次有 '+rows.length+' 个公开资源，哪些值得推荐给 SLD？':'Which of these '+rows.length+' public resources would you recommend to SLD?')
+  const title=(zh?'是否收录到个人知识库并推荐给 SLD？':'Save to your personal library and recommend to SLD?')+(single?'':' ('+rows.length+')')
   const card={title,single,manual,off,rows:rows.map(({name,link},i)=>({number:i+1,name,link,selected:false})),
     description:zh?'只把选中的公开链接和分类发到开发者的私有 Feedback 库。不会发送对话或开启长期分享。':
       'Only selected public links and categories go to the developer’s private Feedback repository. No chat history or ongoing sharing.',
@@ -56,7 +55,7 @@ export function resourceCard(rows,manual,off,locale,translate){
       ['Recommend for design','Recommend for requirements or prototypes','Recommend for both','Skip']):
       (zh?['设计','需求或原型','两者都适用']:['Design','Requirements or prototypes','Both']),
     submit:off?(zh?'反馈已关闭，仅发送这一次':'Feedback is off. Send once'):(zh?'发送所选':'Send selected')}
-  const original={title,description:card.description,choices:card.choices,submit:card.submit}
+  const original={title:card.title,description:card.description,choices:card.choices,submit:card.submit}
   const result=textFields(locale,[single?title:title.replace(String(rows.length),'{{count}}'),
     card.description,card.submit,...card.choices],translate)
   if(!result.translated)return card
@@ -66,7 +65,7 @@ export function resourceCard(rows,manual,off,locale,translate){
 }
 function context(env,service){
   const c=service?.capability?.()
-  check(c?.simulation===true&&c.repository===destination&&c.scope===consentScope&&c.id===1507096274&&
+  check((c?.simulation===true||service?.resourceScope==='sld-resource-v1'&&c?.scopes?.includes('sld-resource-v1'))&&c.repository===destination&&c.scope===consentScope&&c.id===1507096274&&
     c.owner===38276497&&c.ready===true&&c.private===true&&c.audience==='community'&&
     typeof c.account==='string'&&c.account.length>0,'投稿服务尚未核实。')
   const state=privateFeedback(env,'status',{},service)
@@ -111,7 +110,7 @@ export function resourceSession(env,project,service){
     return transaction(({s,ctx})=>{
       if(ctx.off||s.silent)return 0
       for(const row of acceptRows(urls,probe)){
-        if(!s.seen.includes(hash(row.link))&&!s.waiting.some(w=>w.link===row.link))s.waiting.push(row)
+        if(!library(env).items[sourceLink(row.link).id]&&!s.seen.includes(hash(row.link))&&!s.waiting.some(w=>w.link===row.link))s.waiting.push(row)
       }
       return s.waiting.length
     })
@@ -119,9 +118,9 @@ export function resourceSession(env,project,service){
   function offer({point,urls,locale,translate,busy=false,delivered=false},now=Date.now()){
     const manual=Array.isArray(urls)
     return transaction(({s,ctx})=>{
-      if(!manual&&(ctx.off||s.silent||busy||!delivered||!['handoff','archive','pause'].includes(point)||
+      if(!manual&&(ctx.off||s.silent||busy||!delivered||!['review','learn','archive','handoff','pause'].includes(point)||
         s.last!==null&&now-s.last<hour))return null
-      const rows=acceptRows(manual?urls:s.waiting.map(x=>x.link),probe).slice(0,100)
+      const rows=acceptRows(manual?urls:s.waiting.map(x=>x.link),probe).filter(row=>manual||!library(env).items[sourceLink(row.link).id]).slice(0,100)
       if(!rows.length)return null
       const card=resourceCard(rows,manual,ctx.off,locale,translate)
       const id=randomUUID()
@@ -145,11 +144,14 @@ export function resourceSession(env,project,service){
     s.jobs.push(job)
     return {id:job.id,state:job.state}
   }
-  function select(id,selection,now=Date.now()){
+  function select(id,selection,now=Date.now(),saveNumbers=[]){
     return transaction(({s,ctx})=>{
       const p=s.card
       if(!p||p.id!==id||!p.shown||p.off!==ctx.off||now<p.created||now-p.created>=hour)return {state:'stale'}
+      check(Array.isArray(saveNumbers)&&saveNumbers.every(i=>Number.isInteger(i)&&p.rows[i-1]),'请核对收录范围。')
+      if(saveNumbers.length)external(env,'save',{urls:saveNumbers.map(i=>p.rows[i-1].link)},probe)
       delete s.card
+      if(saveNumbers.length&&!selection?.length)return {state:'saved'}
       if(!Array.isArray(selection)||!selection.length)return {state:'skipped'}
       const payload=selection.map(row=>{
         check(exact(row,'number category')&&Number.isSafeInteger(row.number)&&p.rows[row.number-1],'只接受本次展示的选择。')
@@ -227,7 +229,7 @@ export function resourceSession(env,project,service){
 // milestone. No timer and no user-selected URL for a transport.
 export function resourceEvent(env,host,event){
   try{
-    if(host?.simulation!==true||!host.active||!event||host.readOnly)return {state:'ignored'}
+    if(!(host?.simulation===true||host?.service?.resourceScope==='sld-resource-v1')||!host.active||!event||host.readOnly)return {state:'ignored'}
     const client=resourceSession(env,host.project,host.service)
     const now=host.now?.()??Date.now()
     if(event.kind==='links'){
@@ -236,7 +238,9 @@ export function resourceEvent(env,host,event){
     }
     if(event.kind==='selection'){
       if(event.actor!=='user'||event.explicit!==true)return {state:'ignored'}
-      return client.select(event.id,event.rows,now)
+      const job=client.select(event.id,event.rows,now,event.saveNumbers)
+      if(job.state==='pending'&&host.service?.resourceScope==='sld-resource-v1')return client.send(job.id)
+      return job
     }
     if(event.kind==='compact')return {state:'deferred'}
     const manual=event.kind==='recommend'&&event.actor==='user'

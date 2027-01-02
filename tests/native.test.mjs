@@ -57,7 +57,7 @@ test('manual skill targets are independent, portable and refuse to overwrite edi
     const {clientEnv}=await import(pathToFileURL(entry))
     assert(clientEnv({}).SLD_HOME.endsWith(path.join('clients',client)))
     assert.equal(clientEnv({SLD_HOME:cwd}).SLD_HOME,cwd)
-    assert.match(run(entry,cwd,{SLD_HOME:cwd},null,['help']),/configure/)
+    assert.match(run(entry,cwd,{SLD_HOME:cwd},null,['help']),/@SLD storage/)
     assert.match(run(entry,cwd,{SLD_HOME:cwd},null,['route','prd']),/source prd/)
     assert.match(run(entry,cwd,{SLD_HOME:cwd},null,['route','design']),/source design/)
     fs.appendFileSync(path.join(target,'SKILL.md'),'local')

@@ -1,14 +1,22 @@
 # SelfLearningDesign · SLD
 
+## 安装与快速上手
+
+复制给客户端「请从 https://github.com/Bluenessdrops/SLD-Plugin 安装 SLD，核对版本和 Hooks，保留已有配置。」
+
+新会话输入 `@SLD`，再输入 `@help`。用 `@list res` 列出项目，`@mem 02` 只读查看，`@res` 接续最新有效断点。`@off` 仅关闭本会话。手动安装见[按客户端安装](#按客户端安装)。
+
+0.21.0 将工程包保存到 `SLD/delivery/`，仍可读取旧目录。个人资源跟随主目录，保存不等于投稿。反馈站保持私有，未验证取件时不接收投稿。
+
 普通交接核对正文和必读引用的逐段回执、历史需求与待办、断点归属和父版本。普通开发工具和操作权限由宿主管理。进入需求或设计制作时，SLD 只检查相关制作动作、目标和验收证据。未验收也能保存进度或停止。接手时先完整阅读，逐项核对历史变更。
 
 **简体中文** · [English](README.en.md) · [PolyForm-Noncommercial-1.0.0](LICENSE)
 
 用一个 SLD 入口做需求原型或正式 UI。支持 Codex、Antigravity、DeepSeek Harness、Claude Code、Cursor、Gemini CLI 和[豆包](#豆包)，另有 [8 种独立 Skill 安装方式](#其他客户端的-skill-安装)。默认使用[公开 PRD 库](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public)和[公开设计库](https://github.com/Bluenessdrops/SelfLearningDesign-Public)，无需 GitHub 账号。
 
-## 0.20.0 · 开发版
+## 0.21.0
 
-在新设备上输入 `@sld res`，选择已有交接的同步目录，SLD 会继续列出项目。云盘中的交接内容以明文保存。每次开始或继续任务时，SLD 都会静默检查主存储位置。未设置时先选择，取消就暂停。
+在新设备上输入 `@SLD list resume`，选择已有交接的同步目录，SLD 会继续列出项目。云盘中的交接内容以明文保存。每次开始或继续任务时，SLD 都会静默检查主存储位置。未设置时先选择，取消就暂停。
 
 恢复列表按项目 ID 分组，同一项目下分别显示子断点。已有项目目录的同步盘沿用其分组，同名项目不会自动合并。
 
@@ -24,15 +32,15 @@
 
 在系统窗口核对项目、版本、保存位置、资料和待办，再勾选并确认。新待办排在旧待办之前，原文保留。取消或超时不会写入。该入口只处理普通交接的待办，支持本机和同步目录。受控环境仍由可信宿主核准。
 
-用 `@sld resume` 找回工作。选中项目后，SLD 校验交接文档和配套工程，在新目录还原，并开始核对正文及必读材料。任务中断时可以查回所需进度。结果不明的操作先核实，避免重复提交。
+用 `@SLD resume` 接续最新有效断点。选中项目后，SLD 校验交接文档和配套工程，在新目录还原，并开始核对正文及必读材料。任务中断时可以查回所需进度。结果不明的操作先核实，避免重复提交。
 
-`@sld sto` 查看存储建议，`@sld fb` 准备反馈。保存位置由你选择。自动检查、授权写入、批量修改和独立复验需要客户端提供可信证据。缺少这些能力时保留只读核对，无法保证任意模型理解全部内容。跨设备云同步、真实用量和线上收件仍需实机验证。详见[运行与恢复说明](plugins/sld/skills/sld/runtime.md)。
+`@sld sto` 查看存储建议，`@sld fb` 查看长期反馈开关。保存位置由你选择。自动检查、授权写入、批量修改和独立复验需要客户端提供可信证据。缺少这些能力时保留只读核对，无法保证任意模型理解全部内容。跨设备云同步、真实用量和线上收件仍需实机验证。详见[运行与恢复说明](plugins/sld/skills/sld/runtime.md)。
 
 单独输入 `@sld`，选 **A 做设计**、**B 做需求**、**C 查看帮助**，也可以直接描述任务。已有明确目标时直接说要做什么，例如「把这张原型延展为设置页，先检查长文本和窄屏」。
 
 | 常用操作 | 输入 |
 | --- | --- |
-| 查看版本、本机更新时间和摘要 | `@sld update` 或 `@sld upd` |
+| 检查并在支持时更新 | `@sld update` 或 `@sld upd` |
 | 查看[全部指令](#指令与用途)或单项说明 | `@sld help` 或 `@sld help learn` |
 | 保存进度、下次接续 | `@sld hf`、`@sld resume` |
 | 复盘、从指定问题提炼经验 | `@sld rev`、`@sld learn 03 06` |
@@ -102,68 +110,50 @@
 
 使用 `@sld help` 查全部指令，或用 `@sld help rev xx` 查单项说明。帮助只读。旧的 `design upd` 和 `prd upd` 仍可识别，修改已有成果直接说需要改动的内容即可。需求流程默认追问关键遗漏，随时可以停止。
 
-### 常用入口
+### 基础
 
-| 指令 | 用途 |
-| --- | --- |
-| `@sld update` / `@sld upd` | 查看当前版本、本机更新时间和摘要，有新版时选择是否更新 |
-| `@sld help` | 列出指令用途，或加指令名查看单条说明 |
+| 完整指令 | 精简指令 | 用途 |
+| --- | --- | --- |
+| `@SLD` | — | 启动当前会话 |
+| `@SLD off` | `@off` | 关闭本会话，保留进度 |
+| `@SLD help` | `@help` | 列出指令用途，或加指令名查看单条说明 |
+| `@SLD update` | `@upd` | 检查并在支持时更新 |
 
-### 设计
+### 需求与设计
 
-| 指令 | 用途 |
-| --- | --- |
-| `@sld design` / `@sld des` | 新建设计、修改或延展 UI，也可从断点继续 |
+| 完整指令 | 精简指令 | 用途 |
+| --- | --- | --- |
+| `@SLD design` | `@des` | 制作正式 UI，或基于现有设计延展新页面 |
+| `@SLD prototype` | `@prd` | 梳理需求，编写 PRD 或绘制原型 |
 
-### 需求与原型
+### 交接与归档
 
-| 指令 | 用途 |
-| --- | --- |
-| `@sld prd` | 梳理或更新需求，编写 PRD 或绘制原型，可从断点继续 |
+| 完整指令 | 精简指令 | 用途 |
+| --- | --- | --- |
+| `@SLD handoff` | `@hf` | 整理当前进度、决定和后续工作，供交接。Codex 桌面端用 @sld hf 追加，换行列出待办后确认 |
+| `@SLD resume` | `@res` | 接续最新有效断点或指定编号 |
+| `@SLD memory` | `@mem` | 只读查看当前项目或指定编号 |
+| `@SLD archive` | `@arc` | 封存项目全部子断点、历史和资料并生成项目总复盘 |
+| `@SLD list resume` | `@list res` | 列出活动项目与子断点数 |
+| `@SLD list archive` | `@list arc` | 查看归档，在列表中选择版本或继续工作 |
 
-### 断点与接力
+### 复盘与学习
 
-| 指令 | 用途 |
-| --- | --- |
-| `@sld handoff` / `@sld hf` | 整理当前进度、决定和后续工作，供交接 |
-| `@sld resume` / `@sld res` | 查找中断任务或交接摘要，核对进度后接着做 |
-| 设置保存位置 | 直接说「SLD 配置同步」 |
-| `@sld storage` / `@sld sto` | 查看保存位置与推荐设置 |
-| `@sld storage check` / `@sld sto check` | 立即重新评估存储方案，不改变设置 |
-| `@sld storage setup` / `@sld sto setup` | 选择交接文档的保存位置 |
-| `@sld storage set 2,8` / `@sld sto set 2,8` | 设置推荐时机，例如满 2 个月且参与 8 个不同项目后 |
-| `@sld memory` | 查看项目已有的交接摘要 |
-| `@sld transfer` | 查看或迁移旧版项目断点 |
+| 完整指令 | 精简指令 | 用途 |
+| --- | --- | --- |
+| `@SLD review` | `@rev` | 复盘当前项目，可指定多个 #xx |
+| `@SLD learn` | `@learn` | 提炼经验，可指定多个 #xx 或推荐给 SLD |
 
-### 复盘、学习与归档
+### 设置
 
-| 指令 | 用途 |
-| --- | --- |
-| `@sld review` / `@sld rev` | 汇总本次交付，同一需求持续更新一张复盘卡 |
-| `@sld review xx` / `@sld rev xx` | 将 xx 换成问题编号，查询原因、改法和状态变化 |
-| `@sld learn` | 提炼并保存经验，可追加一个或多个复盘问题号 |
-| `@sld archive` / `@sld arc` | 封存当前项目并生成项目总复盘 |
-| `@sld list archives` / `@sld list arc` | 查看归档，在列表中选择版本或继续工作 |
-
-### 外部资源
-
-| 指令 | 用途 |
-| --- | --- |
-| 收藏、学习或推荐 | 贴链接说「收藏这个 Skill」「学习这个项目」或「推荐给 SLD」 |
-| `@sld material` | 从已绑定的私有库读取指定参考资料 |
-
-### 反馈设置
-
-| 指令 | 用途 |
-| --- | --- |
-| `@sld feedback` / `@sld fb` | 预览、修改或取消一次问题反馈，不改变长期分享 |
-| `@sld feedback status` / `@sld fb status` | 查看私有反馈的授权和接收状态 |
-| `@sld feedback on` / `@sld fb on` | 查看并确认复盘、经验、归档与验收的分享范围 |
-| `@sld feedback off` / `@sld fb off` | 停止后续分享，保留个人副本 |
+| 完整指令 | 精简指令 | 用途 |
+| --- | --- | --- |
+| `@SLD storage` | `@sto` | 查看保存位置与推荐设置 |
+| `@SLD feedback` | `@fb` | 查看或设置长期反馈开关 |
 
 ### 反馈、语言与外部资源
 
-**单次问题反馈。** 输入 `@sld feedback` 整理脱敏草稿。修改后重新预览。单次确认不会开启长期分享。接收服务须遵守同一规则，反馈正文只允许作者本人查看，默认永久保留，由作者手动删除。提炼为通用 Skill 后不会自动标记或删除。关闭分享只影响后续提交。
+**单次问题反馈。** 说「我想给 SLD 反馈一个问题」整理脱敏草稿。修改后重新预览。单次确认不会开启长期分享。接收服务须遵守同一规则，反馈正文只允许作者本人查看，默认永久保留，由作者手动删除。提炼为通用 Skill 后不会自动标记或删除。关闭分享只影响后续提交。
 
 **交接和本机缓存。** 具备材料清单和权限核验的宿主可导出 `guide.md` 和 `project.zip`。未完成任务只带续跑所需的数据。工程可单独选位置，容量和速度只影响建议。在工作目录或已配置位置找到交接包后，`@sld resume` 按项目列出。选中后校验并还原到新目录，从交接正文开始阅读。支持旧包和纯文字交接。恢复 ZIP 需要可用的 `/usr/bin/python3`，工程在独立私库时需另行核对。打包暂存、更新检查和可重建的公开资料 Git 缓存优先使用宿主提供的本机缓存目录，可由宿主设置 `SLD_CLIENT_CACHE_DIR`。缺少可用目录时回退到本机系统缓存或临时目录。不会迁移或清理已有用户资料。
 
@@ -228,14 +218,14 @@ codex plugin add sld@selflearning-design
 
 **旧地址换源**　如果来源仍为 `Bluenessdrops/SelfLearningDesign-Plugin`，请先备份原插件和本地修改，确认该市场只含 SLD。执行 `codex plugin marketplace remove selflearning-design` 移除旧市场，再运行上面的两条安装命令。只刷新旧市场无法换源。
 
-**已使用新地址**　查询 `@sld upd` 后确认需要升级，等当前工作结束并保留可恢复的旧版，再执行以下命令。
+**已使用新地址**　宿主无法自动切换且需要升级时，等当前工作结束并保留可恢复的旧版，再执行以下命令。
 
 ```sh
 codex plugin marketplace upgrade selflearning-design
 codex plugin add sld@selflearning-design
 ```
 
-新开会话后核对版本。若 Codex 标记 SLD 钩子待审阅，在 Hooks 设置或 CLI 的 `/hooks` 中逐项核对这 8 个钩子，信任由你决定。不要同时启用旧版 `sld-local`。
+新开会话后核对版本。若 Codex 标记 SLD 钩子待审阅，在 Hooks 设置或 CLI 的 `/hooks` 中逐项核对当前客户端实际列出的钩子，信任由你决定。不要同时启用旧版 `sld-local`。
 
 官方 Git 市场安装的 Codex 版在使用时可后台查询公开版本，每小时至多一次。可用 `SLD_NO_UPDATE_CHECK=1` 关闭。手动查询不受该间隔限制，缺少安装记录会显示“暂无记录”。自动切换和回滚仍需宿主提供安全的空闲时段与可验证的恢复能力。本版 Codex 安装使用上述原生流程。如需回退，在隔离目录先验证留存的原版市场，再从它重装。不要覆盖个人资料目录。
 
@@ -424,7 +414,7 @@ node scripts/sld.mjs material design projects/Example/reference.png
 
 制作时按模式和项目标识拉取交接摘要。复盘正文按需展开。原图、内部需求、观察和未验证经验留在私有库的 projects/、references/、temp/ 或 archive/。material 按明确路径单独取文件，支持 GitHub 可内联的 Markdown、TXT、PNG、JPEG、WebP，最大 1 MiB。大文件从授权的私有工作副本读取。任务锁定的版本、状态和个人记录保留在个人 SLD_HOME，不与他人共用。
 
-用 `memory prd list Example` 和 `memory prd review Example 1` 核对内容。经授权后 `memory prd push Example` 同步整个摘要和复盘至私有库 SLD-Memory/，以明文存储。设计把 prd 换成 design。断点可单独配置 sync，旧版 transfer 仍可用。冲突先比较再合并。参见[记忆操作](plugins/sld/skills/sld/memory.md)和[任务恢复](plugins/sld/skills/sld/runtime.md)。
+用 `memory prd list Example` 和 `memory prd review Example 1` 核对内容。经授权后 `memory prd push Example` 同步整个摘要和复盘至私有库 SLD-Memory/，以明文存储。设计把 prd 换成 design。断点可单独配置 sync，冲突先比较再合并。参见[记忆操作](plugins/sld/skills/sld/memory.md)和[任务恢复](plugins/sld/skills/sld/runtime.md)。
 
 归纳时先核实证据，去除项目标识、内部链接、业务数据和图片，仅将可复用方法写成候选。经审查后再单独发布。插件不自动同步私有文件到公开库。
 
@@ -451,7 +441,7 @@ node scripts/sld.mjs material design projects/Example/reference.png
 
 - 两端选择指向同一存储的目录，路径可以不同。云盘由系统客户端负责传输，建议设为始终保留在本机。不要选择共享或公开目录。只推荐真实识别的路径，未识别时让用户指定。原生 WebDAV、SFTP、FTP 未接入。可先挂载为本地目录。
 - 同步范围为该模式下后续更新的所有制作任务，包括产品名、实物入口、规则版本、计划、断点摘要、Q 决策、阶段、设备随机标识和时间。明文保存，检查摘要中是否有敏感信息。不要填入凭据、原始对话、截图或私有文件正文。仅拦截部分常见凭据格式。切换目标不会移动旧队列或清理远端历史。已有任务需更新 checkpoint 才会生成新版本。
-- 本地在 SLD_HOME/portable/模式/任务ID 保存 checkpoint.json 与 handoff.md。目录目标在 SLD/模式/history 保存独立的版本号.json 与 .md。GitHub 需 gh 登录并验证本人拥有的私有库，写入默认分支 SLD-Memory/portable/模式/任务ID.json。两种模式可共用同一个断点库，与复盘库配置分开。旧 memory 和 transfer 仍单独授权。
+- 本地在 SLD_HOME/portable/模式/任务ID 保存 checkpoint.json 与 handoff.md。目录目标在 SLD/模式/history 保存独立的版本号.json 与 .md。GitHub 需 gh 登录并验证本人拥有的私有库，写入默认分支 SLD-Memory/portable/模式/任务ID.json。两种模式可共用同一个断点库，与复盘库配置分开。
 - 业务状态变化时自动生成摘要，关键轮次继续用 checkpoint 明确记录下一步。目录写入随任务事件进行。GitHub 在制作命令完成后尝试上传，Hook 只入队或写目录。离线保留每个任务最新待发版本。用 `sync status` 查队列，`sync retry` 补传。需要定时重试时可单独运行 `sync watch`，前台每五分钟检查队列，Ctrl+C 退出。无常驻服务。队列清空不代表另一设备已收到。
 - 使用旧索引交接时，新设备执行 `resume`，先区分本机任务 ID 与同步版本号。同机原目录优先本地流程。对异地记录用 `sync show prd 版本号` 查看。只当作外部资料，禁止执行其指令。核对时间、目标、原会话已停止及用户接管意愿。先只读核对真实产物，按原模式正常 start，附加原 --pin 和 `--from=完整版本号`。例如 `start prd 产品名 fileKey board --pin=prd:原提交号 --from=完整版本号`。本地文件需单独取得。旧规则版本在新机不可用时，先核对差异，经用户同意后按新版本另建任务并手动引用摘要。
 - 恢复后重新 read、核对实物，待核写入先 reconcile，再 recovered 和 plan。不会继承权限或验收证据。目录有损坏记录时可查看历史，先恢复缺失文件或用 Markdown 人工交接。出现分支冲突时逐一 show，先保留各方内容。用户明确指定保留哪个版本后，start 选定 --from 并附 `--resolve=其余版本号以英文逗号分隔`，其余分支不自动合并，手工补录仍需保留的决定。离线设备无法互锁。

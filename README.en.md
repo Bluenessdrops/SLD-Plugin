@@ -1,12 +1,20 @@
 # SelfLearningDesign · SLD
 
+## Install and start
+
+Ask your client to install SLD from https://github.com/Bluenessdrops/SLD-Plugin, verify the version and hooks, and keep existing settings.
+
+Enter `@SLD` in a new session, then `@help`. Use `@list res` to list projects, `@mem 02` to inspect one, and `@res` to resume. `@off` pauses only this session. See [manual installation](#install-by-client).
+
+0.21.0 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
+
 SLD checks handoff reading receipts, historical requirements and checkpoint ownership. The host handles ordinary development tools and permissions. For selected PRD and design work, SLD checks production scope and evidence. Formal acceptance requires an independent review. Saving progress and leaving a draft unverified remain available.
 
 [简体中文](README.md) · **English** · [PolyForm-Noncommercial-1.0.0](LICENSE)
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
-## SLD 0.20.0 development build
+## SLD 0.21.0
 
 On a new device, enter `@sld res` and choose the folder with your existing handoffs. SLD lists the projects after your choice. Cloud copies use plain text. SLD silently checks the primary storage location each time you start or resume work. If it is missing, choose a location to proceed. Cancelling pauses the request.
 
@@ -26,13 +34,13 @@ Review the project, version, destination, materials and tasks in the system dial
 
 Use `@sld resume` to find a project. Select it to verify and restore a handoff in a separate folder and start reading the brief and required files. Interrupted tasks keep their progress references. SLD checks uncertain operations before any retry.
 
-Use `@sld sto` for storage advice and `@sld fb` to prepare feedback. You choose where files go. Controlled edits, batch operations and independent rechecks need a trusted host. Without that evidence, review remains read-only. Reading coverage cannot guarantee model comprehension. Cross-device delivery, live usage and online receipt still need field verification. See [runtime and recovery](plugins/sld/skills/sld/runtime.md).
+Use `@sld sto` for storage advice and `@sld fb` to view the ongoing feedback setting. You choose where files go. Controlled edits, batch operations and independent rechecks need a trusted host. Without that evidence, review remains read-only. Reading coverage cannot guarantee model comprehension. Cross-device delivery, live usage and online receipt still need field verification. See [runtime and recovery](plugins/sld/skills/sld/runtime.md).
 
 Send `@sld` to choose **A Design**, **B Requirements** or **C Help**. You can also describe a task directly. For example, “Turn this prototype into a settings screen. Check long labels and narrow layouts first.”
 
 | Task | Input |
 | --- | --- |
-| Check the version, local installation date and release notes | `@sld update` or `@sld upd` |
+| Check and update where supported | `@sld update` or `@sld upd` |
 | Browse [all commands](#commands-and-purposes) or one topic | `@sld help` or `@sld help learn` |
 | Save progress and continue later | `@sld hf` and `@sld resume` |
 | Review work and extract lessons from selected issues | `@sld rev` and `@sld learn 03 06` |
@@ -102,70 +110,52 @@ The router suggests a mode before connecting. Your AI checks it against the requ
 
 Use `@sld help` for the full list or `@sld help rev xx` for one topic. Help is read-only. Older `design upd` and `prd upd` commands still work. Describe revisions directly. The requirements workflow asks about missing decisions by default and stops when asked.
 
-### Essentials
+### Basics
 
-| Command | Purpose |
-| --- | --- |
-| `@sld update` / `@sld upd` | Check for SLD updates and confirm installation in this client. View the current version, local update time and release notes |
-| `@sld help` | List commands or add a command name to look up one description |
+| Full command | Shortcut | Purpose |
+| --- | --- | --- |
+| `@SLD` | — | Start this session |
+| `@SLD off` | `@off` | Pause this session and keep progress |
+| `@SLD help` | `@help` | List commands or add a command name to look up one description |
+| `@SLD update` | `@upd` | Check and update where supported |
 
-### Design
+### Requirements and design
 
-| Command | Purpose |
-| --- | --- |
-| `@sld design` / `@sld des` | Create, revise or extend a UI, or resume from a checkpoint |
+| Full command | Shortcut | Purpose |
+| --- | --- | --- |
+| `@SLD design` | `@des` | Create UI designs or extend an existing design to new screens |
+| `@SLD prototype` | `@prd` | Define requirements, write a PRD or draw a prototype |
 
-### Requirements and prototypes
+### Handoffs and archives
 
-| Command | Purpose |
-| --- | --- |
-| `@sld prd` | Define or revise requirements, write a PRD, prototype or resume |
+| Full command | Shortcut | Purpose |
+| --- | --- | --- |
+| `@SLD handoff` | `@hf` | Prepare progress, decisions and next steps for a handoff. In desktop Codex, use @sld hf append followed by one task per line and confirm |
+| `@SLD resume` | `@res` | Resume the latest valid checkpoint or a number |
+| `@SLD memory` | `@mem` | Inspect the current or numbered project |
+| `@SLD archive` | `@arc` | Archive the current project and save a retrospective |
+| `@SLD list resume` | `@list res` | List active projects and checkpoint counts |
+| `@SLD list archive` | `@list arc` | Browse archives, inspect a version or continue from it |
 
-### Checkpoints and handoffs
+### Review and learning
 
-| Command | Purpose |
-| --- | --- |
-| `@sld handoff` / `@sld hf` | Prepare progress, decisions and next steps for a handoff |
-| `@sld resume` / `@sld res` | Find unfinished tasks or handoffs, verify progress and continue |
-| Storage location | Say “SLD configure sync” |
-| `@sld storage` / `@sld sto` | View storage locations and suggestion settings |
-| `@sld storage check` / `@sld sto check` | Reassess storage now without changing settings |
-| `@sld storage setup` / `@sld sto setup` | Choose where to save handoff documents |
-| `@sld storage set 2,8` / `@sld sto set 2,8` | Set when to suggest changes, for example after 2 months and 8 distinct projects |
-| `@sld memory` | View the saved project summary |
-| `@sld transfer` | Inspect or migrate a legacy project checkpoint |
+| Full command | Shortcut | Purpose |
+| --- | --- | --- |
+| `@SLD review` | `@rev` | Review the current project or several #xx issues |
+| `@SLD learn` | `@learn` | Save lessons from #xx issues or recommend to SLD |
 
-### Review, learn and archive
+### Settings
 
-| Command | Purpose |
-| --- | --- |
-| `@sld review` / `@sld rev` | Summarize delivery and maintain one review card per requirement |
-| `@sld review xx` / `@sld rev xx` | Replace xx with the issue number to see the cause, fix and status history |
-| `@sld learn` | Extract and save lessons, optionally from one or more review issue numbers |
-| `@sld archive` / `@sld arc` | Archive the current project and save a retrospective |
-| `@sld list archives` / `@sld list arc` | Browse archives, inspect a version or continue from it |
-
-### External resources
-
-| Command | Purpose |
-| --- | --- |
-| Save, study or suggest | Paste a link and say “save this skill”, “study this project” or “recommend to SLD” |
-| `@sld material` | Read a specific reference from a connected private repository |
-
-### Feedback settings
-
-| Command | Purpose |
-| --- | --- |
-| `@sld feedback` / `@sld fb` | Preview, revise or cancel one issue without changing sharing settings |
-| `@sld feedback status` / `@sld fb status` | Check private feedback preferences and availability |
-| `@sld feedback on` / `@sld fb on` | Review and confirm sharing for reviews, lessons, archives and checks |
-| `@sld feedback off` / `@sld fb off` | Stop future sharing and keep personal copies |
+| Full command | Shortcut | Purpose |
+| --- | --- | --- |
+| `@SLD storage` | `@sto` | View storage locations and suggestion settings |
+| `@SLD feedback` | `@fb` | View or change ongoing feedback |
 
 ### Feedback, languages and resources
 
-**One-time feedback.** Use `@sld feedback` to prepare a de-identified draft. Review changes before confirming. One submission leaves your ongoing sharing preference unchanged. The intake service must restrict access to the author. Feedback is retained indefinitely until the author manually deletes it. Turning feedback into a reusable skill never marks or deletes the original automatically. Opting out stops future submissions.
+**One-time feedback.** Say “report an issue to SLD” to prepare a de-identified draft. Review changes before confirming. One submission leaves your ongoing sharing preference unchanged. The intake service must restrict access to the author. Feedback is retained indefinitely until the author manually deletes it. Turning feedback into a reusable skill never marks or deletes the original automatically. Opting out stops future submissions.
 
-**Handoffs and local cache.** Hosts with a verified inventory and permission checks can export `guide.md` and `project.zip`. Interrupted tasks keep the data needed to resume. You can choose a separate project location. Capacity and speed only affect suggestions. `@sld resume` lists SLD handoffs by project in the working directory and configured locations. Select one to verify it, restore a separate copy and begin reading. Older packages and text-only handoffs also work. ZIP recovery requires `/usr/bin/python3`. Projects in a separate private repository need independent verification. Packaging, update checks and rebuildable public Git objects prefer the client cache supplied by the host through `SLD_CLIENT_CACHE_DIR`, with a local system cache or temporary directory as a fallback. Existing user data stays in place.
+**Handoffs and local cache.** Hosts with a verified inventory and permission checks can export `guide.md` and `project.zip`. Interrupted tasks keep the data needed to resume. You can choose a separate project location. Capacity and speed only affect suggestions. `@SLD list resume` lists SLD handoffs by project in the working directory and configured locations. Select one to verify it, restore a separate copy and begin reading. Older packages and text-only handoffs also work. ZIP recovery requires `/usr/bin/python3`. Projects in a separate private repository need independent verification. Packaging, update checks and rebuildable public Git objects prefer the client cache supplied by the host through `SLD_CLIENT_CACHE_DIR`, with a local system cache or temporary directory as a fallback. Existing user data stays in place.
 
 **Personal results stay local by default.** Private intake and community recommendations have been tested offline. This distribution does not enable live submissions. `feedback on` cannot activate an unavailable service. Suggesting a public resource is separate from ongoing feedback consent. Save links and track learning locally. Proposed lessons require review before publication.
 
@@ -427,7 +417,7 @@ node scripts/sld.mjs material design projects/Example/reference.png
 
 A production task loads the current project summary. Fetch individual files only when needed. Store source screenshots, internal decisions and provisional reviews privately. Use projects/, references/, temp/ or archive/. Material supports Markdown, text, PNG, JPEG and WebP up to 1 MiB via GitHub inline content. Larger files require a local private checkout. Pinned versions, task state and personal records stay in SLD_HOME. Keep this directory private.
 
-Use `memory prd list Example`, `memory prd review Example 1`, then authorize `memory prd push Example` to sync the full summary and reviews in plaintext under SLD-Memory/. Replace prd with design for UI. Legacy portable checkpoints require separate transfer. Review conflicts before merging. Share only reviewed, de-identified methods. See [memory](plugins/sld/skills/sld/memory.md) and [recovery](plugins/sld/skills/sld/runtime.md).
+Use `memory prd list Example`, `memory prd review Example 1`, then authorize `memory prd push Example` to sync the full summary and reviews in plaintext under SLD-Memory/. Replace prd with design for UI. Review conflicts before merging. Share only reviewed, de-identified methods. See [memory](plugins/sld/skills/sld/memory.md) and [recovery](plugins/sld/skills/sld/runtime.md).
 
 <a id="recovery"></a>
 
@@ -464,11 +454,11 @@ Divergent versions block automatic adoption. See [runtime](plugins/sld/skills/sl
 
 Try “Use SLD to show two sample screens before creating components”, “Use SLD to clarify requirements” or “Use SLD resume to list interrupted tasks”. The updated PRD library includes the interview. Small edits skip the production sequence. Hooks check recognized operations only and cannot establish consent or interpret arbitrary scripts.
 
-See [recovery instructions](plugins/sld/skills/sld/runtime.md) for checkpoints and decision records. Use status in the original chat. Use resume ID in a new chat with the same working directory and SLD_HOME. Take over only after the original session stops. Legacy manual transfers use separate checkpoint-prd and checkpoint-design files. See the 0.12.0 section for automatic synchronization. Permissions and verification receipts do not transfer. Clients without scripts use a text handoff.
+See [recovery instructions](plugins/sld/skills/sld/runtime.md) for checkpoints and decision records. Use status in the original chat. Use resume ID in a new chat with the same working directory and SLD_HOME. Take over only after the original session stops. See the 0.12.0 section for automatic synchronization. Permissions and verification receipts do not transfer. Clients without scripts use a text handoff.
 
 ### Optional Codex Windows alerts
 
-Off by default. Review all eight hooks and check [model request event support](https://learn.chatgpt.com/docs/hooks). Use the same SLD_HOME and the installed plugin version directory containing hooks and skills. You can paste this into Codex.
+Off by default. Review the hooks listed by this client and check [model request event support](https://learn.chatgpt.com/docs/hooks). Use the same SLD_HOME and the installed plugin version directory containing hooks and skills. You can paste this into Codex.
 
 ```text
 Locate my active SLD plugin. Check all eight Codex hooks and leave trust decisions to me. Start the Windows watcher in the same SLD_HOME, verify its heartbeat and show me how to stop it. Do not change sources or upload records.

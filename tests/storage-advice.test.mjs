@@ -107,7 +107,7 @@ test('first launch screen handles multiple accounts and detects removal before a
 test('manual check bypasses timing only, does not consume the opportunity or write measurement data',t=>{
   const x=fixture(t)
   x.add()
-  assert.match(x.ask('@sld help'),/@sld storage/)
+  assert.match(x.ask('@sld help'),/@SLD storage/)
   assert.match(x.ask('@sld help storage'),/查看保存位置与推荐设置/)
   assert.match(x.ask('@sld storage'),/sto check/)
   assert.match(x.ask('@sld storage setup'),/哪类断点/)
@@ -119,7 +119,7 @@ test('manual check bypasses timing only, does not consume the opportunity or wri
 })
 test('short and long forms work in help, settings, manual checks and location selection',t=>{
   const x=fixture(t)
-  assert.match(x.ask('@sld help'),/@sld storage.*@sld sto/)
+  assert.match(x.ask('@sld help'),/@SLD storage.*@sto/)
   assert.equal(x.ask('@sld help STO'),x.ask('@sld help storage'))
   assert.equal(x.ask('@sld sto --help'),x.ask('@sld help storage'))
   assert.match(x.ask('@sld STO'),/sto set 2,8/)

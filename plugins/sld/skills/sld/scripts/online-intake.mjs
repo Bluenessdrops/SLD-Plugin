@@ -1,3 +1,5 @@
+import {singleScope,issueBody} from './single-feedback.mjs'
+import {validateResourcePayload} from './recommend.mjs'
 import {spawnSync} from 'node:child_process'
 import {validateReport} from './feedback-report.mjs'
 import {privateFeedback,consentScope,destination,matchesFeedbackPolicy} from './sharing.mjs'
@@ -41,8 +43,32 @@ export function createPrivateIntake(account){
 // No delivery or authorization can be inferred from a command line.
 export function privateHost(env,account,host){
   const intake=createPrivateIntake(account)
+  if(!intake)throw Error('Authenticated account required')
+  const extra=(scope,normalize)=>{
+    const capability=()=>{
+      const c=intake.capability()
+      if(!c.scopes?.includes(scope))throw Error('One-time submission unavailable')
+      return {...c,scope:scope===singleScope?scope:c.scope}
+    }
+    return {capability,status:id=>{capability();return intake.status(id)},
+      enqueue(packet){
+        capability()
+        const body=normalize(packet)
+        return request('submit',{id:packet.id,report:{scope,body}})
+      }}
+  }
+  const issueIntake=extra(singleScope,packet=>{
+    if(packet.scope!==singleScope)throw Error('Issue scope required')
+    return issueBody(packet.body)
+  })
+  const resourceScope='sld-resource-v1'
+  const resources=host.resources&&{...host.resources,service:{resourceScope,
+    publicSource:host.resources.publicSource,...extra(resourceScope,({payload})=>{
+      if(!Array.isArray(payload))throw Error('Select links only')
+      return validateResourcePayload(payload,host.resources.publicSource)
+    })}}
   const action=(op,input)=>privateFeedback(env,op,input,intake)
-  return {...host,intake,feedback:action,receive(reply){
+  return {...host,intake,issueIntake,resources,feedback:action,receive(reply){
     host.receive(reply)
     if(reply?.state==='pending')host.receive(action('send',{id:reply.id}))
   }}

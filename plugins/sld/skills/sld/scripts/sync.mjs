@@ -86,6 +86,15 @@ export function primaryStatus(env,mode='general'){
     return 'ready'
   }catch{return 'invalid'}
 }
+export function resourceRoot(env){
+  const cfg=config(env,'general')
+  if(cfg.ambiguous)throw Error('请先核对个人资源的主存储。')
+  if(!cfg.path)return path.join(home(env),'external-skills')
+  check(primaryStatus(env)==='ready','主存储不可用，未改存资源。')
+  const dir=path.join(cfg.path,'SLD','external-skills')
+  for(const p of [path.dirname(dir),dir])if(fs.lstatSync(p,{throwIfNoEntry:false}))check(fs.lstatSync(p).isDirectory(),'资源目录不可使用链接。')
+  return dir
+}
 export function storageState(env,detect=false){
   const dir=root(env)
   const files=['design','prd','general','defaults'].map(k=>path.join(dir,k+'.json'))

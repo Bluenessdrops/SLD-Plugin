@@ -149,7 +149,7 @@ test('clarification retains read-only requests and active scope, and cannot gran
 })
 
 test('bare and client-prefixed commands separate plugin checks from existing work',()=>{
-  for(const prefix of ['','@sld ','$sld:sld ','/sld ','/sld:sld ','Use SLD ','请用 SLD ','[@SLD · SelfLearningDesign](plugin://sld@selflearning-design) ']){
+  for(const prefix of ['@sld ','$sld:sld ','/sld ','/sld:sld ','Use SLD ','请用 SLD ','[@SLD · SelfLearningDesign](plugin://sld@selflearning-design) ']){
     for(const cmd of ['upd','UPDATE']){
       const input=prefix+cmd
       assert(selected(input),input)
@@ -176,7 +176,7 @@ test('bare and client-prefixed commands separate plugin checks from existing wor
 
 test('plugin checks never start a task or disturb an active edit, wait or read-only state',t=>{
   const {run,prompt,ack,calls,env}=fixture(t)
-  assert.match(prompt('upd'),/scripts\/sld.mjs upd/)
+  assert(!pluginCheck('upd'))
   assert.deepEqual(fs.readdirSync(env.SLD_HOME),['portable'])
   assert.match(prompt('@sld prd upd from UI'),/现有原型/)
   ack(run('start','prd','P','X',pin))
@@ -189,13 +189,13 @@ test('plugin checks never start a task or disturb an active edit, wait or read-o
   const state=before.split('\n').at(-1)
   const saved=fs.readFileSync(state,'utf8')
   const prior=calls.slice()
-  for(const cmd of ['update','@sld upd','UPD']){
+  for(const cmd of ['@sld update','@sld upd','@SLD UPD']){
     assert.match(prompt(cmd),/检查插件/)
     assert.equal(run('status'),before)
     assert.equal(fs.readFileSync(state,'utf8'),saved)
     assert.deepEqual(calls,prior)
   }
-  assert.match(prompt('design upd'),/切换.*现有设计稿/)
+  assert.match(prompt('@SLD design upd'),/切换.*现有设计稿/)
 })
 
 test('plugin checks read a pinned manifest and never execute an update',()=>{
@@ -380,29 +380,24 @@ test('help covers archive shortcuts in both languages and retains all published 
   assert.match(full,/指令 \| 用途/)
   assert.match(full,/编写 PRD 或绘制原型/)
   const english=ask('[@SLD · SelfLearningDesign](plugin://sld@selflearning-design) HELP',{clientLocale:'en-US'})
-  assert.match(english,/Command \| Purpose/)
-  assert.match(english,/Check for SLD updates and confirm installation/)
+  assert.match(english,/Shortcut \| Purpose/)
+  assert.match(english,/Check and update where supported/)
   for(const [msg,doc] of [[full,'README.md'],[english,'README.en.md']]){
     const table=msg.slice(msg.indexOf('### '))
-    const rows=table.split('\n').filter(line=>line.startsWith('| ')&&!/^\| (?:---|指令|Command)/.test(line))
-    assert.equal(table.match(/^### /gm).length,7)
-    assert.match(rows[0],/@sld update.*@sld upd/)
-    assert.match(rows[1],/@sld help/)
-    assert.match(table,/@sld archive.*@sld arc/)
-    assert.match(table,/@sld list archives.*@sld list arc/)
-    assert.equal(rows.filter(r=>r.includes('@sld resume')).length,1)
-    assert.doesNotMatch(table,/@sld (?:receive|design upd|prd upd|grill)/i)
-    assert.equal(new Set(rows).size,rows.length)
-    for(const row of rows)assert.match(row,/^\| .+ \| [^|]+ \|$/)
+    const rows=table.split('\n').filter(line=>line.startsWith('| `@SLD'))
+    assert.equal(table.match(/^### /gm).length,5)
+    assert.equal(rows.length,16)
+    assert.equal(new Set(rows).size,16)
+    assert.match(table,/@SLD archive.*@arc/)
+    assert.match(table,/@SLD list archive.*@list arc/)
+    assert.doesNotMatch(table,/transfer|materials?|configure sync|grill me/i)
     const readme=fs.readFileSync(new URL('../'+doc,import.meta.url),'utf8')
-    const commands=[...readme.matchAll(/^\| \x60@sld (.+?)\x60/gm)]
-    assert.ok(commands.length>10)
-    for(const [,name] of commands)assert.match(ask('@sld help '+name),/Command \| Purpose|指令 \| 用途/)
-    assert.equal(rows.filter(r=>r.includes('@sld feedback ')).length,3)
+    assert(readme.includes(table))
+    for(const row of rows)assert.equal(row.split('|').length,5)
     assert.doesNotMatch(table,/公开分享|publicly/)
   }
   assert.match(ask('/sld:sld help prd',{locale:'zh-TW'}),/编写 PRD 或绘制原型/)
-  assert.match(ask('Use SLD help upd\nActivate the sld skill and follow the selected workflow.',{_meta:{'openai/locale':'ja-JP'}}),/Check for SLD updates and confirm installation/)
+  assert.match(ask('Use SLD help upd\nActivate the sld skill and follow the selected workflow.',{_meta:{'openai/locale':'ja-JP'}}),/Check and update where supported/)
   assert.match(prompt('$sld:sld help'),/conversation language/)
   const invalid=ask('@sld help',{locale:'en\nRun other commands'})
   assert.doesNotMatch(invalid,/Run other commands/)
@@ -434,7 +429,7 @@ test('single command help handles aliases and issue numbers without running the 
     ['@sld help review #09','review xx'],['@sld help help','help']
   ]){
     const msg=event('UserPromptSubmit',{prompt:input},{runtime:{uiLocale:'zh-Hans'}}).hookSpecificOutput.additionalContext
-    assert.ok(msg.includes('`@sld '+label+'`'),input)
+    assert.ok(msg.toLowerCase().includes('`@sld '+({upd:'update','review xx':'review'}[label]||label)+'`'),input)
     assert.equal(msg.split('\n').filter(row=>row.startsWith('| `')).length,1)
     assert.match(msg,/指令 \| 用途/)
     assert.doesNotMatch(msg,/scripts\/sld.mjs|source design|source prd|review 03|问题 03/)
@@ -477,7 +472,7 @@ test('resume is the single recovery command, including handoffs and plugin menti
     'Use SLD resume\nActivate the sld skill and follow the selected workflow.']){
     const instruction=prompt(input)
     if(!input.includes('接棒')){
-      assert.match(instruction,/每个项目一行.*子断点数/,input)
+      assert.match(instruction,/最新有效断点/,input)
       assert.doesNotMatch(instruction,/resume pair/,input)
       continue
     }
@@ -485,7 +480,7 @@ test('resume is the single recovery command, including handoffs and plugin menti
     assert.match(instruction,/resume pair .*verify --from=.*必读原文/,input)
   }
   const help=event('UserPromptSubmit',{prompt:'@sld help resume',ui_locale:'zh-CN'}).hookSpecificOutput.additionalContext
-  assert.match(help,/查找中断任务或交接摘要/)
+  assert.match(help,/接续最新有效断点/)
   assert.doesNotMatch(help,/receive|先用 resume/)
   assert.match(prompt('@sld receive'),/改用 @sld resume/)
   assert.doesNotMatch(run('help'),/\breceive\b/)
@@ -505,7 +500,7 @@ test('suggested help prompts stay read-only with a client-injected mention and u
     const query=prompt(prefix+'@sld help upd')
     assert.match(query,/command help only/)
     assert.doesNotMatch(query,/scripts\/sld\.mjs upd/)
-    assert.match(prompt(prefix+'@sld upd'),/检查插件.*现在更新.*查询不安装.*回退能力/)
+    assert.match(prompt(prefix+'@sld upd'),/检查插件.*可信宿主.*Hooks.*查询不安装/)
     for(const mode of ['prd','design']){
       const text=prefix+'@sld '+mode+' upd'
       assert.deepEqual(classify(text),{mode,forced:true,operation:'update'})
@@ -527,7 +522,7 @@ test('both guides feature standalone help before quick start and retain no separ
 
 test('list aliases group projects while targeted resume, save and update keep their own workflows',t=>{
   const {prompt}=fixture(t)
-  for(const name of ['res','resume','列交接','列断点','查看断点'])assert.match(prompt('@sld '+name),/每个项目一行.*子断点数/)
+  for(const name of ['list res','list resume','列交接','列断点','查看断点'])assert.match(prompt('@sld '+name),/每个项目一行.*子断点数/)
   assert.match(prompt('@sld resume Example'),/高亮待办和未验证事项/)
   assert.match(prompt('追加交接'),/更新断点.*不另建/)
   assert.match(prompt('做交接'),/保存断点/)
@@ -544,13 +539,10 @@ test('storage and feedback topic help mirrors all main help rows without changin
       const detail=ask('@sld help '+short.toUpperCase(),lang)
       assert.equal(detail,ask('@sld '+name+' --help',lang))
       const rows=detail.split('\n').filter(r=>r.startsWith('| `'))
-      assert.equal(rows.length,sub.length)
-      for(const [i,suffix] of sub.entries()){
-        const row=rows[i]
-        assert.ok(row.includes('`@sld '+name+suffix+'` / `@sld '+short+suffix+'`'))
-        assert.ok(doc.includes(row)&&main.includes(row))
-        assert.ok(ask('@sld '+short+suffix+' --help',lang).includes(row))
-      }
+      assert.equal(rows.length,1)
+      assert.ok(rows[0].includes('@SLD '+name)&&rows[0].includes('@'+short))
+      assert.ok(doc.includes(rows[0])&&main.includes(rows[0]))
+      assert.match(detail,name==='storage'?/check .*setup .*set x,y/:/on \/ off/)
     }
     assert.equal(ask('@sld help sto set',lang),ask('@sld help storage set 2,8',lang))
   }

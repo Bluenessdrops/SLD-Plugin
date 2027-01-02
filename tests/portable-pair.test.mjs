@@ -60,6 +60,8 @@ for(const kind of ['handoff','archive'])test(kind+' exports only a readable brie
  const first=x.pair()
  assert.equal(first.omitted,4)
  const dir=path.dirname(first.guide)
+ assert(dir.startsWith(path.join(x.main,'SLD','delivery')+path.sep))
+ assert(!fs.existsSync(path.join(x.main,'SLD-delivery')))
  assert.deepEqual(x.contents(dir),['guide.md','project.zip'])
  assert.deepEqual(x.unpack(first.project),[...expected,'cache/progress.dat'].sort())
  const guide=fs.readFileSync(first.guide,'utf8')

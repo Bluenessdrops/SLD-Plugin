@@ -13,7 +13,7 @@ const read=p=>fs.readFileSync(p,'utf8')
 const plugin=JSON.parse(read(path.join(source,'plugin.json')))
 const marker='.sld-install.json'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
-const docs=['SKILL.md','prd.md','workflow.md','memory.md','learn.md','runtime.md','scripts/commands.mjs','scripts/community.mjs','scripts/learn-canvas.mjs','scripts/learn.mjs','scripts/notes.mjs','scripts/locale.mjs','scripts/memory.mjs','scripts/source.mjs','scripts/sld.mjs','scripts/router.mjs','scripts/update.mjs','scripts/review.mjs','scripts/egm-review.mjs','scripts/diagnosis.mjs','scripts/repair-plan.mjs','scripts/focus.mjs','scripts/reverification.mjs','scripts/review-card.mjs','scripts/usage.mjs','scripts/sync.mjs','scripts/ui-check.mjs','scripts/stress.mjs','scripts/archive.mjs','scripts/vault.mjs','scripts/feedback-report.mjs','scripts/single-feedback.mjs','scripts/guide.mjs','scripts/storage-advice.mjs','scripts/sharing.mjs','scripts/experience.mjs','scripts/lesson-recall.mjs','scripts/learning-eval.mjs','scripts/skill-revision.mjs','scripts/projects.mjs','scripts/main-handoff.mjs','scripts/rules.mjs','scripts/workflows.mjs','scripts/recovery.mjs','scripts/reading.mjs','scripts/gate.mjs','scripts/targets.mjs','scripts/write-guard.mjs','scripts/continuity.mjs','scripts/pair-zip.py','scripts/private-records.mjs','scripts/prototype.mjs','scripts/recommend.mjs','scripts/references.mjs','scripts/releases.mjs','scripts/resources.mjs','scripts/acceptance.mjs']
+const docs=['SKILL.md','prd.md','workflow.md','memory.md','learn.md','runtime.md','scripts/commands.mjs','scripts/community.mjs','scripts/learn-canvas.mjs','scripts/learn.mjs','scripts/notes.mjs','scripts/locale.mjs','scripts/memory.mjs','scripts/source.mjs','scripts/sld.mjs','scripts/router.mjs','scripts/update.mjs','scripts/review.mjs','scripts/egm-review.mjs','scripts/diagnosis.mjs','scripts/repair-plan.mjs','scripts/focus.mjs','scripts/reverification.mjs','scripts/review-card.mjs','scripts/usage.mjs','scripts/sync.mjs','scripts/ui-check.mjs','scripts/stress.mjs','scripts/archive.mjs','scripts/vault.mjs','scripts/feedback-report.mjs','scripts/single-feedback.mjs','scripts/online-intake.mjs','scripts/guide.mjs','scripts/storage-advice.mjs','scripts/sharing.mjs','scripts/experience.mjs','scripts/lesson-recall.mjs','scripts/learning-eval.mjs','scripts/skill-revision.mjs','scripts/projects.mjs','scripts/main-handoff.mjs','scripts/rules.mjs','scripts/workflows.mjs','scripts/recovery.mjs','scripts/reading.mjs','scripts/gate.mjs','scripts/targets.mjs','scripts/write-guard.mjs','scripts/continuity.mjs','scripts/pair-zip.py','scripts/private-records.mjs','scripts/prototype.mjs','scripts/recommend.mjs','scripts/references.mjs','scripts/releases.mjs','scripts/resources.mjs','scripts/acceptance.mjs']
 const fail=message=>{throw new Error(message)}
 
 export function destinations(home=os.homedir(),env=process.env){
@@ -86,6 +86,13 @@ function existing(target,client){
   return prev
 }
 
+export function hookStatus(target){
+  const file=['hooks/hooks.json','hooks.json','.cursor/hooks.json'].map(f=>path.join(target,f)).find(f=>fs.existsSync(f))
+  if(!file)return {declared:0,trust:'not-applicable'}
+  const data=JSON.parse(read(file)),groups=data.hooks||data['sld-design']||{}
+  const declared=Object.values(groups).flat().reduce((n,row)=>n+(row.hooks?.length??(row.command?1:0)),0)
+  return {declared,trust:'unverified'}
+}
 export function install(client,destination){
   if(client==='doubao')return exportDoubao(destination)
   const dirs=destinations()
@@ -97,7 +104,7 @@ export function install(client,destination){
   const inventory=Object.fromEntries([...files].map(([n,b])=>[n,digest(b)]))
   const prev=existing(target,client)
   if(prev&&prev.version===plugin.version&&JSON.stringify(prev.files)===JSON.stringify(inventory))
-    return {target,version:prev.version,unchanged:true}
+    return {target,version:prev.version,unchanged:true,hooks:hookStatus(target)}
   // Stage next to the plugins directory, so partial installs and backups are never discovered.
   const id=randomUUID()
   const stage=path.join(parent,'..','.sld-stage-'+id)
@@ -116,7 +123,7 @@ export function install(client,destination){
     if(prev&&!fs.existsSync(target))fs.renameSync(backup,target)
     throw error
   }
-  return {target,version:plugin.version,backup:prev?backup:undefined}
+  return {target,version:plugin.version,hooks:hookStatus(target),backup:prev?backup:undefined}
 }
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
@@ -124,8 +131,11 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     const [target,...args]=process.argv.slice(2)
     if(args.length&&(args.length!==2||args[0]!=='--output'||!args[1]))fail('可选参数为 --output <上级目录>。')
     const result=install(target,args[1])
-    console.log(JSON.stringify(result,null,2))
-    console.log(target==='doubao'?'已生成个人插件工程。请核对内容后在工程目录运行 dbx upload。尚未上传。':
+    if(!args.length&&target!=='doubao'){
+      console.log('SLD '+result.version+' · '+target+' · 新会话输入 @SLD')
+      if(result.hooks?.declared)console.log('⚠ 请在客户端核对 '+result.hooks.declared+' 项 Hooks 的启用与信任状态。')
+    }else console.log(JSON.stringify(result,null,2))
+    if(args.length||target==='doubao')console.log(target==='doubao'?'已生成个人插件工程。请核对内容后在工程目录运行 dbx upload。尚未上传。':
       args.length?'已生成本地目录。':['agy','cursor'].includes(target)?'请在客户端中检查插件和钩子，再开新会话。':'仅安装了技能。请手动执行阅读与验收流程。')
   }catch(e){console.error('SLD · '+e.message);process.exitCode=1}
 }

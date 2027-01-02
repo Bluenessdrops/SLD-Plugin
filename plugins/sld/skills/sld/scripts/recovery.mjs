@@ -636,7 +636,7 @@ export function exportProjectPair(env,args,host){
       resume:manifest.resume??[],briefName:brief.path,dependencies:manifest.dependencies}
     const version=key({format:'pair-v2',data})
     const meta={version,...data}
-    const parts=['SLD-delivery',scope,version]
+    const parts=['SLD','delivery',scope,version]
     const footer=Buffer.from('\n\n<!-- SLD-pair-v2 '+JSON.stringify(meta).replaceAll('--', '\\u002d\\u002d')+' -->\n')
     const where=selection.location?'secondary':'primary'
     const required={primary:raw.length+footer.length,secondary:0}
@@ -748,13 +748,17 @@ export function portableMenu(env,cwd,mode,host){
     try{
       if(!stat(root)?.isDirectory()||fs.realpathSync(root)!==root)continue
       const group=path.basename(path.dirname(root)),version=path.basename(root)
-      if(path.basename(path.dirname(path.dirname(root)))==='SLD-delivery'&&valid(group)&&valid(version))
+      if(['delivery','SLD-delivery'].includes(path.basename(path.dirname(path.dirname(root))))&&valid(group)&&valid(version))
         probe(root,group,version)
       else probe(root)
-      const base=path.join(root,'SLD-delivery')
-      for(const group of slots(base)){
-        const scope=path.join(base,group)
-        for(const v of slots(scope))probe(path.join(scope,v),group,v)
+      // Legacy siblings are read-only. Never create them while discovering a project.
+      for(const parts of [['SLD','delivery'],['SLD-delivery']]){
+        if(!stat(path.join(root,...parts)))continue
+        const base=directory(root,parts)
+        for(const group of slots(base)){
+          const scope=path.join(base,group)
+          for(const v of slots(scope))probe(path.join(scope,v),group,v)
+        }
       }
     }catch{warnings.push('一个交接目录暂不可读。')}
   }
@@ -836,7 +840,9 @@ function projectZip(env,row){
   try{cfg=bundleLocation(env,meta.mode||'general',undefined,meta.location.id).location}
   catch{throw Error('location_required')}
   need(cfg?.type==='folder','location_required')
-  return path.join(directory(cfg.path,['SLD-delivery',group,version]),'project.zip')
+  const parts=['SLD','delivery',group,version]
+  if(!stat(path.join(cfg.path,...parts)))parts.splice(0,2,'SLD-delivery')
+  return path.join(directory(cfg.path,parts),'project.zip')
 }
 export function restorePair(env,cwd,version,host,menu,prior){
   need(valid(version)&&!host?.readOnly,'无法还原，请核对版本和当前工作目录的权限。')

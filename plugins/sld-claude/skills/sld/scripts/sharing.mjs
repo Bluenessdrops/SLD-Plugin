@@ -1,5 +1,5 @@
-// No network transport is installed. The only test adapter is injected by
-// the host in isolation. Nothing in a project, prompt or CLI can select a URL.
+// Intake is disabled by default. A verified adapter can be injected by
+// a trusted host. Nothing in a project, prompt or CLI can select a URL.
 import fs from 'node:fs'
 import path from 'node:path'
 import {randomUUID,createHash} from 'node:crypto'

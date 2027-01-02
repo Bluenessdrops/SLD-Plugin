@@ -4,12 +4,11 @@ function afterCommand(text,match){
   const tail=text.slice(match.index+match[0].length)
   return match[0].startsWith('[')?tail.replace(/^\s+@sld(?=\s|$)/i,''):tail
 }
-const bareMode=/^(?:prd|design|des)(?:$|\s+upd(?:ate)?(?=$|[\s，。:：,.]))/i
 export function pluginCheck(prompt){
   // An exact command is independent of the active deliverable. Ignore Gemini's fixed wrapper.
   const text=prompt.trim().replace(/\r?\nActivate the sld skill and follow the selected workflow\.$/i,'')
   const match=command.exec(text)
-  if(!match)return /^upd(?:ate)?$/i.test(text)
+  if(!match)return false
   return /^(?:use|请)?$/i.test(text.slice(0,match.index).trim())&&
     /^\s+upd(?:ate)?$/i.test(afterCommand(text,match))
 }
@@ -25,7 +24,7 @@ export function reviewCommand(prompt){
   if(/^(?:我(?:想|要|想要)?(?:给|向)\s*SLD\s*反馈(?:一个)?(?:问题|建议)|给\s*SLD\s*提(?:一个)?建议|report (?:an? )?(?:issue|bug) to sld)(?:[。!！]|[：:].*)?$/i.test(prompt.trim()))return 'feedback'
   const tail=invocationTail(prompt)?.replace(/^rev(?=\s|$)/,'review').replace(/^fb(?=\s|[：:]|$)/,'feedback')
   if(!tail)return
-  if(/^(?:list (?:archives|arc)|查看(?:已归档项目|归档列表))$/.test(tail))return 'list archives'
+  if(/^(?:list (?:archives?|arc)|查看(?:已归档项目|归档列表))$/.test(tail))return 'list archives'
   if(/^(?:archive|arc|归档(?:当前项目)?)$/.test(tail))return 'archive'
   if(/^(?:feedback|(?:我想|我要)?反馈(?:一个)?(?:问题|建议)?|report (?:an? )?(?:issue|bug))(?:[：:].*)?$/.test(tail))return 'feedback'
   if(/^learn(?:\s|$)/.test(tail))return 'learn'
@@ -40,7 +39,7 @@ export function pluginMaintenance(prompt){
   if(pluginCheck(prompt)||reviewCommand(prompt)||explicitPrefix.test(prompt))return false
   return maintenance.test(content(prompt).trim())
 }
-export const selected=prompt=>!excluded.test(prompt)&&!pluginMaintenance(prompt)&&(command.test(prompt)||bareMode.test(prompt.trim())||pluginCheck(prompt))
+export const selected=prompt=>!excluded.test(prompt)&&!pluginMaintenance(prompt)&&(command.test(prompt)||pluginCheck(prompt))
 export const domain=s=>s.mode==='prd'?'prd':'design'
 
 // Check that the prompt requests design work before choosing an output. URLs,
@@ -87,15 +86,14 @@ export function classify(prompt,previous){
   const review=reviewCommand(prompt)
   if(review)return {action:review}
   const match=command.exec(prompt)
-  const bare=bareMode.test(prompt.trim())
-  const tail=bare?' '+prompt.trim():match?afterCommand(prompt,match):prompt
-  const forced=(match||bare)&&/^\s+(prd|design|des)(?=\s|$|[，。:：,.])/i.exec(tail)
+  const tail=match?afterCommand(prompt,match):prompt
+  const forced=match&&/^\s+(prototype|prd|design|des)(?=\s|$|[，。:：,.])/i.exec(tail)
   if(forced){
-    const route={mode:forced[1].toLowerCase().replace(/^des$/,'design'),forced:true}
+    const route={mode:forced[1].toLowerCase().replace(/^prototype$/,'prd').replace(/^des$/,'design'),forced:true}
     if(/^\s+upd(?:ate)?(?=\s|$|[，。:：,.])/i.test(tail.slice(forced[0].length)))route.operation='update'
     return route
   }
-  const area=match&&/^\s+(?:memory|material|transfer|handoff)(?:\s+(prd|design)\b)?(?=\s|$)/i.exec(tail)
+  const area=match&&/^\s+(?:memory|handoff)(?:\s+(prd|design)\b)?(?=\s|$)/i.exec(tail)
   if(area)return {mode:area[1]?.toLowerCase()||(previous==='prd'?'prd':'design')}
   if(match&&/^\s+(?:grill[ -]?me|需求深度问询)(?:\s|$)/i.test(tail))return {mode:'prd'}
   const text=withoutExclusions(content(prompt))
@@ -175,7 +173,7 @@ export function hint(route){
   if(route?.action==='review')return '运行 scripts/sld.mjs review，按 memory.md 在同一需求的原卡增量复盘。保留历史、失效项与编号。只读请求不写入，不切换任务、不改设计。先保存用户自用副本，缺平台时先导出 Markdown。当前私有接收端未接通，不提示分享，不投稿。'
   if(route?.action==='feedback')return '单次问题反馈。按 memory.md 先整理脱敏草稿并预览，可修改或取消。禁止从原文推断发送授权，不开启长期分享。'
   if(route?.action?.startsWith('feedback '))return '运行 scripts/sld.mjs '+route.action+'，按 memory.md 核对复盘、经验、归档和验收的共用偏好，接收不可用时只保留本机结果，不改稿或上传。'
-  if(route?.action==='check-update')return '先运行 SLD 的 scripts/sld.mjs upd 检查插件版本。只展示当前版本、本机更新时间和更新摘要。仅查询时附加 --only。发现新版可选现在更新或稍后再说。查询不安装，选择更新后按 SKILL.md 核实来源、安全切换与回退能力。不切换任务、不读知识库、不改稿。'
+  if(route?.action==='check-update')return '先运行 SLD 的 scripts/sld.mjs upd 检查插件版本。只展示当前版本、本机更新时间和更新摘要。仅查询时附加 --only。明确更新时由可信宿主检查并安全更新，核验 Hooks，只报告结果。仅查询不安装。不切换任务、不读知识库、不改稿。'
   if(!route||route.mode==='ask'){
     const question=route?.both?'两份都要，先做哪一份？':'这次要交付哪一种？'
     return '结合本轮目标与上文核对，仍不确定时用选择题问用户「'+question+'」选项「1. 需求与原型」「2. 正式 UI 设计」。支持直接回复编号或名称。等用户选定再执行，不预选流程，不连接资料库，不改稿。同轮选择题工具取得回答后，先运行 route prd 或 route design 登记模式，再执行 source。'
@@ -189,4 +187,45 @@ export function hint(route){
 export function updateHint(route){
   if(route?.operation!=='update')return ''
   return '先定位现有'+(route.mode==='prd'?'原型或需求':'设计稿')+'，依据正文核对参考稿与目标，仅改指定范围，保留原对象。只读要求优先。'
+}
+
+// Shortcuts belong to one host session. A native mention is never a shortcut.
+export function sessionCommand(text,state={},native=false,now=Date.now()){
+  if(native||typeof text!=='string')return {}
+  const raw=text.trim()
+  if(/^(@SLD\s+off|(?:请)?(?:关闭|停用|暂停)\s*SLD|(?:turn off|disable|pause) SLD)[。！!]?$/i.test(raw)||
+    state.on&&/^@off$/i.test(raw))return {off:true}
+  const full=/^@SLD(?=\s|$)/i.test(raw)||/^\[@sld[^\]]*\]\(plugin:\/\/sld@selflearning-design\)/i.test(raw)
+  const open=/^(?:开启|启动|启用)\s*SLD$|^(?:enable|start) SLD$/i.test(raw)
+  let prompt=open?'@SLD':raw
+  if(!full&&!open){
+    if(!state.on&&!state.menu)return {}
+    if(state.on&&/^@(?:help|update|upd|design|des|prd|prototype|handoff|hf|resume|res|memory|mem|archive|arc|review|rev|learn|storage|sto|feedback|fb|list\s+(?:arc|archive|res|resume))(?=\s|$)/i.test(raw))
+      prompt='@SLD '+raw.slice(1)
+    else if(now>=state.at&&now-state.at<300000&&
+      (state.menu==='fb'&&/^(on|off)$/i.test(raw)||state.menu==='sto'&&/^(check|setup|set\s+\d+\s*[,，]\s*\d+)$/i.test(raw)))
+      prompt='@SLD '+state.menu+' '+raw
+    else{
+      if(!state.on)return {}
+      const actions=[
+        [/^(列出断点|查看断点列表|list checkpoints)$/i,'list resume'],
+        [/^(继续上次工作|接续最新断点|恢复最新断点|resume last (task|checkpoint))$/i,'resume'],
+        [/^(保存断点|打断点|save (a )?checkpoint)$/i,'handoff'],
+        [/^(查看项目记忆|查看当前项目|show project memory)$/i,'memory'],
+        [/^(列出归档|list archives)$/i,'list archive'],
+        [/^(归档当前项目|archive this project)$/i,'archive'],
+        [/^(复盘当前项目|review this project)$/i,'review'],
+        [/^(提炼经验|learn from this project)$/i,'learn'],
+        [/^(配置同步|configure sync)$/i,'storage setup'],
+        [/^(反馈设置|feedback settings)$/i,'feedback']]
+      const action=actions.find(([pattern])=>pattern.test(raw))
+      if(action)prompt='@SLD '+action[1]
+      else if(naturalRequest(raw)&&!raw.startsWith('@'))prompt='@SLD '+raw
+      else return {}
+    }
+  }
+  prompt=prompt.replace(/^@sld\s+prototype\b/i,'@SLD prd')
+  const tail=invocationTail(prompt)
+  const menu=/^(?:fb|feedback)$/.test(tail)?'fb':/^(?:storage|sto)$/.test(tail)?'sto':null
+  return {prompt,on:open||full&&tail==='',menu}
 }
