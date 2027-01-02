@@ -199,3 +199,29 @@ test('authority revoked during copy never advances the edition',t=>{
   assert.throws(()=>x.publish(h),/changed/)
   assert.deepEqual(fs.readdirSync(x.folder('heads')),[])
 })
+
+test('NAS without hard links publishes once, keeps concurrent data and restores an independent copy',t=>{
+  const x=setup(t)
+  const link=fs.linkSync
+  let calls=0,collide=false,occupied
+  try{
+    fs.linkSync=(source,target)=>{
+      calls++
+      if(collide&&!occupied){
+        fs.writeFileSync(target,'peer',{flag:'wx'})
+        occupied=target
+      }
+      throw Object.assign(Error('no hard links'),{code:'ENOTSUP'})
+    }
+    const one=x.publish()
+    assert(calls>=4)
+    assert.equal(x.data(x.get(one.version)),'local edit')
+    assert.equal(x.publish().sent,0)
+    x.request.base=one.version
+    x.put('source/app.js','change')
+    collide=true
+    assert.throws(()=>x.publish(),/conflict/)
+    assert.equal(fs.readFileSync(occupied,'utf8'),'peer')
+    assert.equal(x.data(x.get(one.version)),'local edit')
+  }finally{fs.linkSync=link}
+})

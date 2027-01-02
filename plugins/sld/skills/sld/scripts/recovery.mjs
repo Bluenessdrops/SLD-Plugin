@@ -109,14 +109,24 @@ function inspect(file,hash){
   need(sha(read(file))===hash,'corrupt_block')
   return true
 }
+// Some SMB mounts allow ordinary files but not hard links. Keep create-only
+// semantics on both paths. The caller verifies bytes before advertising a
+// version, and accepts another writer's file only if it is identical.
+function publishOnce(source,target){
+  try{fs.linkSync(source,target)}
+  catch(e){
+    if(!['EPERM','ENOTSUP','EOPNOTSUPP','ENOSYS','EXDEV','EINVAL'].includes(e.code))throw e
+    fs.copyFileSync(source,target,fs.constants.COPYFILE_EXCL)
+  }
+}
 function put(file,raw){
   const tmp=path.join(path.dirname(file),'.tmp-'+randomUUID())
   const fd=fs.openSync(tmp,'wx',0o600)
   try{
     try{fs.writeFileSync(fd,raw);fs.fsyncSync(fd)}
     finally{fs.closeSync(fd)}
-    try{fs.linkSync(tmp,file)}
-    catch(e){if(e.code!=='EEXIST'||!same(read(file),raw))throw Error('conflict')}
+    try{publishOnce(tmp,file)}
+    catch(e){if(e.code!=='EEXIST')throw e;need(same(read(file),raw),'conflict')}
   }finally{fs.unlinkSync(tmp)}
   need(same(read(file),raw),'failed_readback')
 }
@@ -581,7 +591,7 @@ function copyOnce(from,to,digest){
     if(!stat(to)){
       fs.copyFileSync(from,temp,fs.constants.COPYFILE_EXCL)
       need(chunks(temp).hash===digest,'archive_copy_failed')
-      try{fs.linkSync(temp,to)}catch(e){if(e.code!=='EEXIST')throw e}
+      try{publishOnce(temp,to)}catch(e){if(e.code!=='EEXIST')throw e}
     }
     need(chunks(to).hash===digest,'different_archive')
   }finally{if(stat(temp))fs.unlinkSync(temp)}

@@ -438,3 +438,15 @@ test('portable recovery keeps task-specific references across an archive, with i
  assert.equal(resumeProgress(restored).jobs.length,2)
  assert.equal(x.run('sync','status').includes(other),true)
 })
+
+test('NAS without hard links writes the checked zip and brief once',native,t=>{
+  const x=setup(t),link=fs.linkSync
+  try{
+    fs.linkSync=()=>{throw Object.assign(Error('SMB'),{code:'EOPNOTSUPP'})}
+    const first=x.pair()
+    assert.deepEqual(x.unpack(first.project),[...expected,'cache/progress.dat'].sort())
+    const before=fs.readFileSync(first.guide)
+    assert.equal(x.pair().guide,first.guide)
+    assert.deepEqual(fs.readFileSync(first.guide),before)
+  }finally{fs.linkSync=link}
+})

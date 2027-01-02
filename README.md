@@ -6,7 +6,7 @@
 
 新会话输入 `@SLD`，再输入 `@help`。用 `@list res` 列出项目，`@mem 02` 只读查看，`@res` 接续最新有效断点。`@off` 仅关闭本会话。手动安装见[按客户端安装](#按客户端安装)。
 
-0.23.0 将工程包保存到 `SLD/delivery/`，仍可读取旧目录。个人资源跟随主目录，保存不等于投稿。提交反馈无需登录 GitHub 或 ChatGPT。内容只归档到私库，取件服务未通过验证时暂停接收。
+0.23.1 将工程包保存到 `SLD/delivery/`，仍可读取旧目录。个人资源跟随主目录，保存不等于投稿。提交反馈无需登录 GitHub 或 ChatGPT。内容只归档到私库，取件服务未通过验证时暂停接收。
 
 普通交接核对正文和必读引用的逐段回执、历史需求与待办、断点归属和父版本。普通开发工具和操作权限由宿主管理。进入需求或设计制作时，SLD 只检查相关制作动作、目标和验收证据。未验收也能保存进度或停止。接手时先完整阅读，逐项核对历史变更。
 
@@ -14,7 +14,9 @@
 
 用一个 SLD 入口做需求原型或正式 UI。支持 Codex、Antigravity、DeepSeek Harness、Claude Code、Cursor、Gemini CLI 和[豆包](#豆包)，另有 [8 种独立 Skill 安装方式](#其他客户端的-skill-安装)。默认使用[公开 PRD 库](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public)和[公开设计库](https://github.com/Bluenessdrops/SelfLearningDesign-Public)，无需 GitHub 账号。
 
-## 0.23.0
+## 0.23.1
+
+工程包可保存到不支持硬链接的 NAS 共享目录。保存使用独占创建，并在发布版本前核对写入结果。
 
 用 `@list res` 查看项目，每个项目一行。`@mem 02` 只读展开项目，`@res 02.01` 接续项目 02 的第一个子断点。编号过期请重新列出。离线时只能查看带时间的快照。
 
