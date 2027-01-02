@@ -32,6 +32,21 @@ function verifiedFile(row,file){
   check(raw.length===row.size&&createHash('sha1').update('blob '+raw.length+'\0').update(raw).digest('hex')===row.sha,invalid)
   return {file,proof:createHash('sha256').update(raw).digest('hex'),bytes:raw.length}
 }
+// Exact text of the PolyForm Noncommercial 1.0.0 license shipped in LICENSE.
+// A matching heading, project name or package declaration alone is insufficient.
+const knownLicenses=new Map([
+  ['ffcca38841adb694b6f380647e15f17c446a4d1656fed51a1e2041d064c94cc8','PolyForm-Noncommercial-1.0.0']
+])
+export function licenseEvidence(row){
+  const declared=row?.license?.spdx_id
+  const code=typeof declared==='string'&&/^[A-Za-z0-9.+-]+$/.test(declared)&&
+    !/^(?:unknown|none|noassertion)$/i.test(declared)?declared:null
+  const receipt=row?.content&&row?.path?verifiedFile(row,row.path):null
+  const recognized=knownLicenses.get(receipt?.proof)
+  check(!recognized||!code||recognized===code,'许可标识与固定版本的文件内容不一致。')
+  return {license:recognized||code||'unknown',licenseFile:receipt,
+    licenseBasis:recognized?'exact-content':code?'public-metadata':'unverified'}
+}
 export function inspectPublic(link,files=[],api=anonymous){
   const initial=sourceLink(link)
   check(initial.source.startsWith('https://github.com/')&&Array.isArray(files)&&files.length<=16,invalid)
@@ -76,6 +91,6 @@ export function inspectPublic(link,files=[],api=anonymous){
   const license=api(base+'/license?ref='+version)
   const info={link:initial.link,final:initial.link,verified:true,anonymous:true,public:true,publicPath:true,safeHost:true,
     defaultBranch:repo.default_branch,references:refs,version,ref:ref||initial.ref,
-    attribution:repo.owner.login,license:license?.license?.spdx_id||'unknown',files:manifest}
+    attribution:repo.owner.login,...licenseEvidence(license),files:manifest}
   return info
 }

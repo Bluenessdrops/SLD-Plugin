@@ -1,6 +1,6 @@
 {
   "name": "dsh-selflearning-design",
-  "version": "0.24.0",
+  "version": "0.24.1",
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "SelfLearningDesign for DeepSeek Harness · @sld help lists commands for prototypes, UI, reviews, lessons and updates.",
   "type": "module",

@@ -188,7 +188,7 @@ function progress(item,input,inspection){
     readSet.add(row.file)
   }
   const missing=[...entries.keys()].filter(f=>!readSet.has(f))
-  const complete=completeInventory===true&&!missing.length&&!/^(未知|unknown|待核实)$/i.test(license)&&[...entries.values()].some(x=>x.role==='entry')
+  const complete=completeInventory===true&&!missing.length&&!/^(未知|unknown|none|noassertion|待核实)$/i.test(license)&&[...entries.values()].some(x=>x.role==='entry')
   const step={version,platform,license,signatures,files:[...entries.values()],read:[...readSet],missing,
     completeInventory:completeInventory===true,complete}
   if(inspection){
@@ -197,10 +197,12 @@ function progress(item,input,inspection){
       safe(inspection.attribution)&&inspection.files.length===entries.size&&
       [...entries].every(([file,r])=>inspection.files.some(v=>v.file===file&&v.proof===r.proof)),'公开文件、固定版本或署名信息不匹配。')
     step.attribution=inspection.attribution
+    step.licenseProof=inspection.licenseFile?.proof??null
     step.publicVerified=true
   }else if(previous?.publicVerified&&previous.version===version&&previous.license===license&&
     hash(signatures)===hash(previous.signatures)){
     step.attribution=previous.attribution
+    step.licenseProof=previous.licenseProof??null
     step.publicVerified=true
   }
   if(hash(step)!==hash(previous||null))item.history.push(step)

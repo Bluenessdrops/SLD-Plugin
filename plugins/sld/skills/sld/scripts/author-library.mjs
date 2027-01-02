@@ -141,7 +141,7 @@ function draft(env,ids){
     const item=db.items[v.source],s=item.latest
     check(linkAllowed(env,item.link,'candidate')&&linkAllowed(env,item.link,'recommend')&&!item.update&&!item.unresolved&&s.version===v.version&&s.read.includes(v.section)&&
       s.signatures[hash(v.section)]===v.signature,'请核对当前来源版本。')
-    return [v.source,s.version,s.license,s.platform,v.signature,s.complete,s.attribution??null,s.publicVerified??false]
+    return [v.source,s.version,s.license,s.platform,v.signature,s.complete,s.attribution??null,s.licenseProof??null,s.publicVerified??false]
   })
   const verified=evidence.every(v=>local.has(v)||v.verification==='passed'&&v.evidence&&db.items[v.source].latest.complete&&db.items[v.source].latest.publicVerified===true&&
     !/^(?:NOASSERTION|NONE|unknown|未知|待核实)$/i.test(db.items[v.source].latest.license))

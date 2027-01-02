@@ -6,7 +6,7 @@ Ask your client to install SLD from https://github.com/Bluenessdrops/SLD-Plugin,
 
 Enter `@SLD` in a new session, then `@help`. Use `@list res` to list projects, `@mem 02` to inspect one, and `@res` to resume. `@off` pauses only this session. See [manual installation](#install-by-client).
 
-0.24.0 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
+0.24.1 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
 
 SLD checks handoff reading receipts, historical requirements and checkpoint ownership. The host handles ordinary development tools and permissions. For selected PRD and design work, SLD checks production scope and evidence. Formal acceptance requires an independent review. Saving progress and leaving a draft unverified remain available.
 
@@ -14,9 +14,9 @@ SLD checks handoff reading receipts, historical requirements and checkpoint owne
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
-## SLD 0.24.0
+## SLD 0.24.1
 
-Set `SLD_NOTES_ROOT` to a directory of authorized Markdown video notes to look up specific problems during research, recurrence analysis or version review. References track parts and chapters. Lookups are read-only and run on demand. Devices using the same primary folder share link refusals and prompt receipts.
+Set `SLD_NOTES_ROOT` to a directory of authorized Markdown video notes to look up specific problems during research, recurrence analysis or version review. References track parts and chapters. Lookups are read-only and run on demand. Public repository checks retain the license digest at the pinned revision and flag unidentified licenses. Devices using the same primary folder share link refusals and prompt receipts.
 
 The author can review, merge and withdraw private methods. Only current decisions backed by available evidence can produce suggestions. See [reference and review workflows](plugins/sld/skills/sld/learn.md).
 

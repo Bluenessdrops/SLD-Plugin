@@ -10,7 +10,7 @@ import {service,example,manifest,urls} from './resource-fixture.mjs'
 import {hash} from '../plugins/sld/skills/sld/scripts/notes.mjs'
 import {cli,hook} from '../plugins/sld/skills/sld/scripts/sld.mjs'
 import {knowledge} from '../plugins/sld/skills/sld/scripts/knowledge.mjs'
-import {inspectPublic} from '../plugins/sld/skills/sld/scripts/public-source.mjs'
+import {inspectPublic,licenseEvidence} from '../plugins/sld/skills/sld/scripts/public-source.mjs'
 import {external,rememberPolicy,resourcePolicy,linkAllowed} from '../plugins/sld/skills/sld/scripts/resources.mjs'
 import {resourceSession,resourceEvent} from '../plugins/sld/skills/sld/scripts/recommend.mjs'
 import {authorStatus,reviewAuthor,authorSuggestions,authorPanel,selectLocalMethod} from '../plugins/sld/skills/sld/scripts/author-library.mjs'
@@ -130,6 +130,19 @@ test('anonymous GitHub source checks exact refs, UTF-8 paths, bytes, license and
   assert.throws(()=>inspectPublic(link,[],api))
   repo.private=true
   assert.throws(()=>inspectPublic(link,[],api))
+})
+test('unrecognized licenses stay unverified unless the complete file matches a known license',t=>{
+  const license=fs.readFileSync(new URL('../LICENSE',import.meta.url))
+  const entry=bytes=>({type:'file',path:'LICENSE',size:bytes.length,encoding:'base64',
+    content:bytes.toString('base64'),license:{spdx_id:'NOASSERTION'},
+    sha:createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')})
+  assert.equal(licenseEvidence(entry(license)).license,'PolyForm-Noncommercial-1.0.0')
+  assert.equal(licenseEvidence(entry(license.subarray(0,120))).licenseBasis,'unverified')
+  assert.throws(()=>licenseEvidence({...entry(license),license:{spdx_id:'MIT'}}))
+  const env=localProfile(t),m=manifest(),[{id}]=external(env,'save',{urls:[urls[0]]})
+  for(const type of ['NONE','NOASSERTION','unknown']){
+    assert.equal(external(env,'progress',{id,...m,license:type,covered:m.files}).complete,false)
+  }
 })
 function repo(){
   const repository='Bluenessdrops/SelfLearningDesign-Feedback',file='author/experience/v1.json'
