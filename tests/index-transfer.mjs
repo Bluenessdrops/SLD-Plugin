@@ -8,7 +8,7 @@ import {publishBundle,restoreBundle} from '../plugins/sld/skills/sld/scripts/rec
 import {external} from '../plugins/sld/skills/sld/scripts/resources.mjs'
 import {archive,browse} from '../plugins/sld/skills/sld/scripts/archive.mjs'
 import {applyProject,previewProject,indexProjection} from '../plugins/sld/skills/sld/scripts/sld.mjs'
-import {profile,put,versionFile} from './index-fixture.mjs'
+import {profile,put,versionFile,hash as structuredHash} from './index-fixture.mjs'
 
 const [action,folder,reference]=process.argv.slice(2)
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'sld-cross-'))
@@ -29,7 +29,7 @@ const physical=id=>{
  assert.equal(rel[1],'项目')
  assert.match(rel[2],/^Atlas B \[/)
  assert.equal(rel[3],'general')
- return hash([rel,hash(fs.readFileSync(md)),hash(fs.readFileSync(json))])
+ return structuredHash([rel,hash(fs.readFileSync(md)),hash(fs.readFileSync(json))])
 }
 try{
  if(action==='send'){
@@ -88,7 +88,7 @@ try{
   receipt.project=id
   receipt.physical=physical(live)
   const v=indexProjection(a.env,a.cwd)
-  receipt.mapped=hash([v.text,v.map,v.snapshot])
+  receipt.mapped=structuredHash([v.text,v.map,v.snapshot])
   console.log('folder and command fingerprints',receipt.physical,receipt.mapped)
   fs.rmSync(a.cwd,{recursive:true})
   fs.rmSync(source,{recursive:true})
@@ -106,7 +106,7 @@ try{
   assert.equal(external(b.env,'save',{urls:[links[0].link]})[0].existing,true)
   console.log('deduplicated public link via shared library',links.length)
   const v=indexProjection(b.env,b.cwd)
-  assert.equal(hash([v.text,v.map,v.snapshot]),meta.mapped)
+  assert.equal(structuredHash([v.text,v.map,v.snapshot]),meta.mapped)
   const menu=b.run('list','resume')
   assert.equal(menu,b.run('list','res'))
   console.log('matching physical files, numbering and targets',meta.physical,meta.mapped)
