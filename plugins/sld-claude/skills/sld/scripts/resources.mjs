@@ -78,7 +78,7 @@ export function resourcePolicy(prompt){
   const t=String(prompt).replace(/https:\/\/[^\s，。；！？、]+/gi,' ').toLowerCase()
   const neg='(?:不(?:需要|要|用|必|准|可)?|别|禁止|无需|暂缓|do not|don[’\x27]t|never|no)\\s*'
   const denied=r=>new RegExp(neg+'(?:再|去|向\\s*sld\\s*)?(?:'+r+')','i').test(t)
-  const read=/只看|仅供参考|仅作参考|本次参考|read.only|just (view|look)/.test(t)
+  const read=/只看|仅供参考|仅作参考|本次参考|read.only|just (view|look)|reference only|only for reference/.test(t)
   const learn=denied('学|收录并学|learn|study')
   const save=denied('收录|收藏|保存|存储|save|bookmark')
   const send=denied('推荐|分享|发送|recommend|share|send|suggest')
@@ -90,6 +90,34 @@ export function resourcePolicy(prompt){
     saveOnly?['progress','candidate','update','recommend']:[]}
 }
 import {resourceRoot as directory} from './sync.mjs'
+// Only link digests and denied actions survive a session.
+const limits=dir=>path.join(dir,'resource-limits.json')
+function policies(file){
+  const data=fs.existsSync(file)?read(file):{schema:1,decisions:{},proof:hash({})}
+  check(data?.schema===1&&data.decisions&&hash(data.decisions)===data.proof,'请核对个人偏好记录。')
+  return data
+}
+export function linkAllowed(env,link,action){
+  const policy=policies(limits(directory(env)))
+  return !(policy.decisions[hash(sourceLink(link).link)]||[]).includes(action)
+}
+export function rememberPolicy(env,links,allowed,denied){
+  const keys=unique(links.flatMap(link=>{try{return [hash(sourceLink(link).link)]}catch{return []}}))
+  if(!keys.length||!allowed.length&&!denied.length)return
+  const dir=directory(env),file=limits(dir)
+  if(!denied.length&&!fs.existsSync(file))return
+  locked(dir,'resource-limits',()=>{
+    const policy=policies(file)
+    for(const key of keys){
+      const next=unique([...(policy.decisions[key]||[]).filter(x=>!allowed.includes(x)),...denied]).sort()
+      if(next.length)policy.decisions[key]=next
+      else delete policy.decisions[key]
+    }
+    policy.proof=hash(policy.decisions)
+    save(file,policy)
+    check(hash(read(file))===hash(policy),'未确认偏好变更。')
+  })
+}
 const initial=()=>({schema:1,items:{},rules:{}})
 export function library(env){
   const file=path.join(directory(env),'library.json')
@@ -112,7 +140,7 @@ function project(dir,data){
     const sub=path.join(dir,item.id)
     index.push('- '+item.name+' · '+item.status+' · '+(item.learned||'未学完')+' · '+item.link+' · '+item.focus.join('、'))
     writeView(sub,'来源信息.md',['# '+item.name,item.link,'路径 '+(item.subpath||'根目录'),
-      '指定版本 '+(item.ref||'跟踪默认版本'),'学习重点 '+item.focus.join('、'),'许可 '+(item.latest?.license||'未核实')].join('\n\n')+'\n')
+      '指定版本 '+(item.ref||'跟踪默认版本'),'学习重点 '+item.focus.join('、'),'许可 '+(item.latest?.license||'未核实'),'署名 '+(item.latest?.attribution||'未核实')].join('\n\n')+'\n')
     writeView(sub,'学习记录.md',['# 阅读进度',...item.history.map(h=>h.version+' · 已读 '+(h.read.join('、')||'无')+
       ' · 未覆盖 '+(h.missing.join('、')||'无')+' · '+(h.complete?'指定范围完成':'部分进度'))].join('\n\n')+'\n')
     const rules=Object.values(data.rules).filter(r=>r.history.some(h=>h.source===item.id))
@@ -130,7 +158,7 @@ export function locked(dir,name,run){
 }
 // Fingerprints include declared dependencies, so an unchanged entry point may
 // still need another read. Only hashes and coverage are retained.
-function progress(item,input){
+function progress(item,input,inspection){
   const {version,files,covered,license,completeInventory,platform}=input
   check(revision(version)&&safe(license)&&safe(platform)&&Array.isArray(files)&&files.length&&files.length<=500&&Array.isArray(covered),'缺少版本、许可、适用平台或阅读清单。')
   check(!item.unresolved&&(!item.pin||version===item.pin),'先核实分支、路径和固定提交。')
@@ -163,6 +191,18 @@ function progress(item,input){
   const complete=completeInventory===true&&!missing.length&&!/^(未知|unknown|待核实)$/i.test(license)&&[...entries.values()].some(x=>x.role==='entry')
   const step={version,platform,license,signatures,files:[...entries.values()],read:[...readSet],missing,
     completeInventory:completeInventory===true,complete}
+  if(inspection){
+    check(inspection.verified&&inspection.anonymous&&inspection.public&&inspection.safeHost&&inspection.publicPath&&
+      inspection.link===item.link&&inspection.final===item.link&&inspection.version===version&&inspection.license===license&&
+      safe(inspection.attribution)&&inspection.files.length===entries.size&&
+      [...entries].every(([file,r])=>inspection.files.some(v=>v.file===file&&v.proof===r.proof)),'公开文件、固定版本或署名信息不匹配。')
+    step.attribution=inspection.attribution
+    step.publicVerified=true
+  }else if(previous?.publicVerified&&previous.version===version&&previous.license===license&&
+    hash(signatures)===hash(previous.signatures)){
+    step.attribution=previous.attribution
+    step.publicVerified=true
+  }
   if(hash(step)!==hash(previous||null))item.history.push(step)
   item.latest=step
   item.status=complete?'指定范围已学完':'部分阅读'
@@ -184,6 +224,13 @@ function propose(data,item,input){
   const row={source:item.id,version:s.version,section,signature:s.signatures[hash(section)],type,topics:unique(topics).sort(),
     workflows:unique(workflows).sort(),observation,rule,scenario,execution,acceptance,exception,verification,
     evidence:verification==='unverified'?null:input.evidence}
+  if(input.noteRefs){
+    check(Array.isArray(input.noteRefs)&&input.noteRefs.length<=32,'请精简依赖的笔记章节。')
+    row.noteRefs=input.noteRefs.map(({id,section,proof})=>{
+      check(digest(id)&&digest(proof)&&safe(section),'需提供可核实的章节记录。')
+      return {id,section,proof}
+    })
+  }
   const id=hash(key.normalize('NFKC').toLowerCase().replace(/\s+/g,' '))
   const candidate=data.rules[id]??={id,history:[]}
   if(!candidate.history.some(v=>hash(v)===hash(row)))candidate.history.push(row)
@@ -195,7 +242,7 @@ export function candidates(data){
     const current=new Map(history.map(h=>[hash([h.source,h.section]),h]))
     const stale=[...current.values()].some(h=>{
       const s=data.items[h.source]?.latest
-      return !s?.read.includes(h.section)||s.signatures[hash(h.section)]!==h.signature
+      return !!data.items[h.source]?.update||!s?.read.includes(h.section)||s.signatures[hash(h.section)]!==h.signature
     })
     return {id,proof:hash(history),history,stale,priority:history.some(h=>h.type==='conflict'||h.topics.length),
       workflows:unique(history.flatMap(h=>h.workflows)),hardGate:false,latest:last}
@@ -218,6 +265,7 @@ export function external(env,op,input={},resolver){
       const rows=new Map()
       for(const raw of input.urls){
         const clean=sourceLink(raw)
+        check(linkAllowed(env,clean.link,'save'),'该链接已拒绝收录。')
         let info
         try{info=resolver?.(clean.link)}catch{ /* Local capture remains available. */ }
         const known=info?.verified===true&&info.link===clean.link
@@ -226,6 +274,7 @@ export function external(env,op,input={},resolver){
         const exists=!!data.items[source.id]
         const item=data.items[source.id]??={...source,focus:[],learned:null,history:[],status:known?'待学习':'来源待核实'}
         if(source.pin&&item.unresolved){item.pin=source.pin;delete item.unresolved}
+        if(known&&item.latest&&info.version&&info.version!==item.latest.version)item.update=info.version
         if(known&&!item.unresolved&&item.status==='来源待核实')item.status='待学习'
         if(item.unresolved)item.status='来源待核实'
         if(input.focus)item.focus=unique([...item.focus,input.focus])
@@ -237,7 +286,12 @@ export function external(env,op,input={},resolver){
     }else{
       check(digest(input.id)&&data.items[input.id],'没有对应来源。')
       const item=data.items[input.id]
-      if(op==='progress')result=progress(item,input)
+      check(linkAllowed(env,item.link,op),'该来源的操作已被拒绝。')
+      if(op==='progress'){
+        const inspection=input.verifySource===true?resolver?.(item.link,input.files.map(f=>f.file)):undefined
+        check(input.verifySource!==true||inspection,'缺少公开来源核实结果。')
+        result=progress(item,input,inspection)
+      }
       else if(op==='candidate')result=propose(data,item,input)
       else{
         check(op==='update'&&revision(input.version),'请核实上游版本。')

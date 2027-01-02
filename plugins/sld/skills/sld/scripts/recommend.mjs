@@ -1,4 +1,4 @@
-// Only a simulated host may supply public-source evidence and a private intake.
+// Only a trusted source reader and verified private intake may handle recommendations.
 // No API tokens, conversation text, local material or project names in payloads.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,7 +8,8 @@ import {destination,consentScope,privateFeedback} from './sharing.mjs'
 import {displayLocale,textFields,localeOf} from './locale.mjs'
 import {check,hash,read,save} from './notes.mjs'
 import {genericLesson,validLesson} from './community.mjs'
-import {sourceLink,locked,library,external} from './resources.mjs'
+import {sourceLink,locked,library,external,linkAllowed} from './resources.mjs'
+import {resourceRoot} from './sync.mjs'
 
 export const lessonScope='external-method-v1'
 const actions=['design','prd','both']
@@ -88,12 +89,28 @@ export function resourceSession(env,project,service){
   check(typeof project==='string'&&project.trim(),'需要当前项目编号。')
   const dir=path.join(home(env),'resource-inbox')
   const probe=link=>service.publicSource(link)
+  const allowed=link=>{try{return linkAllowed(env,link,'recommend')}catch{return false}}
   function transaction(fn){
     const ctx=context(env,service)
     const key=hash([ctx.account,project])
-    return locked(dir,key,()=>{
+    // Only deduplication digests, the clock and suppression move across
+    // devices. Replies, unsubmitted links and capability epochs stay local.
+    const shared=path.join(resourceRoot(env),'recommendations')
+    return locked(shared,key,()=>locked(dir,key,()=>{
+      const receipt=path.join(shared,key+'.json')
       const file=path.join(dir,key+'.json')
       const s=fs.existsSync(file)?read(file):{seen:[],last:null,epoch:ctx.epoch,waiting:[],jobs:[]}
+      const previous=fs.existsSync(receipt)?read(receipt):null
+      if(previous){
+        const {seen,last,silent,proof}=previous
+        check(Array.isArray(seen)&&seen.every(v=>/^[a-f0-9]{64}$/.test(v))&&
+          (last===null||Number.isSafeInteger(last))&&typeof silent==='boolean'&&
+          proof===hash([key,seen,last,silent]),'推荐记录不可核实。')
+        s.seen=[...new Set([...s.seen,...seen])]
+        if(last!==null)s.last=Math.max(s.last??0,last)
+        if(silent)s.silent=true
+        s.waiting=s.waiting.filter(x=>!s.seen.includes(hash(x.link)))
+      }
       if(s.epoch!==ctx.epoch){
         s.epoch=ctx.epoch
         s.waiting=[];s.card=null
@@ -103,13 +120,18 @@ export function resourceSession(env,project,service){
       const persist=()=>{current();save(file,s);check(hash(read(file))===hash(s),'未核实本机队列。')}
       const value=fn({s,ctx,persist,current})
       persist()
+      const {seen,last}=s,silent=!!s.silent,proof=hash([key,seen,last,silent])
+      if(previous?.proof!==proof&&(seen.length||last!==null||silent)){
+        save(receipt,{seen,last,silent,proof})
+        check(read(receipt).proof===proof,'未核实推荐回执。')
+      }
       return value
-    })
+    }))
   }
   function remember(urls){
     return transaction(({s,ctx})=>{
       if(ctx.off||s.silent)return 0
-      for(const row of acceptRows(urls,probe)){
+      for(const row of acceptRows(urls.filter(allowed),probe)){
         if(!library(env).items[sourceLink(row.link).id]&&!s.seen.includes(hash(row.link))&&!s.waiting.some(w=>w.link===row.link))s.waiting.push(row)
       }
       return s.waiting.length
@@ -120,7 +142,7 @@ export function resourceSession(env,project,service){
     return transaction(({s,ctx})=>{
       if(!manual&&(ctx.off||s.silent||busy||!delivered||!['review','learn','archive','handoff','pause'].includes(point)||
         s.last!==null&&now-s.last<hour))return null
-      const rows=acceptRows(manual?urls:s.waiting.map(x=>x.link),probe).filter(row=>manual||!library(env).items[sourceLink(row.link).id]).slice(0,100)
+      const rows=acceptRows((manual?urls:s.waiting.map(x=>x.link)).filter(allowed),probe).filter(row=>manual||!library(env).items[sourceLink(row.link).id]).slice(0,100)
       if(!rows.length)return null
       const card=resourceCard(rows,manual,ctx.off,locale,translate)
       const id=randomUUID()
@@ -128,10 +150,13 @@ export function resourceSession(env,project,service){
       return {...card,id}
     })
   }
-  function shown({id,...card},now=Date.now()){
+  function shown({id,...card},now=Date.now(),present){
     return transaction(({s,ctx})=>{
       const p=s.card
       check(p&&p.id===id&&p.proof===hash(card)&&!p.shown&&p.off===ctx.off&&now>=p.created&&now-p.created<hour,'推荐预览已变化。')
+      check(p.rows.every(row=>allowed(row.link))&&(p.manual||!s.silent&&(s.last===null||now-s.last>=hour)&&
+        p.rows.every(row=>!s.seen.includes(hash(row.link)))),'该推荐已关闭、过期或已在另一端展示。')
+      if(present&&present(structuredClone({...card,id}))!==true)return false
       p.shown=true
       if(!p.manual)s.last=now
       s.seen=[...new Set([...s.seen,...p.rows.map(r=>hash(r.link))])]
@@ -147,7 +172,8 @@ export function resourceSession(env,project,service){
   function select(id,selection,now=Date.now(),saveNumbers=[]){
     return transaction(({s,ctx})=>{
       const p=s.card
-      if(!p||p.id!==id||!p.shown||p.off!==ctx.off||now<p.created||now-p.created>=hour)return {state:'stale'}
+      if(!p||p.id!==id||!p.shown||p.off!==ctx.off||now<p.created||now-p.created>=hour||
+        !p.manual&&s.silent||!p.rows.every(row=>allowed(row.link)))return {state:'stale'}
       check(Array.isArray(saveNumbers)&&saveNumbers.every(i=>Number.isInteger(i)&&p.rows[i-1]),'请核对收录范围。')
       if(saveNumbers.length)external(env,'save',{urls:saveNumbers.map(i=>p.rows[i-1].link)},probe)
       delete s.card
@@ -167,6 +193,7 @@ export function resourceSession(env,project,service){
       const history=db.rules[id].history,last=history.at(-1),item=db.items[last.source]
       check(hash(history)===proof&&last.version===item.latest.version&&item.latest.read.includes(last.section)&&
         item.latest.signatures[hash(last.section)]===last.signature,'请核对当前已读证据。')
+      check(allowed(item.link),'来源已拒绝推荐。')
       cleanPublic(item.link,probe)
       const source=probe(item.link)
       check(source?.version===last.version,'未核实当前公开版本。')
@@ -193,10 +220,11 @@ export function resourceSession(env,project,service){
         check(j.state!=='queued'&&hash(j.payload)===j.proof,'已入队记录缺失或内容已变化。')
         if(j.source){
           const db=library(env),source=db.items[db.rules[j.source.id]?.history.at(-1).source]
-          check(ctx.on&&source?.link===j.source.link&&hash(db.rules[j.source.id].history)===j.source.proof&&
+          check(ctx.on&&allowed(j.source.link)&&source?.link===j.source.link&&hash(db.rules[j.source.id].history)===j.source.proof&&
             source.latest.version===j.payload.version&&cleanPublic(j.source.link,probe)&&probe(j.source.link).version===j.payload.version&&
             service.authorized?.(lessonScope,j.source.proof,j.proof)===true,'来源或授权已变化。')
         }
+        if(Array.isArray(j.payload))check(j.payload.every(row=>allowed(row.link)),'投稿前授权已变。')
         validateResourcePayload(j.payload,probe)
         current()
         j.state='sending';persist()
@@ -243,14 +271,17 @@ export function resourceEvent(env,host,event){
       return job
     }
     if(event.kind==='compact')return {state:'deferred'}
+    if(event.kind==='silence'&&event.actor==='user'&&event.explicit===true){
+      client.silence()
+      return {state:'silenced'}
+    }
     const manual=event.kind==='recommend'&&event.actor==='user'
     if(manual&&!event.urls?.length)return {state:'choose-source'}
     if(!manual&&event.kind!=='milestone')return {state:'ignored'}
     const card=client.offer({point:event.point,urls:manual?event.urls:undefined,locale:localeOf(host),translate:host.translate,
       busy:!!(host.important||host.invitation||host.handoffBusy),delivered:event.delivered},now)
     if(!card)return {state:manual?'no-public-source':'deferred'}
-    if(host.present(structuredClone(card))!==true)return {state:'not-displayed'}
-    client.shown(card,now)
+    if(client.shown(card,now,p=>host.present(p))===false)return {state:'not-displayed'}
     return {state:'shown',id:card.id}
   }catch{return {state:'unavailable'}}
 }
