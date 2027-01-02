@@ -81,6 +81,8 @@ description: Use for creating, revising or reviewing product requirements, wiref
 
 单独的 `@sld review` 先执行 `review`，按[记忆操作](memory.md)处理当前或刚结束的工作，不切换制作任务。复盘按客户端、模型和工作阶段分组。本人和社区用户都保留本机私有记录，主观评价只作线索。不要询问满意度或强制收集问题。`@sld feedback` 可简写为 `@sld fb`，子命令同样适用。社区偏好用 `@sld feedback status`、`@sld feedback on` 和 `@sld feedback off`。宿主未验证账户、权限及取件状态时只保留个人结果，不询问分享。本人私有流程、普通交付、编号追问和只读请求不投稿。
 
+用户主动要求提交或撤回外部学习摘要、作者查询月报时，按[学习摘要和作者月报](learn.md#学习摘要和作者月报)操作。先交付个人结果，逐条核对实际预览。长期分享授权不覆盖摘要。仅本人可在可信确认界面执行发送、撤回或审核。
+
 `@sld learn`、指定一个或多个问题号或描述需要提炼的经验，按[经验保存](learn.md)执行。先查重，给用户自己的平台或本机保存一份。Figma 使用原有经验区增量写回，无平台先生成 Markdown 再选保存位置，记住目录。复盘、经验、归档和验收遵守[共用授权](memory.md)。旧版授权不扩展到新范围。
 
 ## 主动交接与接棒

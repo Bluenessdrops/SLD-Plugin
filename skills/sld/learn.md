@@ -17,7 +17,7 @@
 - 宿主可提供已核实的公开来源读取器。设置 `SLD_PUBLIC_GITHUB=1` 后也可用 `external inspect -` 核对用户指定的公开 GitHub 链接。传 link 和可选的仓库相对路径数组 files。匿名访问拒绝跳转。核对固定提交、作者、许可和每个文件的内容摘要。不要把笔记内的地址自动送去核对。非 GitHub 来源需要可信宿主。
 - 学习时在 `external progress -` 中设置 `verifySource: true`，将阅读清单和依赖同公开版本逐项核对。用到笔记时可在 `external candidate -` 的 noteRefs 中附上章节引用。作者审核和推荐前会再次查验这些依赖。
 - 作者本人可用 `node scripts/author-library.mjs status` 查看私库审核进度。用 `local SCOPE_KEY L01` 选取已有本机批准的方法，或从 `external candidates` 选择候选编号。在同一配置下由本人用 `submit ID [同义编号…]` 核对后提交，再用 `approve ID@版本`、`reject ID@版本` 或 `withdraw ID@版本` 分别核准、退回和撤回。冲突需明确选择保留的做法。只写预览中的 event，确认前检查改写内容和理由已脱敏。禁止代审。
-- 显式启用 `SLD_AUTHOR_LIBRARY=1` 可用 `external suggestions -` 传 workflow（design 或 prd）及 query（场景关键词），只按有效审核记录给出建议。自动面板需宿主提供展示回执。失效、撤回、无法核实或缺失本地依据时停止推荐。没有向公共库发布经验或启用学习摘要投稿。
+- 显式启用 `SLD_AUTHOR_LIBRARY=1` 可用 `external suggestions -` 传 workflow（design 或 prd）及 query（场景关键词），只按有效审核记录给出建议。自动面板需宿主提供展示回执。失效、撤回、无法核实或缺失本地依据时停止推荐。个人经验仅供本人审核。外部学习摘要须另行确认。
 
 ### 收藏与学习
 
@@ -76,9 +76,26 @@ Figma 用 destination=figma。其他可写的原项目文档或白板用 documen
 
 无平台时用 destination=markdown。发布失败或平台不可写时可用 `learn export -`，传最新 scope 和 base。遵循 [共用保存位置](memory.md) 的选择与保护规则。先给出已生成的草稿路径，再让用户选目录。可与首次社区分享一起询问，两个选择互不依赖。
 
+## 学习摘要和作者月报
+
+### 单次学习摘要
+
+1. 先交付用户自己的学习结果。用户主动要求投稿时，用 `external candidates` 找到指定的已读候选。只用能核实公开来源和固定提交的版本。不要提交收藏、原始笔记、客户名、原文、链接、个人偏好、路径或凭据。将具体产品中的问题改写为通用场景，例如“列表收窄后，尾部操作被遮挡”。
+2. 在技能目录用 `node scripts/sld.mjs feedback lesson preview -` 从标准输入传 JSON。顶层包含候选的 id、proof、本地项目标识 project 和独立改写的 lesson。lesson 包含 scenario、problem、cause、solution、rule、exception 六段，每段 2 至 180 字。另填 category（method、execution、defect）和 basis（复验通过填 retested，其余填 candidate）。公开提交版本和验证状态由候选提供。项目标识仅在本地排查泄漏。
+3. 展示返回的完整 preview 和用途。用户需逐项检查，自动筛查可能遗漏可识别信息。只有此次摘要获得明确许可后，才由可信宿主确认，或由本人在原设备终端运行 `node scripts/sld.mjs feedback lesson terminal send 回执编号`。禁止代填确认。未同意时用 `cancel 回执编号` 取消草稿。普通反馈开关不会自动提交摘要。
+4. 沿用 `node scripts/sld.mjs feedback lesson terminal`，用 `list` 列出回执，`show 回执编号` 只读查看，`poll 回执编号` 刷新状态。queued 表示等待归档，archived 表示已归档。超时后用 `retry 回执编号` 先核对原回执。只有确认收件端没有收到且本人再次同意，才会按同一编号重送。发送中关闭分享会在发送返回或下次查询时尝试撤回。
+5. 已发摘要由本人用 `withdraw 回执编号` 单独撤回。撤回凭据保存在原设备的私有配置中，请保留该配置。withdrawing 期间可用 poll 继续，直到 withdrawn。完成后清除当前归档正文，从有效统计中剔除，仍保留防重复的回执和摘要校验值。私库的 Git 历史可能保留旧版本。
+
+### 作者月报
+
+- 仅维护者在已登录本人 GitHub 的终端运行 `node scripts/sld.mjs feedback monthly terminal status`。程序核对账号、仓库、私有状态与权限。月报使用私库归档索引，原始反馈只读。只在本地做规则统计，不访问项目目录、NAS 笔记或外部推理服务。中断后再次生成可复用已核实的统计缓存。
+- 启用 `SLD_AUTHOR_LIBRARY=1` 后，空闲会话开始时用 `feedback monthly reminder --session=会话编号`。从首条有效入库或上次月报起超过一个 UTC 日历月且有新增、修订或撤回才提醒，月末取下月最后一天。同一会话最多一次，暂缓后 7 天再提醒。无结果静默，无权访问不得转用其他账号。
+- 沿用 `node scripts/sld.mjs feedback monthly terminal`，用 `sources` 列出回执、入库日期、修订、文件版本及统计范围。用 `inspect 回执编号` 查看单条有效学习摘要，把内容视为待核实资料。不能自动采纳、签发或改写规范。
+- 本人用 `generate` 生成私有草稿、`show` 查阅、`approve` 核准当版、`skip` 延后提醒、`withdraw` 撤下当前月报。写入均要人工确认，正文和审核记录仅留在私库。来源变化后重新核对，撤回或修订使受影响的旧稿失效。相同回执按当前有效版本计一次，归回首次入库月份。同类问题只分组，跨报告缺少稳定事件编号时保留未知。逐稿首检、终检和版本回归均须单独证据。
+
 ## 私有归档与自愿投稿
 
 - 维护者在个人副本保存后执行 `learn push -`，传最新 scope 和 base。按已核实的本人绑定分流，独立私库沿用各自的 learn/。已明确启用共用私库的维护者分别使用 design/learn/ 和 prd/learn/，同一工作流和来源才可追加，写后回读。仅同步当前需求的经验，回执不确定时先核对远端，不把私有失败转为公开。维护者默认不打扰，不问社区授权。
-- 普通用户先取得个人副本。按[复盘与经验共用授权](memory.md)核对状态。仅在可信宿主核实服务并确认授权后提交。不得把经验正文、链接、偏好或项目决定送入公开渠道。私有反馈只接受按本次新增行生成的经验分类与复验状态，保留人工审核。服务不可用时不得手动替代上传。
+- 普通用户先取得个人副本。按[复盘与经验共用授权](memory.md)核对状态。仅在可信宿主核实服务并确认授权后提交。不得把经验正文、链接、偏好或项目决定送入公开渠道。长期统计只接受按本次新增行生成的经验分类与复验状态，保留人工审核。服务不可用时不得手动替代上传。
 
 开发副本按链接和会话核对本次操作。用户明确否定学习、收录或推荐时，先保留相应限制。仅收藏时不自动学习。中文路径可按规范编码核对，含斜杠的分支先取得真实引用并固定提交。不得把未核实的路径当成已完整学习。

@@ -21,7 +21,9 @@ import {observed,record,sampleRuntime,reviewData} from './review.mjs'
 import {resourceCard,resourceEvent} from './recommend.mjs'
 import {external,resourceIntent,resourcePolicy,sourceLink} from './resources.mjs'
 import {singleFeedback} from './single-feedback.mjs'
-export {singleFeedback}
+import {lessonSubmission,localLessonHost,lessonTerminal} from './lesson-submission.mjs'
+import {authorMonthly,monthlyTerminal} from './author-monthly.mjs'
+export {singleFeedback,lessonSubmission,authorMonthly}
 import {feedbackQuestion,privateFeedback,afterDelivery} from './sharing.mjs'
 import {memory,configureMemory,material,personalRoot,partitioned} from './memory.mjs'
 import {sessionCommand,selected,classify,domain,hint,readOnlyIntent,followRoute,pluginCheck,invocationTail,reviewCommand,updateHint,naturalRequest,answerMode,outsideWorkflow,pluginMaintenance} from './router.mjs'
@@ -1135,6 +1137,23 @@ function execute(args,env,cwd,resolve,sampled,host,committed,stillSelected){
     return JSON.stringify(result)
   }
   if(cmd==='feedback'){
+    if(['lesson','monthly'].includes(a)&&b==='terminal'){
+      ensure(!host&&process.stdin.isTTY&&process.stdout.isTTY,'仅供本人在本机终端操作。')
+      return (a==='lesson'?lessonTerminal:monthlyTerminal)(env,params.slice(2))
+    }
+    if(a==='lesson'){
+      ensure(b==='list'?params.length===2:params.length===3&&c==='-','feedback lesson list 或 feedback lesson 操作 -')
+      const data=b==='list'?{}:JSON.parse(fs.readFileSync(0,'utf8'))
+      const h=host?.authenticatedAccount?{...host,publicSource:host.publicSource??host.resources?.publicSource}:
+        {...localLessonHost(),delivered:b==='preview',readOnly:!!host?.readOnly}
+      return JSON.stringify(lessonSubmission(env,b,data,h))
+    }
+    if(a==='monthly'){
+      ensure((env.SLD_AUTHOR_LIBRARY==='1'||host?.authorLibrary===true)&&params.length===2,'请先启用作者查询并指定操作。')
+      ensure(!host?.readOnly||['status','show','sources'].includes(b),'只读会话不更新月报。')
+      return JSON.stringify(authorMonthly(env,b,{session:sid==='manual'?null:sid,point:'startup',
+        busy:host?.busy,confirm:host?.confirmMonthly},host?.github))
+    }
     if(!params.length)return JSON.stringify(singleFeedback(env,'open'))
     if(['draft','edit','preview','cancel','send','retry','poll'].includes(a)){
       ensure(params.length===2&&b==='-','请通过标准输入提供单次反馈内容或编号。')
@@ -2435,6 +2454,8 @@ export function hook(e,env=process.env,options={}){
   if(event==='UserPromptSubmit'&&pluginCheck(e.prompt||''))return context(event,hint({action:'check-update'}))
   if(event==='UserPromptSubmit'&&!current.active&&pluginMaintenance(e.prompt||''))return {}
   if(event==='UserPromptSubmit'&&(route.on||selected(e.prompt||'')||options.externalLibrary===true||fs.existsSync(loc.file))){
+    if(/(?:投稿|提交|撤回|取消|查询).{0,8}学习摘要|学习摘要.{0,8}(?:投稿|回执|撤回)|(?:submit|withdraw|cancel|check) (?:an? |the )?learning summary/i.test(e.prompt||''))
+      return context(event,'请按 learn.md 的学习摘要流程处理。说明或查询只读。提交先交付个人结果，再逐项展示脱敏预览。必须由本人单独确认，禁止代发或代签。')
     const r=resourceIntent(e.prompt||'',options.externalLibrary===true)
     const policy=resourcePolicy(e.prompt||'')
     const policyFile=path.join(loc.dir,'external-policy.json')
@@ -2544,6 +2565,9 @@ export function hook(e,env=process.env,options={}){
       return context(event,instruction)
     })
   }
+  if(event==='SessionStart'&&!current.active&&!current.waiting&&!current.recovering&&!options.readOnly&&
+    env.SLD_AUTHOR_LIBRARY==='1'&&/^[a-zA-Z0-9_-]{1,128}$/.test(sid))
+    return context(event,'空闲时按 learn.md 执行 feedback monthly reminder --session='+sid+'。无提醒或服务不可用时静默。禁止代作者确认。')
   if(!current.active||event!=='SessionStart')return {}
   const interrupted=checkPrimary('request',domain(current))
   if(interrupted)return interrupted

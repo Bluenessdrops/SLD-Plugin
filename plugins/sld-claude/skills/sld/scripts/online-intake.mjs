@@ -1,3 +1,4 @@
+import {lessonBody,lessonScope} from './lesson-body.mjs'
 import {singleScope,issueBody} from './single-feedback.mjs'
 import {validateResourcePayload} from './recommend.mjs'
 import {spawnSync} from 'node:child_process'
@@ -39,6 +40,21 @@ export function createPrivateIntake(account){
     status(id){this.capability();return request('status',{id})}
   }
 }
+// A lesson has its own one-shot permission. Reading or withdrawing a receipt
+// remains possible when the pickup heartbeat has expired.
+export function lessonReceiver(account){
+  if(typeof account!=='string'||!account.trim())throw Error('Missing local account')
+  return {
+    capability(){
+      const c=createPrivateIntake(account).capability()
+      if(!c.scopes?.includes(lessonScope))throw Error('Summary sharing unavailable')
+      return {...c,scope:lessonScope}
+    },
+    enqueue({id,body,verifier}){return request('submit',{id,report:{scope:lessonScope,body:lessonBody(body)},verifier})},
+    status(id){return request('status',{id})},
+    withdraw(id,key){return request('withdraw',{id,key})}
+  }
+}
 // The host displays the actual offer before recording shown and answer.
 // No delivery or authorization can be inferred from a command line.
 export function privateHost(env,account,host){
@@ -68,7 +84,7 @@ export function privateHost(env,account,host){
       return validateResourcePayload(payload,host.resources.publicSource)
     })}}
   const action=(op,input)=>privateFeedback(env,op,input,intake)
-  return {...host,intake,issueIntake,resources,feedback:action,receive(reply){
+  return {...host,intake,issueIntake,lessonIntake:lessonReceiver(account),resources,feedback:action,receive(reply){
     host.receive(reply)
     if(reply?.state==='pending')host.receive(action('send',{id:reply.id}))
   }}

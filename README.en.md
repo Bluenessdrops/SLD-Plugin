@@ -6,7 +6,7 @@ Ask your client to install SLD from https://github.com/Bluenessdrops/SLD-Plugin,
 
 Enter `@SLD` in a new session, then `@help`. Use `@list res` to list projects, `@mem 02` to inspect one, and `@res` to resume. `@off` pauses only this session. See [manual installation](#install-by-client).
 
-0.24.1 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
+0.25.0 saves bundles under `SLD/delivery/` and can read the old location. The personal library follows primary storage. Saving is private. Intake requires a verified pickup heartbeat.
 
 SLD checks handoff reading receipts, historical requirements and checkpoint ownership. The host handles ordinary development tools and permissions. For selected PRD and design work, SLD checks production scope and evidence. Formal acceptance requires an independent review. Saving progress and leaving a draft unverified remain available.
 
@@ -14,7 +14,11 @@ SLD checks handoff reading receipts, historical requirements and checkpoint owne
 
 Choose SLD once for requirements, prototypes or production UI in Codex, Antigravity, DeepSeek Harness, Claude Code, Cursor, Gemini CLI and [Doubao](#doubao). [Eight other clients](#skill-installation-for-other-clients) have standalone skills. The [public PRD library](https://github.com/Bluenessdrops/PRD-VisualizedSkills-Public) and [public design library](https://github.com/Bluenessdrops/SelfLearningDesign-Public) work without a GitHub account.
 
-## SLD 0.24.1
+## SLD 0.25.0
+
+Each learning summary requires its own preview and confirmation. Keep the receipt on the original device to retry or withdraw. Withdrawal removes the current private copy. Earlier versions may remain in Git history. Personal saves, issue reports, link recommendations and ongoing statistics are independent.
+
+The owner can generate and review a private monthly report. Local analysis uses authorized archive receipts, tracks corrections and withdrawals, and labels missing evidence as unknown. See [learning summaries and monthly reports](plugins/sld/skills/sld/learn.md#学习摘要和作者月报).
 
 Set `SLD_NOTES_ROOT` to a directory of authorized Markdown video notes to look up specific problems during research, recurrence analysis or version review. References track parts and chapters. Lookups are read-only and run on demand. Public repository checks retain the license digest at the pinned revision and flag unidentified licenses. Devices using the same primary folder share link refusals and prompt receipts.
 

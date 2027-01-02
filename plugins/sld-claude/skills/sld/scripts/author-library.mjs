@@ -24,7 +24,7 @@ const fields=(o,list)=>o&&Object.keys(o).sort().join(' ')===list.slice().sort().
 const scopes=w=>Array.isArray(w)&&w.length&&w.every(x=>['design','prd'].includes(x))
 const uniq=a=>[...new Set(a)]
 const empty=()=>({schema:1,events:[]})
-function owner(api){
+export function owner(api){
   const u=api('user'),r=api(base)
   check(u?.login==='Bluenessdrops'&&u.id===38276497&&r?.id===1507096274&&r.owner?.id===u.id&&
     r.full_name===repository&&r.private===true&&r.visibility==='private'&&r.default_branch==='main'&&r.permissions?.push===true,

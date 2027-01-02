@@ -10,12 +10,8 @@ export function requireOwner(port){
     cap.id===1507096274&&cap.repository===destination&&cap.private===true&&cap.role==='author'&&
     cap.interactive===true,'无法核实作者或私有目标。')
 }
-const names={
-  method:'可复用方法',execution:'执行偏差',defect:'可复现问题',width:'宽度跟随',icon:'图标固定尺寸',radius:'全圆角',grow:'内容增高',overflow:'越界',overlap:'重叠',
-  wrap:'换行',clip:'文字截断',size:'布局尺寸',align:'对齐',marker:'原型标记',graphic:'图形',
-  visual:'视觉判断',structure:'结构',runtime:'运行验证',render:'截图'
-}
-export const name=g=>names[g.rule]||'规则未核实'
+import {name} from '../plugins/sld/skills/sld/scripts/monthly-metrics.mjs'
+export {name}
 const hypotheses={
   layout:'父级或内层尺寸约束可能不一致',coverage:'检查范围可能不完整',
   reuse:'复用的源组件可能仍有旧约束',visual:'视觉主次需要人工确认',unknown:'证据不足'

@@ -47,7 +47,7 @@ function receiver(service){
 function root(env){
  return path.join(home(env.SLD_FEEDBACK_HOME?{SLD_HOME:env.SLD_FEEDBACK_HOME}:env),'feedback')
 }
-function locked(file,fn){
+export function locked(file,fn){
  const lock=file+'.lock'
  // Publish a complete lock atomically. Recover only a verified dead owner.
  const candidate=lock+'.'+randomUUID()

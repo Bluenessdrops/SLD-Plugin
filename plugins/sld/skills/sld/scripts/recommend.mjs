@@ -11,7 +11,8 @@ import {genericLesson,validLesson} from './community.mjs'
 import {sourceLink,locked,library,external,linkAllowed} from './resources.mjs'
 import {resourceRoot} from './sync.mjs'
 
-export const lessonScope='external-method-v1'
+import {lessonScope} from './lesson-body.mjs'
+export {lessonScope}
 const actions=['design','prd','both']
 const hour=3600000
 const exact=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&
