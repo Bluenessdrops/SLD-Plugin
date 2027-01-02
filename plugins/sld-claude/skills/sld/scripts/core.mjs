@@ -2206,6 +2206,8 @@ function production(e,env,options,tool){
 export function hook(e,env=process.env,options={}){
   const {hook_event_name:event,session_id:sid,cwd,turn_id:turn}=e
   if(!sid||!cwd)return {}
+  const locale=languageOf(options.runtime||e)
+  const localized=(zh,en)=>!locale||displayLocale(locale)==='zh-CN'?zh:en
   const toggle=path.join(home(env),'routing',hash(sid)+'.json')
   const route=fs.existsSync(toggle)?JSON.parse(utf(toggle)):{}
   if(event==='UserPromptSubmit'&&!options.viaSkill){
@@ -2214,7 +2216,8 @@ export function hook(e,env=process.env,options={}){
       fs.mkdirSync(path.dirname(toggle),{recursive:true,mode:0o700})
       saveState({file:toggle},{on:cmd.off?false:cmd.on||route.on,menu:cmd.menu,at:Date.now()})
     }
-    if(cmd.off)return context(event,'已关闭本会话的 SLD，保留项目进度。输入 @SLD 重新启动。')
+    if(cmd.off)return context(event,localized('已关闭本会话的 SLD，保留项目进度。输入 @SLD 重新启动。',
+      'SLD is paused for this session. Project progress is saved. Enter @SLD to resume.'))
     if(cmd.prompt)e={...e,prompt:cmd.prompt}
     if(!cmd.on&&route.on===false)return {}
     if(!cmd.prompt&&(/^(?:upd(?:ate)?|prd|des|design|resume|hf|off|help)$/i.test(e.prompt?.trim())||
@@ -2241,7 +2244,6 @@ export function hook(e,env=process.env,options={}){
   const tail=event==='UserPromptSubmit'&&!options.viaSkill?invocationTail(e.prompt||''):undefined
   const loc=pathsFor(cwd,sid,env)
   const current=fs.existsSync(loc.file)?JSON.parse(utf(loc.file)):{}
-  const locale=languageOf(options.runtime||e)
   const activeMode=current.active?domain(current):'general'
   const checked=new Map()
   const checkPrimary=(workflow,mode=activeMode)=>{
@@ -2261,7 +2263,9 @@ export function hook(e,env=process.env,options={}){
     const status=privateFeedback(env,'status',{},options.generalHost?.intake)
     return context(event,'Feedback '+(status.consent==='on'?'ON':'OFF')+'\non / off')
   }
-  if(/^(sto|storage)$/.test(tail))return context(event,'Storage · 静默评估始终开启\ncheck / setup / set x,y （月数，项目数）\n@sto check · @sto setup · @sto set 2,8')
+  if(/^(sto|storage)$/.test(tail))return context(event,localized(
+    'Storage · 静默评估始终开启\ncheck / setup / set x,y （月数，项目数）',
+    'Storage · Silent checks are always on\ncheck / setup / set x,y (months, projects)')+'\n@sto check · @sto setup · @sto set 2,8')
   if(/^(?:transfer|materials?)\b/.test(tail))return context(event,'此入口已移除。请直接描述要处理的资料或合并目标。')
   if(tail!==undefined&&(!tail||helpTopic(tail)===undefined)&&!/^(?:help|sto|storage|配置同步|配置跨设备恢复|configure sync|upd|update)(?: |$)/.test(tail)){
     const workflow=tail===''?'start':/^(?:list )?(?:res|resume)$/.test(tail)?'index':
@@ -2387,16 +2391,16 @@ export function hook(e,env=process.env,options={}){
       if(!answer)return context(event,panelHint(open,sid))
       if(/^(?:取消|取消本次操作|cancel|停止)$/i.test(answer)){
         dismiss(env,loc.dir)
-        return context(event,'已取消，未继续原请求。')
+        return context(event,localized('已取消，未继续原请求。','Cancelled. The original request is paused.'))
       }
       if(folder||open.kind!=='custom'&&open.options.some(o=>o.letter===answer.toUpperCase()||o.text===answer||o.key===answer)){
         let result
         try{
           result=choosePanel(env,loc.dir,{id:open.id,answer,folder},{present:options.presentGuide,
             storageObservations:options.storageObservations,translate:options.translate})
-        }catch{return context(event,'保存位置未确认，请检查目录或账号后重新选择。不要继续原操作。')}
+        }catch{return context(event,localized('保存位置未确认，请检查目录或账号后重新选择。不要继续原操作。','Storage is unconfirmed. Check the folder or account and choose again. The original request is paused.'))}
         if(result.action==='panel')return options.presentGuide?{}:context(event,panelHint(result.card,sid))
-        if(!result.followUp)return context(event,'主存储未确认，已暂停。没有保存或恢复断点。')
+        if(!result.followUp)return context(event,localized('主存储未确认，已暂停。没有保存或恢复断点。','Primary storage is unconfirmed. No checkpoints were saved or restored.'))
         if(result.followUp==='start')return offer('start')
         if(result.followUp==='index'){
           const listing=cli(['resume','index','--session='+sid],env,cwd,undefined,undefined,options.generalHost)
@@ -2426,11 +2430,11 @@ export function hook(e,env=process.env,options={}){
         if(!answer)return context(event,panelHint(open,sid))
       if(/^(?:取消|取消本次操作|cancel|停止)$/i.test(answer)){
         dismiss(env,loc.dir)
-        return context(event,'已取消，未继续原请求。')
+        return context(event,localized('已取消，未继续原请求。','Cancelled. The original request is paused.'))
       }
         let r
         try{r=choosePanel(env,loc.dir,{id:open.id,answer},{present:options.presentGuide,storageObservations:options.storageObservations,translate:options.translate})}
-        catch{return context(event,'当前选项不可用，请核对最新面板。不要依据旧选项启动任务。')}
+        catch{return context(event,localized('当前选项不可用，请核对最新面板。不要依据旧选项启动任务。','These options are unavailable. Reopen the panel before starting a task.'))}
         if(r.action==='help')return context(event,commandHint('',{locale:r.locale},options.translate))
         if(r.action==='panel')return options.presentGuide?{}:context(event,panelHint(r.card,sid))
         if(r.action==='resume')return workHint('先用 resume 列出 '+r.mode+' 断点并高亮待办。确认目标、读完需求变更、历次改动、决策依据和未完成项，核实现场后接力。找不到时不得新建。'+pairPrompt+

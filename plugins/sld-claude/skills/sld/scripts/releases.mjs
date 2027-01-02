@@ -73,7 +73,23 @@ export function updater(env,host){
   const id=hash([host.client,host.installation,host.channel])
   const dir=path.join(home(env),'updates',id)
   const file=path.join(dir,'state.json'),lock=path.join(dir,'lock')
-  const load=()=>fs.existsSync(file)?read(file):{notices:[]}
+  function load(){
+    if(!fs.existsSync(file))return {notices:[]}
+    if(!fs.lstatSync(file).isFile())throw Error('Invalid update state')
+    const s=read(file)
+    const job=r=>r&&valid(r.base)&&valid(r.target)&&r.base.revision!==r.target.revision&&
+      (r.rollback===true?newer(r.base.version,r.target.version):
+        (r.rollback===false||r.rollback===undefined)&&newer(r.target.version,r.base.version))
+    if(!Array.isArray(s?.notices)||!s.notices.every(v=>typeof v==='string')||
+      ['latest','receipt','blocked','previous','prepared'].some(k=>k in s&&!valid(s[k]))||
+      'recovery' in s&&typeof s.recovery!=='boolean'||
+      'request' in s&&(!job(s.request)||s.request.rollback===true&&
+        (!same(s.previous,s.request.target)||!same(s.receipt,s.request.base)))||
+      'switching' in s&&(!s.recovery||!job(s.switching)||s.request&&
+        (!same(s.request.target,s.switching.target)||!same(s.request.base,s.switching.base))))
+      throw Error('Invalid update state')
+    return s
+  }
   const state=()=>host.inspect()
   // No waiting for another process. The host also holds an operation lease
   // while switching, covering edits and sessions outside this SLD process.
@@ -272,7 +288,17 @@ export function updater(env,host){
              ![pending.base,pending.target].some(r=>same(r,live.installed))||
              await host.verify(structuredClone(live.installed))!==true||!same(live.installed,state().installed))
             return {state:'recovery-unverified'}
-          s.blocked=pending.target
+          const after=state()
+          if(!allowed(host,after)||!safe(after)||!same(live.installed,after.installed))return {state:'recovery-unverified'}
+          if(same(live.installed,pending.target)){
+            // Only a persisted switch can account for the new installation. A
+            // verified recovery time is not evidence of the installation time.
+            if(!s.switching)return {state:'recovery-unverified'}
+            const {base,target,rollback}=s.switching
+            if(rollback){s.blocked=base;delete s.previous}
+            else{s.previous=same(s.receipt,base)?s.receipt:base;delete s.blocked}
+            s.receipt={...release(target),rollback:!!rollback,verifiedAt:now()}
+          }else if(!pending.rollback)s.blocked=pending.target
           delete s.recovery;delete s.switching;delete s.request;delete s.prepared
           return {state:'recovered',version:live.installed.version}
         })

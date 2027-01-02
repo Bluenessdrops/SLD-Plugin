@@ -1,0 +1,26 @@
+name: Isolated Codex client checks
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  isolated:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare a versioned CLI in runner scratch space
+        shell: bash
+        run: npm install --prefix "$RUNNER_TEMP/sld-cli" --ignore-scripts --no-save --no-fund --no-audit @openai/codex@0.180.0
+      - name: Inspect both installed builds across independent client launches
+        run: node tests/isolated-codex.mjs
